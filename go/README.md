@@ -1,6 +1,6 @@
 # Go SDK 与 labelprint
 
-模板 JSON + 业务数据 → 排版（IR）→ 203 DPI 单色位图 → TSPL → 打印机。独立 Go module（`go 1.22`，无 CGO），可整体复制到其他项目。
+模板 JSON + 业务数据 → 排版（IR）→ 203 DPI 单色位图 → TSPL → 打印机。独立 Go module（`go 1.24`，toolchain `go1.24.5`，与目标项目一致；无 CGO），可整体复制到其他项目。不要使用高于 Go 1.24 的语言或标准库特性；CI（`.github/workflows/go.yml`）按 `go.mod` 的版本运行。
 
 ## 包结构
 
