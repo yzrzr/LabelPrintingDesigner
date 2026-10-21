@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"runtime"
 	"sort"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/yzrzr/LabelPrintingDesigner/go/bitmap"
 	"github.com/yzrzr/LabelPrintingDesigner/go/profile"
@@ -59,9 +61,10 @@ func (j *Job) Labels() int {
 	return n
 }
 
-// Encoder converts a job into printer instructions.
+// Encoder converts a job into printer instructions. Warnings report
+// adjustments such as settings clamped to the profile's ranges.
 type Encoder interface {
-	Encode(job *Job, prof *profile.Profile) ([]byte, error)
+	Encode(job *Job, prof *profile.Profile) (data []byte, warnings []string, err error)
 }
 
 // Payload is what a transport sends. Data is set for instruction-based
@@ -250,11 +253,67 @@ func Open(prof *profile.Profile, opt Options) (*Printer, error) {
 			return nil, err
 		}
 	}
-	p.PrinterName = opt.PrinterName
-	if p.PrinterName == "" {
-		p.PrinterName = prof.PrinterName(t.Name())
+	name := opt.PrinterName
+	if name == "" {
+		name = prof.PrinterName(t.Name())
 	}
+	if name == "" {
+		name = prof.WindowsPrinterName
+	}
+	if name != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		if list, err := t.List(ctx); err == nil {
+			if m, ok := MatchPrinter(list, name); ok {
+				name = m
+			}
+		}
+		cancel()
+	}
+	p.PrinterName = name
 	return p, nil
+}
+
+// MatchPrinter finds want in list: an exact name first, then a unique
+// printer whose name matches ignoring case and punctuation (CUPS turns
+// "4BARCODE 3B-T362U" into queue names like "_4BARCODE_3B_T362U" or
+// "4BARCODE_3B_T362U_PC").
+func MatchPrinter(list []PrinterInfo, want string) (string, bool) {
+	for _, p := range list {
+		if p.Name == want {
+			return p.Name, true
+		}
+	}
+	w := normalizeName(want)
+	if w == "" {
+		return "", false
+	}
+	var equal, contains []string
+	for _, p := range list {
+		n := normalizeName(p.Name)
+		switch {
+		case n == w:
+			equal = append(equal, p.Name)
+		case strings.Contains(n, w):
+			contains = append(contains, p.Name)
+		}
+	}
+	if len(equal) == 1 {
+		return equal[0], true
+	}
+	if len(equal) == 0 && len(contains) == 1 {
+		return contains[0], true
+	}
+	return "", false
+}
+
+func normalizeName(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // Result describes a submitted job.
@@ -285,8 +344,8 @@ func (p *Printer) Encode(job *Job) ([]byte, []string, error) {
 			}
 		}
 	}
-	data, err := p.Encoder.Encode(job, p.Profile)
-	return data, warnings, err
+	data, encWarnings, err := p.Encoder.Encode(job, p.Profile)
+	return data, append(warnings, encWarnings...), err
 }
 
 // Print encodes and sends a job.
