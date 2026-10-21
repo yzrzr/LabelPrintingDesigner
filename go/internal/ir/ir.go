@@ -67,6 +67,7 @@ type Op struct {
 
 	// bitmap
 	Data string `json:"data,omitempty"`
+	Clip *Rect  `json:"clip,omitempty"`
 
 	// text
 	Role              string     `json:"role,omitempty"`
@@ -90,6 +91,7 @@ type Op struct {
 	// qrcode
 	ECLevel   string   `json:"ecLevel,omitempty"`
 	Version   int      `json:"version,omitempty"`
+	Mask      *int     `json:"mask,omitempty"`
 	Size      int      `json:"size,omitempty"`
 	QuietZone int      `json:"quietZone,omitempty"`
 	Matrix    []string `json:"matrix,omitempty"`

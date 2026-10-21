@@ -121,111 +121,169 @@ func splitUnits(text []rune) []unit {
 	return units
 }
 
-// measurer computes line widths over a shaped paragraph.
+// measurer measures text at one font size (layout-rules §4.1). Advances are
+// cached per character; the first lookup of a character that the primary
+// face lacks reports it through missing.
 type measurer struct {
-	text   []rune
-	glyphs []Glyph
-	ls     float64
+	sh      *Shaper
+	ls      float64
+	adv     map[rune]float64
+	missing func(r rune)
 }
 
-// width of text[start:end] excluding trailing spaces.
-func (m *measurer) width(start, end int) float64 {
-	for end > start && m.text[end-1] == ' ' {
+func newMeasurer(res *fontreg.Resolution, sizeDots, ls float64, missing func(rune)) *measurer {
+	return &measurer{sh: &Shaper{Res: res, SizeDots: sizeDots}, ls: ls, adv: map[rune]float64{}, missing: missing}
+}
+
+func (m *measurer) advance(r rune) float64 {
+	if a, ok := m.adv[r]; ok {
+		return a
+	}
+	g := m.sh.glyph(r)
+	if g.Missing && r != ' ' && m.missing != nil {
+		m.missing(r)
+	}
+	m.adv[r] = g.Advance
+	return g.Advance
+}
+
+func trimEndSpaces(rs []rune) []rune {
+	end := len(rs)
+	for end > 0 && rs[end-1] == ' ' {
 		end--
 	}
-	if end <= start {
+	return rs[:end]
+}
+
+// width is the sum of advances plus ls × (n − 1), trailing spaces excluded.
+func (m *measurer) width(rs []rune) float64 {
+	rs = trimEndSpaces(rs)
+	if len(rs) == 0 {
 		return 0
 	}
 	w := 0.0
-	for i := start; i < end; i++ {
-		w += m.glyphs[i].Advance
+	for _, r := range rs {
+		w += m.advance(r)
 	}
-	return w + m.ls*float64(end-start-1)
+	return w + float64(m.ls*float64(len(rs)-1))
 }
 
-type lineRange struct{ start, end int }
+type rawLine struct {
+	text    []rune
+	paraEnd bool
+}
 
-// breakParagraph implements layout-rules §4.3 step 3.
-func breakParagraph(m *measurer, innerW float64) []lineRange {
-	units := splitUnits(m.text)
-	var lines []lineRange
+// breakParagraph implements the greedy line breaking of layout-rules §4.3.
+func breakParagraph(para []rune, innerW float64, m *measurer) []rawLine {
+	units := splitUnits(para)
+	var lines [][2]int
 	var cur []unit
-	first := true
-	flush := func() {
-		if len(cur) == 0 {
-			lines = append(lines, lineRange{0, 0})
+	fits := func(start, end int) bool { return m.width(para[start:end]) <= innerW+eps }
+	isWord := func(u unit) bool { return u.kind == uWord }
+	placeOnFreshLine := func(prefix []unit, u unit) {
+		start := u.start
+		if len(prefix) > 0 {
+			start = prefix[0].start
+		}
+		if isWord(u) && !fits(start, u.end) {
+			ls, le := start, u.start
+			for k := u.start; k < u.end; k++ {
+				if le > ls && m.width(para[ls:k+1]) > innerW+eps {
+					lines = append(lines, [2]int{ls, le})
+					ls = k
+				}
+				le = k + 1
+			}
+			cur = []unit{{ls, le, uWord}}
 			return
 		}
-		end := cur[len(cur)-1].end
-		for end > cur[0].start && m.text[end-1] == ' ' {
-			end--
-		}
-		lines = append(lines, lineRange{cur[0].start, end})
-		cur = nil
-		first = false
+		cur = append(append([]unit(nil), prefix...), u)
 	}
-	hasContent := func() bool {
-		for _, u := range cur {
-			if u.kind != uSpace {
-				return true
-			}
-		}
-		return false
-	}
-	for i := 0; i < len(units); i++ {
-		u := units[i]
-		if u.kind == uSpace && len(cur) == 0 && !first {
-			continue
-		}
-		start := u.start
-		if len(cur) > 0 {
-			start = cur[0].start
-		}
-		fits := m.width(start, u.end) <= innerW+eps
-		if fits {
-			cur = append(cur, u)
-			continue
-		}
-		if !hasContent() {
-			if u.kind == uWord && u.end-u.start > 1 {
-				// Split an over-long word into single characters.
-				var chars []unit
-				for k := u.start; k < u.end; k++ {
-					chars = append(chars, unit{k, k + 1, uCJK})
-				}
-				units = append(units[:i], append(chars, units[i+1:]...)...)
-				i--
+	for _, u := range units {
+		if len(cur) == 0 {
+			if u.kind == uSpace && len(lines) > 0 {
 				continue
 			}
+			placeOnFreshLine(nil, u)
+			continue
+		}
+		if fits(cur[0].start, u.end) {
 			cur = append(cur, u)
 			continue
 		}
-		if u.end-u.start == 1 && strings.ContainsRune(lineStartProhibited, m.text[u.start]) {
+		if strings.ContainsRune(lineStartProhibited, para[u.start]) {
 			cur = append(cur, u)
 			continue
 		}
-		var carry []unit
-		if last := cur[len(cur)-1]; len(cur) > 1 && last.end-last.start == 1 && strings.ContainsRune(lineEndProhibited, m.text[last.start]) {
-			carry = []unit{last}
+		var moved []unit
+		if last := cur[len(cur)-1]; len(cur) > 1 && last.end-last.start == 1 && strings.ContainsRune(lineEndProhibited, para[last.start]) {
+			moved = []unit{last}
 			cur = cur[:len(cur)-1]
 		}
-		flush()
-		cur = carry
-		i--
+		lines = append(lines, [2]int{cur[0].start, cur[len(cur)-1].end})
+		cur = nil
+		if u.kind == uSpace && len(moved) == 0 {
+			continue
+		}
+		placeOnFreshLine(moved, u)
 	}
 	if len(cur) > 0 || len(lines) == 0 {
-		flush()
+		if len(cur) > 0 {
+			lines = append(lines, [2]int{cur[0].start, cur[len(cur)-1].end})
+		} else {
+			lines = append(lines, [2]int{0, 0})
+		}
 	}
-	return lines
+	out := make([]rawLine, len(lines))
+	for i, l := range lines {
+		out[i] = rawLine{text: para[l[0]:l[1]], paraEnd: i == len(lines)-1}
+	}
+	return out
 }
 
-type textLayout struct {
-	sizePt float64
-	s      float64
-	lh     float64
-	res    *fontreg.Resolution
-	lines  []ir.TextLine
-	over   bool
+func wrapAll(text string, innerW float64, m *measurer) []rawLine {
+	var out []rawLine
+	for _, para := range strings.Split(text, "\n") {
+		out = append(out, breakParagraph([]rune(para), innerW, m)...)
+	}
+	return out
+}
+
+const ellipsis = '…'
+
+// withEllipsis appends "…" to a line, deleting trailing characters until it
+// fits (layout-rules §4.5.1).
+func withEllipsis(line []rune, innerW float64, m *measurer) []rune {
+	cps := line
+	for {
+		cand := append(append([]rune(nil), trimEndSpaces(cps)...), ellipsis)
+		if m.width(cand) <= innerW || len(cps) == 0 {
+			return cand
+		}
+		cps = cps[:len(cps)-1]
+	}
+}
+
+// ellipsisLine is overflow = ellipsis: the longest prefix k such that
+// prefix (trailing spaces removed) + "…" fits (layout-rules §4.5).
+func ellipsisLine(text string, innerW float64, m *measurer) []rune {
+	single := []rune(strings.ReplaceAll(text, "\n", " "))
+	if m.width(single) <= innerW {
+		return single
+	}
+	best := []rune{ellipsis}
+	lo, hi := 0, len(single)
+	for lo <= hi {
+		k := (lo + hi) >> 1
+		cand := append(append([]rune(nil), trimEndSpaces(single[:k])...), ellipsis)
+		if m.width(cand) <= innerW {
+			best = cand
+			lo = k + 1
+		} else {
+			hi = k - 1
+		}
+	}
+	return best
 }
 
 func normalizeText(s string) string {
@@ -305,149 +363,106 @@ func (c *ctx) textOp(p *template.TextProps, text string, b ir.Rect, role string)
 	if size <= 0 {
 		size = 9
 	}
-
-	layoutAt := func(sizePt float64, wrap bool) *textLayout {
-		s := sizePt * c.dpi / 72
-		tl := &textLayout{sizePt: sizePt, s: s, lh: lineHeight * s, res: res}
-		sh := &Shaper{Res: res, SizeDots: s}
-		paras := strings.Split(text, "\n")
-		if !wrap {
-			paras = []string{strings.ReplaceAll(text, "\n", " ")}
-		}
-		for _, para := range paras {
-			rs := []rune(para)
-			m := &measurer{text: rs, glyphs: sh.Shape(rs), ls: ls}
-			for _, g := range m.glyphs {
-				if g.Missing {
-					c.warn("font-missing-glyph", fmt.Sprintf("character %q is not in font %s", string(g.Rune), res.Family))
-				}
-			}
-			var ranges []lineRange
-			if wrap {
-				ranges = breakParagraph(m, innerW)
-			} else {
-				ranges = []lineRange{{0, len(rs)}}
-			}
-			for li, r := range ranges {
-				line := ir.TextLine{Text: string(rs[r.start:r.end]), Width: m.width(r.start, r.end)}
-				if wrap && p.Align == "justify" && li < len(ranges)-1 && r.end-r.start > 1 {
-					line.ExtraSpacing = (innerW - line.Width) / float64(r.end-r.start-1)
-				}
-				tl.lines = append(tl.lines, line)
-			}
-		}
-		return tl
+	missing := func(r rune) {
+		c.warn("font-missing-glyph", fmt.Sprintf("character %q is not in font %s", string(r), res.Family))
 	}
-	measureLine := func(s string, sizeDots float64) float64 {
-		rs := []rune(s)
-		m := &measurer{text: rs, glyphs: (&Shaper{Res: res, SizeDots: sizeDots}).Shape(rs), ls: ls}
-		return m.width(0, len(rs))
-	}
-	ellipsize := func(s string, sizeDots float64) (string, float64) {
-		rs := []rune(s)
-		for k := len(rs); k >= 0; k-- {
-			cand := strings.TrimRight(string(rs[:k]), " ") + "…"
-			if w := measureLine(cand, sizeDots); w <= innerW+eps || k == 0 {
-				return cand, w
-			}
+	makeM := func(sizePt float64) *measurer { return newMeasurer(res, sizePt*c.dpi/72, ls, missing) }
+	over := false
+	truncateRows := func(lines []rawLine, lh float64, m *measurer) []rawLine {
+		if p.MaxLines > 0 && len(lines) > p.MaxLines {
+			lines = append([]rawLine(nil), lines[:p.MaxLines]...)
+			last := lines[len(lines)-1]
+			lines[len(lines)-1] = rawLine{text: withEllipsis(last.text, innerW, m), paraEnd: last.paraEnd}
 		}
-		return "…", measureLine("…", sizeDots)
-	}
-	fitsAll := func(tl *textLayout) bool {
-		if float64(len(tl.lines))*tl.lh > innerH+eps {
-			return false
+		rows := max(1, int(math.Floor((innerH+eps)/lh)))
+		if len(lines) > rows {
+			over = true
+			lines = lines[:rows]
 		}
-		if p.MaxLines > 0 && len(tl.lines) > p.MaxLines {
-			return false
-		}
-		for _, l := range tl.lines {
-			if l.Width > innerW+eps {
-				return false
-			}
-		}
-		return true
+		return lines
 	}
 
-	var tl *textLayout
+	sizePt := size
+	m := makeM(sizePt)
+	var raw []rawLine
 	switch overflow {
 	case "ellipsis":
-		tl = layoutAt(size, false)
-		if l := &tl.lines[0]; l.Width > innerW+eps {
-			l.Text, l.Width = ellipsize(l.Text, tl.s)
-		}
+		raw = []rawLine{{text: ellipsisLine(text, innerW, m), paraEnd: true}}
 	case "clip":
-		tl = layoutAt(size, false)
+		raw = []rawLine{{text: []rune(strings.ReplaceAll(text, "\n", " ")), paraEnd: true}}
 	case "shrink":
 		minSize := p.MinFontSize
 		if minSize == 0 {
 			minSize = 6
 		}
-		if minSize > size {
-			minSize = size
-		}
-		for sz := size; sz >= minSize-1e-9; sz -= 0.5 {
-			cand := layoutAt(sz, true)
-			if fitsAll(cand) {
-				tl = cand
+		found := false
+		for k := 0; ; k++ {
+			sz := size - float64(0.5*float64(k))
+			if k > 0 && sz < minSize-1e-9 {
+				break
+			}
+			mm := makeM(sz)
+			lines := wrapAll(text, innerW, mm)
+			lh := float64(lineHeight * mm.sh.SizeDots)
+			ok := float64(len(lines))*lh <= innerH+eps && (p.MaxLines == 0 || len(lines) <= p.MaxLines)
+			for _, l := range lines {
+				if mm.width(l.text) > innerW+eps {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				sizePt, m, raw, found = sz, mm, lines, true
+				break
+			}
+			if minSize > size {
 				break
 			}
 		}
-		if tl == nil {
-			tl = layoutAt(minSize, true)
-			tl.over = true
+		if !found {
+			sizePt = math.Min(size, minSize)
+			m = makeM(sizePt)
+			raw = truncateRows(wrapAll(text, innerW, m), float64(lineHeight*m.sh.SizeDots), m)
+			over = true
 		}
 	default:
-		tl = layoutAt(size, true)
+		raw = truncateRows(wrapAll(text, innerW, m), float64(lineHeight*m.sh.SizeDots), m)
 	}
-	if overflow != "ellipsis" && overflow != "clip" {
-		maxFit := int(math.Floor((innerH + eps) / tl.lh))
-		if maxFit < 1 {
-			maxFit = 1
-		}
-		if p.MaxLines > 0 && len(tl.lines) > p.MaxLines {
-			last := tl.lines[p.MaxLines-1]
-			tl.lines = tl.lines[:p.MaxLines]
-			if !strings.HasSuffix(last.Text, "…") {
-				t, w := ellipsizeLine(last.Text, innerW, func(s string) float64 { return measureLine(s, tl.s) })
-				tl.lines[p.MaxLines-1].Text, tl.lines[p.MaxLines-1].Width = t, w
-				tl.lines[p.MaxLines-1].ExtraSpacing = 0
-			}
-		}
-		if len(tl.lines) > maxFit {
-			tl.lines = tl.lines[:maxFit]
-			tl.over = true
-		}
-	}
-	if tl.over {
+	if over {
 		c.warn("text-overflow", "text does not fit its box")
 	}
 
-	// Vertical and horizontal placement (layout-rules §4.6).
+	// Line placement (layout-rules §4.6).
+	s := m.sh.SizeDots
+	lh := float64(lineHeight * s)
 	face := res.Face
-	scale := tl.s / float64(face.UnitsPerEm)
-	asc, desc := float64(face.Ascent)*scale, float64(face.Descent)*scale
-	n := float64(len(tl.lines))
-	blockH := n * tl.lh
+	asc := float64(face.Ascent) * s / float64(face.UnitsPerEm)
+	desc := float64(face.Descent) * s / float64(face.UnitsPerEm)
+	blockH := float64(float64(len(raw)) * lh)
 	offY := float64(pad)
 	switch p.VAlign {
 	case "middle":
-		offY = float64(pad) + (innerH-blockH)/2
+		offY = float64(pad) + float64((innerH-blockH)/2)
 	case "bottom":
 		offY = float64(pad) + innerH - blockH
 	}
-	for i := range tl.lines {
-		l := &tl.lines[i]
-		l.Baseline = roundHalfAway(offY + float64(i)*tl.lh + (tl.lh-(asc+desc))/2 + asc)
+	lines := make([]ir.TextLine, len(raw))
+	for i, rl := range raw {
+		t := trimEndSpaces(rl.text)
+		width := m.width(t)
+		l := ir.TextLine{Text: string(t), Width: width, X: pad}
+		l.Baseline = roundHalfAway(float64(offY+float64(float64(i)*lh)) + float64((lh-(asc+desc))/2) + asc)
 		switch p.Align {
 		case "center":
-			l.X = roundHalfAway(float64(pad) + (innerW-l.Width)/2)
+			l.X = roundHalfAway(float64(pad) + float64((innerW-width)/2))
 		case "right":
-			l.X = roundHalfAway(float64(pad) + innerW - l.Width)
-		default:
-			l.X = pad
+			l.X = roundHalfAway(float64(pad) + innerW - width)
+		case "justify":
+			if n := len(t); !rl.paraEnd && n > 1 {
+				l.ExtraSpacing = (innerW - width) / float64(n-1)
+			}
 		}
-		l.Width = round4(l.Width)
-		l.ExtraSpacing = round4(l.ExtraSpacing)
+		lines[i] = l
 	}
 	weight := p.Font.Weight
 	if weight == 0 {
@@ -457,14 +472,14 @@ func (c *ctx) textOp(p *template.TextProps, text string, b ir.Rect, role string)
 		Op: "text", X: b.X, Y: b.Y, W: b.W, H: b.H, Role: role, Text: text,
 		Font: &ir.Font{
 			Family: p.Font.Family, ResolvedFamily: res.Family, SHA256: face.SHA256,
-			SizePt: tl.sizePt, SizeDots: round4(tl.s), Weight: weight, Italic: p.Font.Italic,
+			SizePt: sizePt, SizeDots: s, Weight: weight, Italic: p.Font.Italic,
 		},
-		LetterSpacingDots: round4(ls),
-		LineHeightDots:    round4(tl.lh),
+		LetterSpacingDots: ls,
+		LineHeightDots:    lh,
 		Reverse:           p.Reverse,
 		Underline:         p.Underline,
 		Strikethrough:     p.Strikethrough,
-		Lines:             tl.lines,
+		Lines:             lines,
 	}
 	if op.Font.Family == "" {
 		op.Font.Family = res.Family
@@ -472,27 +487,5 @@ func (c *ctx) textOp(p *template.TextProps, text string, b ir.Rect, role string)
 	return op, nil
 }
 
-func ellipsizeLine(s string, innerW float64, measure func(string) float64) (string, float64) {
-	cand := s + "…"
-	if w := measure(cand); w <= innerW+eps {
-		return cand, w
-	}
-	rs := []rune(s)
-	for k := len(rs) - 1; k >= 0; k-- {
-		cand = strings.TrimRight(string(rs[:k]), " ") + "…"
-		if w := measure(cand); w <= innerW+eps || k == 0 {
-			return cand, w
-		}
-	}
-	return "…", measure("…")
-}
-
-func roundHalfAway(v float64) int {
-	if v < 0 {
-		return -int(math.Floor(-v + 0.5))
-	}
-	return int(math.Floor(v + 0.5))
-}
-
-// round4 keeps IR floats stable across platforms (4 decimals).
-func round4(v float64) float64 { return math.Round(v*1e4) / 1e4 }
+// roundHalfAway rounds half away from zero (layout-rules §1).
+func roundHalfAway(v float64) int { return int(math.Round(v)) }

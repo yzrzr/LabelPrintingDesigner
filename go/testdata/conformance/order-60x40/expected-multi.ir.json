@@ -28,17 +28,17 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
             "sizePt": 10,
-            "sizeDots": 28.1944,
+            "sizeDots": 28.194444444444443,
             "weight": 700
           },
           "h": 36,
-          "lineHeightDots": 33.8333,
+          "lineHeightDots": 33.83333333333333,
           "lines": [
             {
               "text": "订单号：SO202610210002",
               "x": 0,
               "baseline": 30,
-              "width": 351.6975
+              "width": 351.6974999999999
             }
           ],
           "op": "text",
@@ -142,17 +142,17 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 7,
-            "sizeDots": 19.7361,
+            "sizeDots": 19.73611111111111,
             "weight": 400
           },
           "h": 24,
-          "lineHeightDots": 23.6833,
+          "lineHeightDots": 23.683333333333334,
           "lines": [
             {
               "text": "SO202610210002",
               "x": 55,
               "baseline": 21,
-              "width": 157.8494
+              "width": 157.84941666666666
             }
           ],
           "op": "text",
@@ -167,6 +167,7 @@
           "ecLevel": "M",
           "elementId": "qr",
           "h": 116,
+          "mask": 2,
           "matrix": [
             "11111110000101010000101111111",
             "10000010011001110110101000001",
@@ -234,7 +235,7 @@
               "text": "收件人：李四  139****1111",
               "x": 0,
               "baseline": 29,
-              "width": 309.6004
+              "width": 309.60037499999993
             }
           ],
           "op": "text",
@@ -250,17 +251,17 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 8,
-            "sizeDots": 22.5556,
+            "sizeDots": 22.555555555555557,
             "weight": 400
           },
           "h": 55,
-          "lineHeightDots": 25.9389,
+          "lineHeightDots": 25.93888888888889,
           "lines": [
             {
               "text": "地址：北京市海淀区中关村大街 1 号",
               "x": 0,
               "baseline": 23,
-              "width": 360.9566
+              "width": 360.9565555555555
             }
           ],
           "op": "text",
@@ -290,17 +291,17 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 8,
-            "sizeDots": 22.5556,
+            "sizeDots": 22.555555555555557,
             "weight": 400
           },
           "h": 37,
-          "lineHeightDots": 27.0667,
+          "lineHeightDots": 27.066666666666666,
           "lines": [
             {
               "text": "机械键盘 等 3 件",
               "x": 0,
               "baseline": 28,
-              "width": 163.009
+              "width": 163.00900000000001
             }
           ],
           "op": "text",
@@ -327,7 +328,7 @@
               "text": "¥1288.00",
               "x": 19,
               "baseline": 30,
-              "width": 113.0456
+              "width": 113.045625
             }
           ],
           "op": "text",

@@ -4,6 +4,7 @@
 //	labelprint printers
 //	labelprint render --template t.json --data d.json --out out/ [--tspl]
 //	labelprint print  --template t.json --data d.json [--printer NAME] [--copies n]
+//	labelprint print  --bundle x.test-bundle.zip [--printer NAME]
 //	labelprint raw    --file job.tspl [--printer NAME]
 //	labelprint calib  --out dir
 package main
@@ -47,6 +48,8 @@ const usage = `labelprint — 标签渲染与打印工具
       渲染为 PNG（每张标签一个）与 ir.json；--tspl 同时写出 job.tspl。
   labelprint print --template t.json [--data d.json] [--printer 名称] [--copies n]
       渲染并打印。--printer 缺省取配置档中的打印机名（macOS 上自动匹配 CUPS 队列）。
+  --template 也可以直接给设计器导出的测试包 x.test-bundle.zip（或用 --bundle），
+      数据取包内 data.json，--data 可覆盖。
   labelprint raw --file job.tspl [--printer 名称]
       把现成的指令文件原样发送给打印机（--file - 表示标准输入）。
   labelprint calib --out 目录
@@ -241,13 +244,14 @@ func cmdPrinters(ctx context.Context, args []string) error {
 
 // renderFlags are shared by render and print.
 type renderFlags struct {
-	template, data, fonts, now string
-	copies                     int
-	strictFonts                bool
+	template, bundle, data, fonts, now string
+	copies                             int
+	strictFonts                        bool
 }
 
 func (rf *renderFlags) register(fs *flag.FlagSet) {
-	fs.StringVar(&rf.template, "template", "", "模板 JSON 文件（必填）")
+	fs.StringVar(&rf.template, "template", "", "模板 JSON 文件，或设计器导出的测试包 .zip")
+	fs.StringVar(&rf.bundle, "bundle", "", "设计器导出的测试包 .zip（模板 + 测试数据；--data 可覆盖数据）")
 	fs.StringVar(&rf.data, "data", "", "数据 JSON 文件（- 表示标准输入；缺省为空对象）")
 	fs.StringVar(&rf.fonts, "fonts", "", "字体清单 manifest.json 或其所在目录")
 	fs.StringVar(&rf.now, "now", "", "$now 的值（RFC 3339，缺省为当前时间）")
@@ -256,14 +260,40 @@ func (rf *renderFlags) register(fs *flag.FlagSet) {
 }
 
 func (rf *renderFlags) render(ctx context.Context) (*label.Result, error) {
-	if rf.template == "" {
-		return nil, errors.New("缺少 --template")
+	if rf.bundle != "" {
+		if rf.template != "" {
+			return nil, errors.New("--template 与 --bundle 只能给一个")
+		}
+		rf.template = rf.bundle
 	}
-	tpl, err := label.LoadTemplateFile(rf.template)
+	if rf.template == "" {
+		return nil, errors.New("缺少 --template 或 --bundle")
+	}
+	raw, err := os.ReadFile(rf.template)
 	if err != nil {
 		return nil, err
 	}
-	var data any = map[string]any{}
+	var (
+		tpl    *label.Template
+		bundle *label.Bundle
+		data   any = map[string]any{}
+	)
+	if label.IsBundle(raw) {
+		if bundle, err = label.LoadBundle(raw); err != nil {
+			return nil, err
+		}
+		tpl = bundle.Template
+		if bundle.Data != nil {
+			data = bundle.Data
+		}
+		fmt.Fprintf(os.Stderr, "测试包：%s（%d 个文件", filepath.Base(rf.template), len(bundle.Files()))
+		if bundle.Data == nil {
+			fmt.Fprint(os.Stderr, "，无 data.json")
+		}
+		fmt.Fprintln(os.Stderr, "）")
+	} else if tpl, err = label.LoadTemplate(raw); err != nil {
+		return nil, fmt.Errorf("%s: %w", rf.template, err)
+	}
 	if rf.data != "" {
 		var b []byte
 		if rf.data == "-" {
@@ -287,7 +317,7 @@ func (rf *renderFlags) render(ctx context.Context) (*label.Result, error) {
 	}
 	opt := label.Options{
 		Fonts: fonts, Copies: rf.copies, Context: ctx,
-		Images: imageLoader(filepath.Dir(rf.template)),
+		Images: imageLoader(filepath.Dir(rf.template), bundle),
 	}
 	if rf.strictFonts {
 		opt.FontMode = label.FontStrict
@@ -366,6 +396,14 @@ func cmdRender(ctx context.Context, args []string) error {
 	return nil
 }
 
+// jobName derives the spooler document name from the template or bundle file name.
+func jobName(file string) string {
+	n := filepath.Base(file)
+	n = strings.TrimSuffix(n, filepath.Ext(n))
+	n = strings.TrimSuffix(n, ".test-bundle")
+	return strings.TrimSuffix(n, ".label")
+}
+
 func encode(prof *profile.Profile, job *printer.Job) ([]byte, []string, error) {
 	enc, err := printer.DefaultRegistry.Encoder(prof.Language)
 	if err != nil {
@@ -403,7 +441,7 @@ func cmdPrint(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	job := res.Job(strings.TrimSuffix(filepath.Base(rf.template), filepath.Ext(rf.template)))
+	job := res.Job(jobName(rf.template))
 	if *density >= 0 {
 		job.Density = density
 	}
@@ -546,8 +584,9 @@ func loadFonts(flagVal string) (*fontreg.Registry, string, error) {
 
 const maxImageBytes = 10 << 20
 
-// imageLoader resolves http(s) URLs and paths relative to the template.
-func imageLoader(baseDir string) label.ImageLoader {
+// imageLoader resolves http(s) URLs, then relative paths inside the test
+// bundle (if any), then paths relative to the template file.
+func imageLoader(baseDir string, bundle *label.Bundle) label.ImageLoader {
 	client := &http.Client{Timeout: 10 * time.Second}
 	return func(ctx context.Context, src string) ([]byte, error) {
 		if ctx == nil {
@@ -576,6 +615,11 @@ func imageLoader(baseDir string) label.ImageLoader {
 			return b, nil
 		}
 		p := strings.TrimPrefix(src, "file://")
+		if bundle != nil && !filepath.IsAbs(p) {
+			if b, ok := bundle.File(p); ok {
+				return b, nil
+			}
+		}
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(baseDir, p)
 		}

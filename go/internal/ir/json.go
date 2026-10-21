@@ -17,6 +17,9 @@ func (o Op) MarshalJSON() ([]byte, error) {
 	case "bitmap":
 		box()
 		m["data"] = o.Data
+		if o.Clip != nil {
+			m["clip"] = o.Clip
+		}
 	case "text":
 		box()
 		if o.Role != "" && o.Role != "text" {
@@ -54,6 +57,9 @@ func (o Op) MarshalJSON() ([]byte, error) {
 		m["data"] = o.Data
 		m["ecLevel"] = o.ECLevel
 		m["version"] = o.Version
+		if o.Mask != nil {
+			m["mask"] = *o.Mask
+		}
 		m["size"] = o.Size
 		m["quietZone"] = o.QuietZone
 		m["moduleDots"] = o.ModuleDots

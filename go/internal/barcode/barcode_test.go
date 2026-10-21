@@ -2,6 +2,7 @@ package barcode
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -103,5 +104,59 @@ func TestQR(t *testing.T) {
 	// Finder pattern corners are dark.
 	if !q.Modules[0][0] || !q.Modules[0][20] || !q.Modules[20][0] {
 		t.Error("finder patterns missing")
+	}
+}
+
+func TestQRMask(t *testing.T) {
+	// Fixture contents plus a spread of versions (incl. ≥ 7 with version info)
+	// and EC levels.
+	contents := []string{
+		"https://example.com/o/SO202610210001", "https://example.com/o/SO202610210002",
+		"标签打印测试 LabelKit 60×40", "SO202610210001", "0123456789", "HELLO WORLD $%*+-./:",
+		strings.Repeat("LabelKit 标签 ", 12), strings.Repeat("9", 400),
+	}
+	for _, c := range contents {
+		for _, ec := range []string{"L", "M", "Q", "H"} {
+			q, err := EncodeQR(c, ec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := readMask(q.Modules, ec); got != q.Mask {
+				t.Errorf("%q/%s: format info says mask %d, Mask = %d", c, ec, got, q.Mask)
+			}
+			f := functionModules(q.Version)
+			best := -1
+			for k := 0; k < 8; k++ {
+				m := make([][]bool, q.Size)
+				for i := range m {
+					m[i] = make([]bool, q.Size)
+					for j := range m[i] {
+						m[i][j] = q.Modules[i][j] != (!f[i][j] && (maskBit(k, i, j) != maskBit(q.Mask, i, j)))
+					}
+				}
+				putFormat(m, ec, k)
+				if k == q.Mask {
+					for i := range m {
+						for j := range m[i] {
+							if m[i][j] != q.Modules[i][j] {
+								t.Fatalf("%q/%s: re-masking with mask %d changes module (%d,%d)", c, ec, k, i, j)
+							}
+						}
+					}
+				}
+				if p := QRPenalty(m); best < 0 || p < best {
+					best = p
+				}
+			}
+			if p := QRPenalty(q.Modules); p != best {
+				t.Errorf("%q/%s v%d: mask %d penalty %d, best %d", c, ec, q.Version, q.Mask, p, best)
+			}
+		}
+	}
+	// layout-rules §6 example: N4 uses floor(|p − 50| / 5); with node-qrcode's
+	// ceil-based N4 this symbol would get mask 3.
+	q, _ := EncodeQR("https://example.com/o/SO202610210001", "M")
+	if q.Version != 3 || q.Mask != 2 {
+		t.Errorf("order QR: version %d mask %d, want 3 / 2", q.Version, q.Mask)
 	}
 }

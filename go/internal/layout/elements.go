@@ -65,7 +65,7 @@ func (c *ctx) barcodeElement(e *template.Element, scope *expr.Scope, b ir.Rect) 
 	}
 	hriH, g := 0, 0
 	if show {
-		hriH = roundHalfAway(1.2 * hriFont.Size * c.dpi / 72)
+		hriH = roundHalfAway(1.2 * (hriFont.Size * c.dpi / 72))
 		g = c.d(gap)
 	}
 	barH := b.H - (hriH + g)
@@ -154,7 +154,7 @@ func (c *ctx) qrElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([]ir
 	}
 	return []ir.Op{{
 		Op: "qrcode", X: b.X + ox, Y: b.Y + oy, W: T, H: T, Data: content, ECLevel: ec,
-		Version: q.Version, Size: q.Size, QuietZone: p.QuietZone, ModuleDots: md, Matrix: matrix,
+		Version: q.Version, Mask: &q.Mask, Size: q.Size, QuietZone: p.QuietZone, ModuleDots: md, Matrix: matrix,
 	}}, nil
 }
 
@@ -205,5 +205,6 @@ func (c *ctx) rectElement(e *template.Element, b ir.Rect) []ir.Op {
 	if fill == "" {
 		fill = "none"
 	}
-	return []ir.Op{{Op: "rect", X: b.X, Y: b.Y, W: b.W, H: b.H, BorderDots: border, Fill: fill, RadiusDots: c.d(p.Radius)}}
+	r := min(c.d(p.Radius), min(b.W, b.H)/2)
+	return []ir.Op{{Op: "rect", X: b.X, Y: b.Y, W: b.W, H: b.H, BorderDots: border, Fill: fill, RadiusDots: max(0, r)}}
 }

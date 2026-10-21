@@ -5,16 +5,16 @@ package render
 
 import (
 	"fmt"
-	"image"
 	"math"
 
 	"github.com/yzrzr/LabelPrintingDesigner/go/bitmap"
 	"github.com/yzrzr/LabelPrintingDesigner/go/fontreg"
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/ir"
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/layout"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/raster"
 
 	"golang.org/x/image/font/sfnt"
-	"golang.org/x/image/vector"
+	"golang.org/x/image/math/fixed"
 )
 
 // Page is one rendered label.
@@ -170,7 +170,6 @@ func insideRounded(px, py float64, x0, y0, x1, y1, r float64) bool {
 	if r <= 0 {
 		return true
 	}
-	r = math.Min(r, math.Min(x1-x0, y1-y0)/2)
 	cx, cy := px, py
 	switch {
 	case px < x0+r:
@@ -185,7 +184,7 @@ func insideRounded(px, py float64, x0, y0, x1, y1, r float64) bool {
 		cy = y1 - r
 	}
 	dx, dy := px-cx, py-cy
-	return dx*dx+dy*dy <= r*r
+	return float64(dx*dx)+float64(dy*dy) <= float64(r*r)
 }
 
 func drawRect(l *layer, o *ir.Op) {
@@ -256,30 +255,37 @@ func drawLine(l *layer, o *ir.Op) {
 			l.fill(o.X1, y, o.X1+t, y+1, true)
 		}
 	default:
-		dx, dy := float64(o.X2-o.X1), float64(o.Y2-o.Y1)
-		length := math.Hypot(dx, dy)
-		ux, uy := dx/length, dy/length
-		nx, ny := -uy*float64(t)/2, ux*float64(t)/2
-		w, h := l.cover.W, l.cover.H
-		z := vector.NewRasterizer(w, h)
-		seg := func(a, b float64) {
-			ax, ay := float64(o.X1)+ux*a-float64(l.x), float64(o.Y1)+uy*a-float64(l.y)
-			bx, by := float64(o.X1)+ux*b-float64(l.x), float64(o.Y1)+uy*b-float64(l.y)
-			z.MoveTo(float32(ax+nx), float32(ay+ny))
-			z.LineTo(float32(bx+nx), float32(by+ny))
-			z.LineTo(float32(bx-nx), float32(by-ny))
-			z.LineTo(float32(ax-nx), float32(ay-ny))
-			z.ClosePath()
+		drawDiagonal(l, o)
+	}
+}
+
+// drawDiagonal fills each (dash) segment of a slanted line as a quadrilateral
+// on a grid anchored at floor(min − t/2 − 1) (layout-rules §7.1).
+func drawDiagonal(l *layer, o *ir.Op) {
+	t := float64(o.ThicknessDots)
+	sx, sy, ex, ey := float64(o.X1), float64(o.Y1), float64(o.X2), float64(o.Y2)
+	half := float64(t/2) + 1
+	bx := math.Floor(math.Min(sx, ex) - half)
+	by := math.Floor(math.Min(sy, ey) - half)
+	bw := int(math.Ceil(math.Max(sx, ex)+half) - bx)
+	bh := int(math.Ceil(math.Max(sy, ey)+half) - by)
+	dx, dy := o.X2-o.X1, o.Y2-o.Y1
+	length := math.Sqrt(float64(dx*dx + dy*dy))
+	ux, uy := (ex-sx)/length, (ey-sy)/length
+	nx, ny := float64(float64(-uy*t)/2), float64(float64(ux*t)/2)
+	set := func(x, y int) { l.paint(int(bx)+x, int(by)+y, true) }
+	seg := func(a, b float64) {
+		ax, ay := sx+float64(ux*a)-bx, sy+float64(uy*a)-by
+		cx, cy := sx+float64(ux*b)-bx, sy+float64(uy*b)-by
+		raster.Polygon(bw, bh, [][2]float64{{ax + nx, ay + ny}, {cx + nx, cy + ny}, {cx - nx, cy - ny}, {ax - nx, ay - ny}}, set)
+	}
+	if len(o.DashDots) == 2 {
+		on, off := float64(o.DashDots[0]), float64(o.DashDots[1])
+		for a := 0.0; a < length; a += on + off {
+			seg(a, math.Min(length, a+on))
 		}
-		if len(o.DashDots) == 2 && o.Style != "solid" {
-			on, off := float64(o.DashDots[0]), float64(o.DashDots[1])
-			for a := 0.0; a < length; a += on + off {
-				seg(a, math.Min(a+on, length))
-			}
-		} else {
-			seg(0, length)
-		}
-		alphaToLayer(l, z)
+	} else {
+		seg(0, length)
 	}
 }
 
@@ -288,19 +294,6 @@ func abs(v int) int {
 		return -v
 	}
 	return v
-}
-
-func alphaToLayer(l *layer, z *vector.Rasterizer) {
-	w, h := l.cover.W, l.cover.H
-	a := image.NewAlpha(image.Rect(0, 0, w, h))
-	z.Draw(a, a.Bounds(), image.Opaque, image.Point{})
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			if a.Pix[y*a.Stride+x] >= 128 {
-				l.paint(l.x+x, l.y+y, true)
-			}
-		}
-	}
 }
 
 // ---- text ----
@@ -326,112 +319,107 @@ func (r *rasterizer) drawText(l *layer, o *ir.Op) error {
 	if err != nil {
 		return err
 	}
-	shaper := &layout.Shaper{Res: res, SizeDots: o.Font.SizeDots}
-	synthItalic := o.Font.Italic && !res.Face.Italic
-	w, h := l.cover.W, l.cover.H
-	// Glyph mask in layer coordinates.
+	s := o.Font.SizeDots
+	shaper := &layout.Shaper{Res: res, SizeDots: s}
+	shear := o.Font.Italic && !res.Face.Italic
+	// Glyph mask in text-box coordinates (layout-rules §4.7).
+	w, h := o.W, o.H
 	glyphs := bitmap.New(w, h)
-	z := vector.NewRasterizer(w, h)
-	drew := false
-	offX, offY := float64(o.X-l.x), float64(o.Y-l.y)
 	face := res.Face
-	ascDots := float64(face.Ascent) * o.Font.SizeDots / float64(face.UnitsPerEm)
-	t := max(1, roundHalfAway(o.Font.SizeDots*0.06))
-	type deco struct{ x0, x1, y int }
-	var decos []deco
+	t := max(1, roundHalfAway(s*0.06))
 	for _, line := range o.Lines {
-		rs := []rune(line.Text)
-		gs := shaper.Shape(rs)
-		pen := offX + float64(line.X)
-		base := offY + float64(line.Baseline)
-		start := pen
-		for i, g := range gs {
-			{
-				segs := g.Face.Outline(g.Index)
-				scale := o.Font.SizeDots / float64(g.Face.UnitsPerEm) / 64
-				open := false
-				for _, s := range segs {
-					tx := func(k int) (float32, float32) {
-						fx := float64(s.Args[k].X) * scale
-						fy := float64(s.Args[k].Y) * scale
-						if synthItalic {
-							fx -= 0.2 * fy
-						}
-						return float32(pen + fx), float32(base + fy)
-					}
-					switch s.Op {
-					case sfnt.SegmentOpMoveTo:
-						if open {
-							z.ClosePath()
-						}
-						x, y := tx(0)
-						z.MoveTo(x, y)
-						open = true
-					case sfnt.SegmentOpLineTo:
-						x, y := tx(0)
-						z.LineTo(x, y)
-					case sfnt.SegmentOpQuadTo:
-						x0, y0 := tx(0)
-						x1, y1 := tx(1)
-						z.QuadTo(x0, y0, x1, y1)
-					case sfnt.SegmentOpCubeTo:
-						x0, y0 := tx(0)
-						x1, y1 := tx(1)
-						x2, y2 := tx(2)
-						z.CubeTo(x0, y0, x1, y1, x2, y2)
-					}
-				}
-				if open {
-					z.ClosePath()
-					drew = true
-				}
+		pen := float64(line.X)
+		base := float64(line.Baseline)
+		for _, g := range shaper.Shape([]rune(line.Text)) {
+			if g.Rune != ' ' {
+				drawGlyph(glyphs, g.Face.Outline(g.Index), pen, base, s/float64(g.Face.UnitsPerEm), shear)
 			}
-			pen += g.Advance
-			if i < len(gs)-1 {
-				pen += o.LetterSpacingDots + line.ExtraSpacing
-			}
+			pen += g.Advance + o.LetterSpacingDots + line.ExtraSpacing
 		}
-		end := start + line.Width + line.ExtraSpacing*float64(max(0, len(rs)-1))
-		x0, x1 := roundHalfAway(start), roundHalfAway(end)
+		x0, x1 := line.X, line.X+roundHalfAway(line.Width)
 		if o.Underline {
-			decos = append(decos, deco{x0, x1, roundHalfAway(base) + max(1, roundHalfAway(o.Font.SizeDots*0.1))})
+			glyphs.FillRect(x0, line.Baseline+max(1, roundHalfAway(s*0.1)), x1, line.Baseline+max(1, roundHalfAway(s*0.1))+t, true)
 		}
 		if o.Strikethrough {
-			decos = append(decos, deco{x0, x1, roundHalfAway(base) - roundHalfAway(ascDots*0.3)})
+			y := line.Baseline - roundHalfAway(float64(face.Ascent)*s/float64(face.UnitsPerEm)*0.3)
+			glyphs.FillRect(x0, y, x1, y+t, true)
 		}
 	}
-	if drew {
-		a := image.NewAlpha(image.Rect(0, 0, w, h))
-		z.Draw(a, a.Bounds(), image.Opaque, image.Point{})
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				if a.Pix[y*a.Stride+x] >= 128 {
-					glyphs.Set(x, y, true)
-				}
-			}
-		}
-	}
-	for _, d := range decos {
-		glyphs.FillRect(d.x0, d.y, d.x1, d.y+t, true)
-	}
-	// Clip to the text box (layer may be a larger rotation frame).
-	bx0, by0 := o.X-l.x, o.Y-l.y
-	for y := by0; y < by0+o.H; y++ {
-		for x := bx0; x < bx0+o.W; x++ {
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
 			g := glyphs.Get(x, y)
 			if o.Reverse {
-				l.paint(l.x+x, l.y+y, !g)
+				l.paint(o.X+x, o.Y+y, !g)
 			} else if g {
-				l.paint(l.x+x, l.y+y, true)
+				l.paint(o.X+x, o.Y+y, true)
 			}
 		}
 	}
 	return nil
 }
 
-func roundHalfAway(v float64) int {
-	if v < 0 {
-		return -int(math.Floor(-v + 0.5))
+// drawGlyph fills one glyph outline into m. Each glyph is rasterized on its
+// own grid whose origin is the floor of its outline's bounding box, and
+// pixels with coverage ≥ 0.5 are OR-ed into m.
+func drawGlyph(m *bitmap.Mono, segs []sfnt.Segment, penX, baseline, scale float64, shear bool) {
+	if len(segs) == 0 {
+		return
 	}
-	return int(math.Floor(v + 0.5))
+	// sfnt outlines are 26.6 fixed point with y down; the formulas below use
+	// font units with y up.
+	tx := func(p fixed.Point26_6) (float64, float64) {
+		x, y := float64(p.X)/64, -float64(p.Y)/64
+		X := penX + float64(x*scale)
+		Y := baseline - float64(y*scale)
+		if shear {
+			X = X + float64(0.2*(baseline-Y))
+		}
+		return X, Y
+	}
+	minX, minY := math.Inf(1), math.Inf(1)
+	maxX, maxY := math.Inf(-1), math.Inf(-1)
+	for _, sg := range segs {
+		n := 1
+		switch sg.Op {
+		case sfnt.SegmentOpQuadTo:
+			n = 2
+		case sfnt.SegmentOpCubeTo:
+			n = 3
+		}
+		for k := 0; k < n; k++ {
+			X, Y := tx(sg.Args[k])
+			minX, maxX = math.Min(minX, X), math.Max(maxX, X)
+			minY, maxY = math.Min(minY, Y), math.Max(maxY, Y)
+		}
+	}
+	gx0, gy0 := int(math.Floor(minX)), int(math.Floor(minY))
+	gw, gh := int(math.Ceil(maxX))-gx0+1, int(math.Ceil(maxY))-gy0+1
+	if gx0 >= m.W || gy0 >= m.H || gx0+gw <= 0 || gy0+gh <= 0 {
+		return
+	}
+	z := raster.New(gw, gh)
+	fx, fy := float64(gx0), float64(gy0)
+	for _, sg := range segs {
+		switch sg.Op {
+		case sfnt.SegmentOpMoveTo:
+			x, y := tx(sg.Args[0])
+			z.MoveTo(x-fx, y-fy)
+		case sfnt.SegmentOpLineTo:
+			x, y := tx(sg.Args[0])
+			z.LineTo(x-fx, y-fy)
+		case sfnt.SegmentOpQuadTo:
+			x1, y1 := tx(sg.Args[0])
+			x, y := tx(sg.Args[1])
+			z.QuadTo(x1-fx, y1-fy, x-fx, y-fy)
+		case sfnt.SegmentOpCubeTo:
+			x1, y1 := tx(sg.Args[0])
+			x2, y2 := tx(sg.Args[1])
+			x, y := tx(sg.Args[2])
+			z.CubeTo(x1-fx, y1-fy, x2-fx, y2-fy, x-fx, y-fy)
+		}
+	}
+	z.ClosePath()
+	z.Mask(func(x, y int) { m.Set(gx0+x, gy0+y, true) })
 }
+
+func roundHalfAway(v float64) int { return int(math.Round(v)) }

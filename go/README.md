@@ -18,12 +18,13 @@
 | `internal/expr` | | 模板字符串与过滤器（`spec/docs/expression.md`） |
 | `internal/layout` | | 数据绑定、文字排版、列表展开与分页 → IR（`spec/docs/layout-rules.md`） |
 | `internal/render` | | IR → 位图 |
+| `internal/raster` | | 单精度覆盖率栅格化（字形、斜线；与 TS 端逐位一致，见 layout-rules §4.7） |
 | `internal/barcode` | | Code128 / Code39 / EAN-13 / EAN-8 / UPC-A / QR |
 | `internal/assets` | | 同步进来的 Schema 与内置配置档（`go:embed`） |
 | `internal/conformance` | | 一致性测试：`testdata/conformance`（`spec/fixtures` 的副本）→ 与快照逐像素比较 |
 | `cmd/labelprint` | | 命令行工具 |
 
-依赖：`github.com/boombuler/barcode`（QR）、`github.com/santhosh-tekuri/jsonschema/v5`（Schema 校验）、`golang.org/x/image`（字体解析与栅格化、图片缩放）。
+依赖：`github.com/boombuler/barcode`（QR）、`github.com/santhosh-tekuri/jsonschema/v5`（Schema 校验）、`golang.org/x/image`（字体解析、图片解码）。
 
 ## 用法
 
@@ -53,6 +54,7 @@ p, err := printer.Open(prof, printer.Options{
 r, err := p.Print(ctx, res.Job("订单 SO123"))        // r.JobID 为 spooler 作业号
 ```
 
+- 设计器测试包：`label.LoadBundleFile("x.test-bundle.zip")` / `label.LoadBundle(bytes)` 得到 `Template`、`Data`（没有 data.json 时为 nil）与包内文件（`File(name)`），格式见 `spec/docs/test-bundle.md`。
 - 批量上限：`label.Options.Limits`（默认 500 张/作业、200 行/列表）与 `printer.Options.MaxLabels`；超出时返回包装了 `label.ErrLimitExceeded` 的错误。
 - 错误判断：`errors.Is(err, printer.ErrPrinterNotFound | ErrPrinterOffline | ErrUnavailable)`。
 - 新机型：写一份配置档 JSON（`printers/profile.schema.json`）；新指令语言实现 `printer.Encoder` 并 `RegisterEncoder`；新发送方式实现 `printer.Transport` 并 `RegisterTransport`。
@@ -63,12 +65,15 @@ r, err := p.Print(ctx, res.Job("订单 SO123"))        // r.JobID 为 spooler �
 ```
 labelprint printers [--json]
 labelprint render --template t.json [--data d.json] --out out/ [--tspl]
+labelprint render --bundle x.test-bundle.zip --out out/
 labelprint print  --template t.json [--data d.json] [--printer 名称] [--copies n] [--save-tspl f] [--dry-run]
+labelprint print  --bundle x.test-bundle.zip [--printer 名称]
 labelprint raw    --file job.tspl [--printer 名称]
 labelprint calib  --out dir
 ```
 
 - Windows 走 `winspool-raw`；macOS/Linux 走 `cups-lp`（`lp -o raw`）。`--printer` 缺省取配置档的打印机名，并在本机打印机/队列中做忽略大小写与标点的匹配（CUPS 队列名如 `_4BARCODE_3B_T362U`）。
+- 设计器导出的测试包（`.test-bundle.zip`）可以用 `--bundle` 给出，也可以直接给 `--template`；包内的 `data.json` 作为数据，`--data` 可覆盖；模板中的相对图片路径先在包内查找。
 - `--invert`、`--offset-x`、`--offset-y` 临时覆盖配置档的极性与原点偏移（实机校准用）。
 - 字体查找顺序：`--fonts` → 环境变量 `LABELKIT_FONTS` → 程序旁的 `fonts/` → 当前目录及上级的 `fonts/` → 内嵌字体（`-tags embedfonts`）。
 - 发布构建：仓库根目录运行 `scripts/build-labelprint [版本]`，产物在 `go/dist/`（内嵌思源黑体，约 24MB）。
@@ -81,7 +86,9 @@ LABELKIT_FONTS=/path/to/fonts go test ./...     # go/ 单独复制出去后指�
 go test ./internal/conformance -update          # 确认渲染变化后重写快照（仓库内同时写 spec/fixtures）
 ```
 
-找不到字体时依赖字体的测试会跳过而不是失败。仓库内 `go test ./internal/assets` 检查 `go/` 中的副本与 `spec/`、`printers/` 一致；修改后运行 `scripts/sync-go-assets`。
+找不到字体时依赖字体的测试会跳过而不是失败。`go test ./label` 渲染 `testdata/conformance/bundle/` 中设计器导出的测试包，要求与包内的设计器预览逐像素一致。
+
+与 TS 端逐位一致依赖「不融合乘加」：arm64 上 Go 编译器会把 `x*y + z` 编译成 FMA，排版、栅格化代码中的乘积都显式转换（`float64(a*b)` / `float32(a*b)`）来阻止融合。CI 运行 `scripts/check-fma` 检查 darwin/arm64 与 linux/arm64 的汇编中没有 FMADD/FMSUB 类指令。仓库内 `go test ./internal/assets` 检查 `go/` 中的副本与 `spec/`、`printers/` 一致；修改后运行 `scripts/sync-go-assets`。
 
 ## 移植
 

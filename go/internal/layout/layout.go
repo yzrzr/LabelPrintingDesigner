@@ -75,11 +75,7 @@ type ctx struct {
 
 // D converts millimetres to dots (layout-rules §1).
 func D(mm float64, dpi int) int {
-	v := mm * float64(dpi) / 25.4
-	if v < 0 {
-		return -int(math.Floor(-v + 0.5))
-	}
-	return int(math.Floor(v + 0.5))
+	return int(math.Round(mm * float64(dpi) / 25.4))
 }
 
 func (c *ctx) d(mm float64) int { return D(mm, int(c.dpi)) }
@@ -339,7 +335,8 @@ func (c *ctx) element(e *template.Element, scope *expr.Scope, ox, oy float64, pa
 	if err != nil {
 		return nil, fmt.Errorf("layout: element %q: %w", e.ID, err)
 	}
-	if e.Rotation != 0 && e.Type != "list" {
+	// Lines take their direction from x2/y2 and ignore rotation (§7.1).
+	if e.Rotation != 0 && e.Type != "list" && e.Type != "line" {
 		frame := b
 		for i := range ops {
 			ops[i].Rotation = e.Rotation
@@ -406,16 +403,36 @@ func (c *ctx) listElement(e *template.Element, scope *expr.Scope, ax, ay float64
 	if indicator {
 		shown++
 	}
+	var separator func(k int) ir.Op
+	if sep := l.RowSeparator; sep != nil {
+		t := sep.Thickness
+		if t == 0 {
+			t = 0.125
+		}
+		td := c.dMin1(t)
+		style := sep.Style
+		if style == "" {
+			style = "solid"
+		}
+		separator = func(k int) ir.Op {
+			rowY := ay + hh + float64(float64(k)*l.RowHeight)
+			y := c.d(rowY+l.RowHeight) - td
+			return ir.Op{Op: "line", ElementID: e.ID, X1: c.d(ax), Y1: y, X2: c.d(ax + e.Width), Y2: y, ThicknessDots: td, Style: style, DashDots: defaultDash(style, td)}
+		}
+	}
 	for k := start; k < end; k++ {
 		rs := ls.With(map[string]any{alias: items[k], "$index": float64(k + 1)})
-		if err := emit(l.Row.Elements, rs, ax, ay+hh+float64(k-start)*l.RowHeight); err != nil {
+		if err := emit(l.Row.Elements, rs, ax, ay+hh+float64(float64(k-start)*l.RowHeight)); err != nil {
 			return nil, err
+		}
+		if separator != nil && k-start < shown-1 {
+			ops = append(ops, separator(k-start))
 		}
 	}
 	c.elID = e.ID
 	if indicator {
 		ti := l.TruncateIndicator
-		ry := ay + hh + float64(end-start)*l.RowHeight
+		ry := ay + hh + float64(float64(end-start)*l.RowHeight)
 		b := c.box(ax, ry, e.Width, l.RowHeight)
 		text, err := expr.Interpolate(ti.Content, ls, c.env)
 		if err != nil {
@@ -428,24 +445,6 @@ func (c *ctx) listElement(e *template.Element, scope *expr.Scope, ax, ay float64
 		}
 		op.ElementID = e.ID
 		ops = append(ops, op)
-	}
-	if sep := l.RowSeparator; sep != nil {
-		t := sep.Thickness
-		if t == 0 {
-			t = 0.125
-		}
-		td := c.dMin1(t)
-		style := sep.Style
-		if style == "" {
-			style = "solid"
-		}
-		for k := 0; k < shown-1; k++ {
-			rowBottom := ay + hh + float64(k+1)*l.RowHeight
-			y := c.d(rowBottom) - td
-			op := ir.Op{Op: "line", ElementID: e.ID, X1: c.d(ax), Y1: y, X2: c.d(ax + e.Width), Y2: y, ThicknessDots: td, Style: style}
-			op.DashDots = defaultDash(style, td)
-			ops = append(ops, op)
-		}
 	}
 	if l.Footer != nil && page == pages {
 		if err := emit(l.Footer.Elements, ls, ax, ay+e.Height-l.Footer.Height); err != nil {

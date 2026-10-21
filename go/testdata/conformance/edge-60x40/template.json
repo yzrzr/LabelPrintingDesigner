@@ -1,0 +1,315 @@
+{
+  "$schema": "../../schema/label-template-1.0.json",
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "fx_edge_60x40",
+    "name": "对齐边界情况 60×40",
+    "description": "TS/Go 对齐用的边界情况：行尾空格（clip/ellipsis）、两端对齐下划线、maxLines 省略号、括号前缀长词拆分、段首空格、合成斜体与删除线、shrink 失败告警、圆角上限、线条忽略 rotation、斜线虚线、solid 忽略 dash、带 alpha 的图片放大（cover+invert+ordered / contain+FS）。",
+    "version": "1.0.0",
+    "tags": [
+      "fixture"
+    ]
+  },
+  "unit": "mm",
+  "page": {
+    "width": 60,
+    "height": 40,
+    "media": {
+      "type": "gap",
+      "gap": 2
+    }
+  },
+  "printProfile": {
+    "dpi": 203
+  },
+  "assets": {
+    "grad": {
+      "type": "image",
+      "mime": "image/png",
+      "data": "data:image/png;base64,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"
+    }
+  },
+  "elements": [
+    {
+      "id": "clipTrail",
+      "type": "text",
+      "x": 1,
+      "y": 1,
+      "width": 18,
+      "height": 4,
+      "props": {
+        "content": "CLIP 尾空格   ",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 8
+        },
+        "overflow": "clip",
+        "vAlign": "middle",
+        "align": "right"
+      }
+    },
+    {
+      "id": "ellTrail",
+      "type": "text",
+      "x": 20,
+      "y": 1,
+      "width": 18,
+      "height": 4,
+      "props": {
+        "content": "省略 尾空格  ",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 8
+        },
+        "overflow": "ellipsis",
+        "vAlign": "middle",
+        "align": "right"
+      }
+    },
+    {
+      "id": "ellLong",
+      "type": "text",
+      "x": 40,
+      "y": 1,
+      "width": 19,
+      "height": 4,
+      "props": {
+        "content": "ellipsis 截断 with trailing    spaces here",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 8
+        },
+        "overflow": "ellipsis",
+        "vAlign": "middle"
+      }
+    },
+    {
+      "id": "justU",
+      "type": "text",
+      "x": 1,
+      "y": 6,
+      "width": 28,
+      "height": 9,
+      "props": {
+        "content": "两端对齐 justify underline 下划线长度不含额外间距，测试文本",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 7
+        },
+        "align": "justify",
+        "underline": true
+      }
+    },
+    {
+      "id": "maxL",
+      "type": "text",
+      "x": 31,
+      "y": 6,
+      "width": 28,
+      "height": 9,
+      "props": {
+        "content": "最多两行：超出 maxLines 的部分在第二行末尾加省略号，第三行不显示",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 7
+        },
+        "align": "justify",
+        "maxLines": 2
+      }
+    },
+    {
+      "id": "prefix",
+      "type": "text",
+      "x": 1,
+      "y": 16,
+      "width": 14,
+      "height": 9,
+      "props": {
+        "content": "价格（ABCDEFGHIJKLMNOPQRSTUVWX",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 7
+        }
+      }
+    },
+    {
+      "id": "leadSp",
+      "type": "text",
+      "x": 16,
+      "y": 16,
+      "width": 13,
+      "height": 9,
+      "props": {
+        "content": " ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 7
+        }
+      }
+    },
+    {
+      "id": "italic",
+      "type": "text",
+      "x": 31,
+      "y": 16,
+      "width": 28,
+      "height": 4,
+      "props": {
+        "content": "合成斜体 Italic 123",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 8,
+          "italic": true
+        },
+        "align": "center",
+        "vAlign": "middle",
+        "strikethrough": true
+      }
+    },
+    {
+      "id": "shrinkFail",
+      "type": "text",
+      "x": 31,
+      "y": 21,
+      "width": 28,
+      "height": 4,
+      "props": {
+        "content": "缩到最小字号仍然放不下的一段很长很长很长的文字",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 9
+        },
+        "overflow": "shrink",
+        "minFontSize": 7
+      }
+    },
+    {
+      "id": "rectCap",
+      "type": "rect",
+      "x": 1,
+      "y": 26,
+      "width": 14,
+      "height": 6,
+      "props": {
+        "borderWidth": 0.5,
+        "radius": 10
+      }
+    },
+    {
+      "id": "rectCapFill",
+      "type": "rect",
+      "x": 16,
+      "y": 26,
+      "width": 6,
+      "height": 6,
+      "props": {
+        "fill": "black",
+        "borderWidth": 0,
+        "radius": 5
+      }
+    },
+    {
+      "id": "lineRot",
+      "type": "line",
+      "x": 24,
+      "y": 27,
+      "width": 10,
+      "height": 0.5,
+      "rotation": 90,
+      "props": {
+        "x2": 10,
+        "y2": 0,
+        "thickness": 0.5
+      }
+    },
+    {
+      "id": "diag",
+      "type": "line",
+      "x": 24,
+      "y": 29,
+      "width": 12,
+      "height": 4,
+      "props": {
+        "x2": 12,
+        "y2": 4,
+        "thickness": 0.375,
+        "style": "dashed"
+      }
+    },
+    {
+      "id": "diagShallow",
+      "type": "line",
+      "x": 24,
+      "y": 36,
+      "width": 12,
+      "height": 1,
+      "props": {
+        "x2": 12,
+        "y2": -1,
+        "thickness": 0.25
+      }
+    },
+    {
+      "id": "solidDash",
+      "type": "line",
+      "x": 1,
+      "y": 34,
+      "width": 20,
+      "height": 0.25,
+      "props": {
+        "x2": 20,
+        "y2": 0,
+        "thickness": 0.25,
+        "style": "solid",
+        "dash": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "imgCover",
+      "type": "image",
+      "x": 38,
+      "y": 26,
+      "width": 10,
+      "height": 13,
+      "props": {
+        "src": "asset:grad",
+        "fit": "cover",
+        "invert": true,
+        "dither": "ordered"
+      }
+    },
+    {
+      "id": "imgContain",
+      "type": "image",
+      "x": 49,
+      "y": 26,
+      "width": 10,
+      "height": 13,
+      "props": {
+        "src": "asset:grad",
+        "fit": "contain",
+        "dither": "floyd-steinberg"
+      }
+    },
+    {
+      "id": "caption",
+      "type": "text",
+      "x": 1,
+      "y": 36,
+      "width": 22,
+      "height": 3,
+      "props": {
+        "content": "圆角上限 · 线条忽略旋转 · 斜线虚线",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 6
+        },
+        "overflow": "clip",
+        "vAlign": "middle"
+      }
+    }
+  ]
+}

@@ -74,7 +74,7 @@ func calibTemplate() map[string]any {
 	text("hint", 8, 23.2, 44, 3.4, 6, "左上角方块应紧贴标签角，四周 1 点细框都应打出", "center", 400)
 	for i, p := range []struct{ id, kind string }{{"checker1", "checker1"}, {"checker2", "checker2"}, {"lines1", "lines1"}} {
 		els = append(els, map[string]any{
-			"id": p.id, "type": "image", "x": 9 + float64(i)*15, "y": 28, "width": 12, "height": 6,
+			"id": p.id, "type": "image", "x": 9 + float64(float64(i)*15), "y": 28, "width": 12, "height": 6,
 			"props": map[string]any{"src": pattern(p.kind, 96, 48), "fit": "none", "dither": "none"},
 		})
 	}

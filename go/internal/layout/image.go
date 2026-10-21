@@ -19,7 +19,6 @@ import (
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/ir"
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/template"
 
-	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
 
@@ -62,10 +61,23 @@ func (c *ctx) imageElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([
 		k := math.Min(float64(b.W)/float64(iw), float64(b.H)/float64(ih))
 		dw, dh = max(1, roundHalfAway(float64(iw)*k)), max(1, roundHalfAway(float64(ih)*k))
 	}
-	scaled := gray
+	pix := gray.Pix
+	if gray.Stride != iw {
+		pix = make([]uint8, iw*ih)
+		for y := 0; y < ih; y++ {
+			copy(pix[y*iw:(y+1)*iw], gray.Pix[y*gray.Stride:])
+		}
+	}
+	if p.Invert {
+		inv := make([]uint8, len(pix))
+		for i, v := range pix {
+			inv[i] = 255 - v
+		}
+		pix = inv
+	}
+	scaled := pix
 	if dw != iw || dh != ih {
-		scaled = image.NewGray(image.Rect(0, 0, dw, dh))
-		xdraw.BiLinear.Scale(scaled, scaled.Bounds(), gray, gray.Bounds(), xdraw.Src, nil)
+		scaled = ScaleBilinear(pix, iw, ih, dw, dh)
 	}
 	ox, oy := int(math.Floor(float64(b.W-dw)/2)), int(math.Floor(float64(b.H-dh)/2))
 	// Visible region in scaled-image coordinates.
@@ -78,11 +90,7 @@ func (c *ctx) imageElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([
 	vals := make([]int, w*h)
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
-			v := int(scaled.GrayAt(vx0+x, vy0+y).Y)
-			if p.Invert {
-				v = 255 - v
-			}
-			vals[y*w+x] = v
+			vals[y*w+x] = int(scaled[(vy0+y)*dw+vx0+x])
 		}
 	}
 	th := 128
@@ -97,7 +105,39 @@ func (c *ctx) imageElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([
 		dither = "floyd-steinberg"
 	}
 	m := Binarize(vals, w, h, th, dither)
-	return []ir.Op{{Op: "bitmap", X: b.X + ox + vx0, Y: b.Y + oy + vy0, W: w, H: h, Data: m.Base64()}}, nil
+	op := ir.Op{Op: "bitmap", X: b.X + ox + vx0, Y: b.Y + oy + vy0, W: w, H: h, Data: m.Base64()}
+	if p.Fit == "cover" {
+		op.Clip = &ir.Rect{X: b.X, Y: b.Y, W: b.W, H: b.H}
+	}
+	return []ir.Op{op}, nil
+}
+
+// ScaleBilinear resizes an 8-bit gray image (row-major, iw×ih) to dw×dh
+// (layout-rules §9): pixel centres map as sx = (x + 0.5) × iw / dw − 0.5,
+// clamped to [0, iw − 1]; neighbours x0 = floor(sx), x1 = min(x0 + 1, iw − 1);
+// values are interpolated in float64 and rounded half up.
+func ScaleBilinear(src []uint8, iw, ih, dw, dh int) []uint8 {
+	out := make([]uint8, dw*dh)
+	sxScale := float64(iw) / float64(dw)
+	syScale := float64(ih) / float64(dh)
+	for y := 0; y < dh; y++ {
+		sy := float64((float64(y)+0.5)*syScale) - 0.5
+		sy = math.Max(0, math.Min(sy, float64(ih-1)))
+		y0 := int(math.Floor(sy))
+		y1 := min(ih-1, y0+1)
+		fy := sy - float64(y0)
+		for x := 0; x < dw; x++ {
+			sx := float64((float64(x)+0.5)*sxScale) - 0.5
+			sx = math.Max(0, math.Min(sx, float64(iw-1)))
+			x0 := int(math.Floor(sx))
+			x1 := min(iw-1, x0+1)
+			fx := sx - float64(x0)
+			top := float64(float64(src[y0*iw+x0])*(1-fx)) + float64(float64(src[y0*iw+x1])*fx)
+			bot := float64(float64(src[y1*iw+x0])*(1-fx)) + float64(float64(src[y1*iw+x1])*fx)
+			out[y*dw+x] = uint8(math.Round(float64(top*(1-fy)) + float64(bot*fy)))
+		}
+	}
+	return out
 }
 
 var bayer8 = [8][8]int{

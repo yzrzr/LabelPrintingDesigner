@@ -10,6 +10,7 @@ import (
 type QR struct {
 	Version int
 	Size    int
+	Mask    int
 	// Modules[y][x] is true for dark modules.
 	Modules [][]bool
 }
@@ -47,5 +48,14 @@ func EncodeQR(content, ecLevel string) (*QR, error) {
 			m[y][x] = r == 0
 		}
 	}
-	return &QR{Version: (size - 17) / 4, Size: size, Modules: m}, nil
+	ver := (size - 17) / 4
+	ec := ecLevel
+	if ec == "" {
+		ec = "M"
+	}
+	cur := readMask(m, ec)
+	if cur < 0 {
+		return nil, fmt.Errorf("barcode: qrcode: cannot read format information")
+	}
+	return &QR{Version: ver, Size: size, Mask: remask(m, ver, ec, cur), Modules: m}, nil
 }

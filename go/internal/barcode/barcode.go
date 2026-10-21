@@ -5,6 +5,7 @@ package barcode
 
 import (
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -230,9 +231,4 @@ func encodeCode39(content string, moduleDots int, ratio float64, checksum bool) 
 	return &Linear{Symbology: "code39", Data: data, HRI: data, Bars: bars}, nil
 }
 
-func roundHalfAway(v float64) int {
-	if v < 0 {
-		return -int(-v + 0.5)
-	}
-	return int(v + 0.5)
-}
+func roundHalfAway(v float64) int { return int(math.Round(v)) }
