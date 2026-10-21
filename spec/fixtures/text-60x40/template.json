@@ -1,0 +1,30 @@
+{
+  "$schema": "../../schema/label-template-1.0.json",
+  "schemaVersion": "1.0",
+  "meta": { "id": "fx_text_60x40", "name": "文字排版 60×40", "description": "中文长文本换行与行首禁则、中英混排按词断行、省略号、缩字号、裁剪、对齐、字间距、下划线/删除线、8pt 与 6pt 小字。", "version": "1.0.0", "tags": ["fixture"] },
+  "unit": "mm",
+  "page": { "width": 60, "height": 40, "media": { "type": "gap", "gap": 2 } },
+  "printProfile": { "dpi": 203 },
+  "elements": [
+    { "id": "wrapCn", "type": "text", "x": 1, "y": 1, "width": 28, "height": 12,
+      "props": { "content": "{{note}}", "font": { "family": "SourceHanSansSC", "size": 8 }, "overflow": "wrap" } },
+    { "id": "wrapMixed", "type": "text", "x": 31, "y": 1, "width": 28, "height": 12,
+      "props": { "content": "LabelKit renders 203 DPI bitmaps，中英文混排 Code128 测试 internationalization", "font": { "family": "SourceHanSansSC", "size": 8 }, "overflow": "wrap", "align": "justify" } },
+    { "id": "ellipsis", "type": "text", "x": 1, "y": 14, "width": 28, "height": 4,
+      "props": { "content": "这是一段会被截断并显示省略号的很长很长的文本", "font": { "family": "SourceHanSansSC", "size": 8 }, "overflow": "ellipsis", "vAlign": "middle" } },
+    { "id": "shrink", "type": "text", "x": 31, "y": 14, "width": 28, "height": 4,
+      "props": { "content": "自动缩小字号以适应文本框的标题", "font": { "family": "SourceHanSansSC", "size": 12, "weight": 700 }, "overflow": "shrink", "minFontSize": 6, "vAlign": "middle" } },
+    { "id": "clip", "type": "text", "x": 1, "y": 19, "width": 28, "height": 4,
+      "props": { "content": "CLIP 单行裁剪 ABCDEFGHIJKLMNOPQRSTUVWXYZ", "font": { "family": "SourceHanSansSC", "size": 8 }, "overflow": "clip", "vAlign": "middle" } },
+    { "id": "spacing", "type": "text", "x": 31, "y": 19, "width": 28, "height": 4,
+      "props": { "content": "字间距 SPACING", "font": { "family": "SourceHanSansSC", "size": 8 }, "letterSpacing": 0.5, "align": "center", "vAlign": "middle" } },
+    { "id": "deco", "type": "text", "x": 1, "y": 24, "width": 28, "height": 4.5,
+      "props": { "content": "下划线 Underline", "font": { "family": "SourceHanSansSC", "size": 8 }, "underline": true, "vAlign": "middle" } },
+    { "id": "strike", "type": "text", "x": 31, "y": 24, "width": 28, "height": 4.5,
+      "props": { "content": "原价 ¥128.00", "font": { "family": "SourceHanSansSC", "size": 8 }, "strikethrough": true, "align": "right", "vAlign": "middle" } },
+    { "id": "multiline", "type": "text", "x": 1, "y": 29.5, "width": 28, "height": 9.5,
+      "props": { "content": "第一行\n第二行（显式换行）\n第三行 bottom 对齐", "font": { "family": "SourceHanSansSC", "size": 7 }, "vAlign": "bottom", "maxLines": 3 } },
+    { "id": "tiny", "type": "text", "x": 31, "y": 29.5, "width": 28, "height": 9.5,
+      "props": { "content": "6pt 小字：生产日期 2026-10-21 保质期 12 个月。8pt 以下中文笔画易粘连。", "font": { "family": "SourceHanSansSC", "size": 6 }, "overflow": "wrap", "align": "center", "vAlign": "middle" } }
+  ]
+}

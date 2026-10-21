@@ -1,0 +1,18 @@
+{
+  "order": {
+    "orderNo": "SO202610210002",
+    "createdAt": "2026-10-21T10:05:00+08:00",
+    "totalAmount": 1288,
+    "isUrgent": false,
+    "receiver": {
+      "name": "李四",
+      "phone": "13900001111",
+      "address": "北京市海淀区中关村大街 1 号"
+    }
+  },
+  "items": [
+    { "name": "机械键盘", "spec": "青轴", "qty": 1, "price": 499 },
+    { "name": "无线鼠标", "spec": "白色", "qty": 2, "price": 99.5 },
+    { "name": "显示器支架", "spec": "单臂", "qty": 1, "price": 590 }
+  ]
+}

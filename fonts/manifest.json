@@ -1,0 +1,32 @@
+{
+  "$schema": "../spec/schema/font-manifest-1.0.json",
+  "manifestVersion": "1.0",
+  "defaultFamily": "SourceHanSansSC",
+  "fonts": [
+    {
+      "family": "SourceHanSansSC",
+      "displayName": "思源黑体",
+      "faces": [
+        {
+          "weight": 400,
+          "style": "normal",
+          "file": "SourceHanSansCN-Regular.otf",
+          "url": "fonts/SourceHanSansCN-Regular.otf",
+          "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+          "format": "opentype"
+        },
+        {
+          "weight": 700,
+          "style": "normal",
+          "file": "SourceHanSansCN-Bold.otf",
+          "url": "fonts/SourceHanSansCN-Bold.otf",
+          "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+          "format": "opentype"
+        }
+      ],
+      "fallback": [],
+      "license": "SIL Open Font License 1.1（见 fonts/LICENSE-SourceHanSans.txt），可商用。",
+      "builtin": true
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "order": {
+    "orderNo": "SO202610210007",
+    "createdAt": "2026-10-21T09:30:00+08:00",
+    "totalAmount": 2833.2,
+    "isUrgent": false
+  },
+  "items": [
+    {
+      "name": "无线鼠标",
+      "qty": 1,
+      "price": 99.5
+    },
+    {
+      "name": "机械键盘",
+      "qty": 2,
+      "price": 100.5
+    },
+    {
+      "name": "USB-C 数据线 1.5m",
+      "qty": 3,
+      "price": 29.9
+    },
+    {
+      "name": "笔记本支架",
+      "qty": 1,
+      "price": 129
+    },
+    {
+      "name": "降噪耳机",
+      "qty": 2,
+      "price": 899
+    },
+    {
+      "name": "显示器挂灯",
+      "qty": 3,
+      "price": 159
+    },
+    {
+      "name": "鼠标垫（加大号）",
+      "qty": 1,
+      "price": 39
+    }
+  ]
+}
