@@ -12,9 +12,9 @@ on:
       - "scripts/**"
       - ".github/workflows/go.yml"
 
-# The Go version comes from go/go.mod (go 1.24 + toolchain go1.24.5, the
-# target project's version); GOTOOLCHAIN=local makes a mismatch fail
-# instead of silently downloading another toolchain.
+# The Go version is the toolchain line of go/go.mod (go1.24.5, the target
+# project's version); GOTOOLCHAIN=local makes a mismatch fail instead of
+# silently downloading another toolchain.
 env:
   GOTOOLCHAIN: local
 
@@ -26,9 +26,13 @@ jobs:
         working-directory: go
     steps:
       - uses: actions/checkout@v4
+      - id: gover
+        shell: bash
+        working-directory: .
+        run: echo "version=$(sed -n 's/^toolchain go//p' go/go.mod)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go/go.mod
+          go-version: ${{ steps.gover.outputs.version }}
           cache-dependency-path: go/go.sum
       - name: Synced copies match spec/ and printers/
         run: ../scripts/sync-go-assets --check
@@ -57,16 +61,20 @@ jobs:
         working-directory: go
     steps:
       - uses: actions/checkout@v4
+      - id: gover
+        shell: bash
+        working-directory: .
+        run: echo "version=$(sed -n 's/^toolchain go//p' go/go.mod)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go/go.mod
+          go-version: ${{ steps.gover.outputs.version }}
           cache-dependency-path: go/go.sum
       - name: build labelprint.exe
         run: go build -o labelprint.exe ./cmd/labelprint
       - name: smoke test (no label printer attached)
         shell: bash
         run: |
-          ./labelprint.exe version
+          ./labelprint.exe version | grep -F "go${{ steps.gover.outputs.version }}"
           ./labelprint.exe printers
           ./labelprint.exe render --template ../spec/fixtures/order-60x40/template.json --data ../spec/fixtures/order-60x40/data.json --fonts ../fonts --out out --tspl
           test -s out/label.png && test -s out/job.tspl
