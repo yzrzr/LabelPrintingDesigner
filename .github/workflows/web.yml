@@ -2,10 +2,10 @@ name: web
 
 on:
   pull_request:
-    paths: ['web/**', 'spec/**', 'fonts/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'spec/**', 'fonts/**', 'examples/**', '.github/workflows/web.yml']
   push:
     branches: [main]
-    paths: ['web/**', 'spec/**', 'fonts/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'spec/**', 'fonts/**', 'examples/**', '.github/workflows/web.yml']
 
 defaults:
   run:
@@ -25,6 +25,23 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      # examples/host-backend builds against go/ (the Go SDK); until go/ is on this branch, take it from the SDK branch.
+      - name: Go SDK checkout (examples/host-backend)
+        working-directory: .
+        run: |
+          if [ ! -f go/go.mod ]; then
+            git fetch --depth=1 origin cursor/go-sdk-labelprint-10d7
+            git checkout FETCH_HEAD -- go
+          fi
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: |
+            go/go.sum
+            examples/host-backend/go.sum
+      - name: host-backend tests
+        working-directory: examples/host-backend
+        run: go vet ./... && go test ./...
       - run: pnpm install --frozen-lockfile
       - run: pnpm gen:validator --check
       - run: pnpm typecheck

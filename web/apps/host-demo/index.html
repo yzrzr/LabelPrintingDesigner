@@ -26,6 +26,18 @@
         background: #0b3d91;
         color: #fff;
       }
+      header {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      #backend {
+        margin-left: auto;
+        font-size: 12px;
+      }
+      #backend[data-state='down'] {
+        color: #ffb4b4;
+      }
       label-designer {
         min-height: 0;
       }
@@ -35,16 +47,42 @@
         overflow: auto;
         margin: 0;
       }
+      #print-dialog {
+        width: min(900px, 90vw);
+        max-height: 85vh;
+      }
+      #print-pages {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        max-height: 50vh;
+        overflow: auto;
+      }
+      #print-pages img {
+        border: 1px solid #999;
+        image-rendering: pixelated;
+      }
     </style>
   </head>
   <body>
     <header>
       宿主系统（仓储 WMS 示例）
       <button id="host-save" type="button">宿主：读取模板</button>
+      <button id="host-mine" type="button" data-testid="host-mine">我的模板</button>
+      <button id="host-print" type="button" data-testid="host-print">打印（TSPL）</button>
       <span id="dirty" data-testid="host-dirty">未修改</span>
+      <span id="backend" data-testid="host-backend">正在连接后端…</span>
     </header>
     <label-designer id="designer" fonts-manifest="/fonts/manifest.json" fonts-base="/"></label-designer>
     <footer><pre id="log" data-testid="host-log"></pre></footer>
+    <dialog id="print-dialog" data-testid="print-dialog">
+      <p id="print-status" data-testid="print-status"></p>
+      <div id="print-pages"></div>
+      <ul id="print-warnings"></ul>
+      <button id="print-download" type="button" data-testid="print-download" hidden>下载 TSPL</button>
+      <button id="print-send" type="button" data-testid="print-send">发送到打印机</button>
+      <button id="print-close" type="button" data-testid="print-close">关闭</button>
+    </dialog>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

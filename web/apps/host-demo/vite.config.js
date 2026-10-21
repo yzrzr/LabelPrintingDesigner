@@ -22,5 +22,12 @@ export default defineConfig({
     },
   ],
   define: { 'process.env.NODE_ENV': JSON.stringify('development') },
-  server: { host: '127.0.0.1', port: 5174, strictPort: true, fs: { allow: [REPO] } },
+  server: {
+    host: '127.0.0.1',
+    port: 5174,
+    strictPort: true,
+    fs: { allow: [REPO] },
+    // examples/host-backend (go run .)
+    proxy: { '/api': process.env.HOST_BACKEND ?? 'http://127.0.0.1:8090' },
+  },
 });

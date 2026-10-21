@@ -1,0 +1,236 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/yzrzr/LabelPrintingDesigner/go/fontreg"
+	"github.com/yzrzr/LabelPrintingDesigner/go/label"
+	"github.com/yzrzr/LabelPrintingDesigner/go/printer"
+	"github.com/yzrzr/LabelPrintingDesigner/go/profile"
+)
+
+type fakeTransport struct{ sent [][]byte }
+
+func (f *fakeTransport) Name() string                                        { return "fake" }
+func (f *fakeTransport) Available() error                                    { return nil }
+func (f *fakeTransport) NeedsEncoder() bool                                  { return true }
+func (f *fakeTransport) List(context.Context) ([]printer.PrinterInfo, error) { return nil, nil }
+func (f *fakeTransport) Send(_ context.Context, _, _ string, p printer.Payload) (string, error) {
+	f.sent = append(f.sent, p.Data)
+	return "job-1", nil
+}
+
+func newTestServer(t *testing.T) (*httptest.Server, *fakeTransport) {
+	t.Helper()
+	fonts := fontreg.New()
+	if err := fonts.LoadManifestFile("../../fonts/manifest.json"); err != nil {
+		t.Fatal(err)
+	}
+	prof, err := profile.Builtin("4barcode-3b-t362u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc, err := printer.DefaultRegistry.Encoder(prof.Language)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := printer.NewRegistry()
+	reg.RegisterEncoder(prof.Language, enc)
+	ft := &fakeTransport{}
+	reg.RegisterTransport(ft)
+	s, err := NewServer(Config{DataDir: t.TempDir(), Fonts: fonts, FontsDir: "../../fonts", Profile: prof, ProfileRef: prof.ID, Transport: "fake", Registry: reg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s)
+	t.Cleanup(ts.Close)
+	return ts, ft
+}
+
+func do(t *testing.T, method, url string, body []byte, out any) int {
+	t.Helper()
+	req, _ := http.NewRequest(method, url, bytes.NewReader(body))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	if out != nil && len(b) > 0 {
+		if err := json.Unmarshal(b, out); err != nil {
+			t.Fatalf("%s %s: %v: %s", method, url, err, b)
+		}
+	}
+	return res.StatusCode
+}
+
+func TestCatalogTemplatesLoadAndRender(t *testing.T) {
+	ts, _ := newTestServer(t)
+	var cats []struct {
+		LibraryID string `json:"libraryId"`
+		Templates []struct {
+			ID          string `json:"id"`
+			TemplateURL string `json:"templateUrl"`
+		} `json:"templates"`
+	}
+	if code := do(t, "GET", ts.URL+"/api/catalog", nil, &cats); code != 200 || len(cats) != 1 || len(cats[0].Templates) != 3 {
+		t.Fatalf("catalog: %d %+v", code, cats)
+	}
+	for _, e := range cats[0].Templates {
+		res, err := http.Get(ts.URL + e.TemplateURL)
+		if err != nil || res.StatusCode != 200 {
+			t.Fatalf("%s: %v %v", e.TemplateURL, err, res.Status)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		tpl, err := label.LoadTemplate(b)
+		if err != nil {
+			t.Fatalf("%s: %v", e.ID, err)
+		}
+		var raw map[string]any
+		json.Unmarshal(b, &raw)
+		origin := raw["meta"].(map[string]any)["origin"].(map[string]any)
+		if origin["libraryId"] != cats[0].LibraryID || origin["templateId"] != e.ID {
+			t.Errorf("%s: origin %v", e.ID, origin)
+		}
+		var out printResponse
+		body, _ := json.Marshal(map[string]any{"template": json.RawMessage(b)})
+		if code := do(t, "POST", ts.URL+"/api/print", body, &out); code != 200 {
+			t.Fatalf("%s: print %d", e.ID, code)
+		}
+		for _, w := range out.Warnings {
+			if w.Code != "printer-width" {
+				t.Errorf("%s (%s): unexpected warning %+v", e.ID, tpl.Meta.Name, w)
+			}
+		}
+	}
+	if code := do(t, "GET", ts.URL+"/api/library/records.json", nil, nil); code != 404 {
+		t.Errorf("records.json via library: %d", code)
+	}
+	if code := do(t, "GET", ts.URL+"/api/library/..%2Fmain.go", nil, nil); code != 404 {
+		t.Errorf("path traversal: %d", code)
+	}
+}
+
+func fixture(t *testing.T, id string) []byte {
+	t.Helper()
+	b, err := os.ReadFile("../../spec/fixtures/product-60x40/template.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	json.Unmarshal(b, &m)
+	m["meta"].(map[string]any)["id"] = id
+	m["meta"].(map[string]any)["updatedAt"] = "2026-10-21T08:00:00Z"
+	out, _ := json.Marshal(m)
+	return out
+}
+
+func TestTemplateCRUD(t *testing.T) {
+	ts, _ := newTestServer(t)
+	var list []templateInfo
+	if do(t, "GET", ts.URL+"/api/templates", nil, &list); len(list) != 0 {
+		t.Fatalf("empty list: %+v", list)
+	}
+	var info templateInfo
+	if code := do(t, "PUT", ts.URL+"/api/templates/tpl_a", fixture(t, "tpl_a"), &info); code != 200 {
+		t.Fatalf("put: %d", code)
+	}
+	if info.ID != "tpl_a" || info.Name != "商品价签 60×40" || info.Size == nil || info.Size.Width != 60 || !strings.Contains(string(info.Origin), `"builtin"`) {
+		t.Errorf("info: %+v", info)
+	}
+	do(t, "GET", ts.URL+"/api/templates", nil, &list)
+	if len(list) != 1 || list[0].ID != "tpl_a" || list[0].UpdatedAt != "2026-10-21T08:00:00Z" {
+		t.Fatalf("list: %+v", list)
+	}
+	var got map[string]any
+	if code := do(t, "GET", ts.URL+"/api/templates/tpl_a", nil, &got); code != 200 || got["meta"].(map[string]any)["id"] != "tpl_a" {
+		t.Fatalf("get: %d", code)
+	}
+	var e map[string]string
+	if code := do(t, "PUT", ts.URL+"/api/templates/tpl_b", fixture(t, "tpl_a"), &e); code != 400 {
+		t.Errorf("id mismatch: %d %v", code, e)
+	}
+	if code := do(t, "PUT", ts.URL+"/api/templates/tpl_c", []byte(`{"schemaVersion":"1.0","meta":{"id":"tpl_c"}}`), &e); code != 422 || e["error"] == "" {
+		t.Errorf("invalid template: %d %v", code, e)
+	}
+	if code := do(t, "PUT", ts.URL+"/api/templates/..", fixture(t, ".."), nil); code != 400 && code != 404 && code != 301 {
+		t.Errorf("bad id: %d", code)
+	}
+	if code := do(t, "GET", ts.URL+"/api/templates/missing", nil, nil); code != 404 {
+		t.Errorf("missing: %d", code)
+	}
+	if code := do(t, "DELETE", ts.URL+"/api/templates/tpl_a", nil, nil); code != 204 {
+		t.Errorf("delete: %d", code)
+	}
+	if do(t, "GET", ts.URL+"/api/templates", nil, &list); len(list) != 0 {
+		t.Errorf("after delete: %+v", list)
+	}
+}
+
+func TestPrintSavedTemplate(t *testing.T) {
+	ts, ft := newTestServer(t)
+	b, _ := libraryFS.ReadFile("library/location-60x40.json")
+	if code := do(t, "PUT", ts.URL+"/api/templates/wms_location_60x40", b, nil); code != 200 {
+		t.Fatalf("put: %d", code)
+	}
+	var out printResponse
+	if code := do(t, "POST", ts.URL+"/api/print", []byte(`{"templateId":"wms_location_60x40"}`), &out); code != 200 {
+		t.Fatalf("print: %d", code)
+	}
+	if out.Labels != 3 || len(out.Pages) != 3 || out.WidthDots != 480 || out.Sent != nil {
+		t.Fatalf("print result: labels %d pages %d width %d", out.Labels, len(out.Pages), out.WidthDots)
+	}
+	tspl, _ := base64.StdEncoding.DecodeString(out.TSPL)
+	if !bytes.Contains(tspl, []byte("SIZE 60")) || bytes.Count(tspl, []byte("PRINT ")) != 3 {
+		t.Errorf("tspl: %q", tspl[:min(len(tspl), 200)])
+	}
+	if len(ft.sent) != 0 {
+		t.Fatal("dry run sent a job")
+	}
+
+	if code := do(t, "POST", ts.URL+"/api/print", []byte(`{"templateId":"wms_location_60x40","data":{"location":{"code":"B-01","zone":"x"}},"send":true,"printer":"Label-1"}`), &out); code != 200 {
+		t.Fatalf("send: %d", code)
+	}
+	if out.Labels != 1 || out.Sent == nil || out.Sent.JobID != "job-1" || out.Sent.Via != "sdk" || out.Sent.Printer != "Label-1" || len(ft.sent) != 1 {
+		t.Fatalf("send result: %+v %+v", out, out.Sent)
+	}
+}
+
+func TestPrintTooWideWarns(t *testing.T) {
+	ts, _ := newTestServer(t)
+	b, _ := libraryFS.ReadFile("library/pallet-100x70.json")
+	body, _ := json.Marshal(map[string]any{"template": json.RawMessage(b), "data": map[string]any{"pallet": map[string]any{"no": "P1", "qty": 1}, "sku": map[string]any{"name": "n", "code": "c"}}})
+	var out printResponse
+	if code := do(t, "POST", ts.URL+"/api/print", body, &out); code != 200 {
+		t.Fatalf("print: %d", code)
+	}
+	found := false
+	for _, w := range out.Warnings {
+		found = found || w.Code == "printer-width"
+	}
+	if !found {
+		t.Errorf("no printer-width warning: %+v", out.Warnings)
+	}
+}
+
+func TestFontsAndHealth(t *testing.T) {
+	ts, _ := newTestServer(t)
+	var h map[string]any
+	if code := do(t, "GET", ts.URL+"/api/health", nil, &h); code != 200 || h["ok"] != true || len(h["fontProblems"].([]any)) != 0 {
+		t.Fatalf("health: %d %v", code, h)
+	}
+	var m map[string]any
+	if code := do(t, "GET", ts.URL+"/fonts/manifest.json", nil, &m); code != 200 || m["defaultFamily"] != "SourceHanSansSC" {
+		t.Fatalf("manifest: %d", code)
+	}
+}
