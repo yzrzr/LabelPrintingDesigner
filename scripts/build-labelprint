@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Cross-compiles labelprint with the default fonts embedded (-tags embedfonts)
+# into go/dist/:
+#   labelprint-windows-amd64.exe  labelprint-darwin-arm64  labelprint-darwin-amd64
+#   labelprint-linux-amd64
+# Usage: scripts/build-labelprint [version] [target ...]   (target = os/arch)
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+version="${1:-$(git -C "$root" describe --tags --always --dirty 2>/dev/null || echo dev)}"
+shift || true
+targets=("$@")
+[ ${#targets[@]} -eq 0 ] && targets=(windows/amd64 darwin/arm64 darwin/amd64 linux/amd64)
+
+embed="$root/go/cmd/labelprint/fonts"
+rm -rf "$embed"
+mkdir -p "$embed"
+cp "$root"/fonts/manifest.json "$root"/fonts/*.otf "$root"/fonts/LICENSE-* "$embed"/
+trap 'rm -rf "$embed"' EXIT
+
+mkdir -p "$root/go/dist"
+cd "$root/go"
+for t in "${targets[@]}"; do
+  os="${t%/*}" arch="${t#*/}"
+  out="dist/labelprint-$os-$arch"
+  [ "$os" = windows ] && out="$out.exe"
+  echo "building $out ($version)"
+  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -tags embedfonts -trimpath \
+    -ldflags "-s -w -X main.version=$version" -o "$out" ./cmd/labelprint
+done

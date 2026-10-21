@@ -147,7 +147,7 @@
 ## 9. 图片
 
 - 源：`asset:<id>`（取 `assets[id].data` 或 `.url`）、`data:` URL、http(s) URL（由打印端下载，受超时、大小与域名限制）。加载失败给出 `image-load-failed` 告警并跳过该元素（严格模式下报错）。
-- 解码后先合成到白底（按 alpha），再转灰度：`Y = (299 R + 587 G + 114 B + 500) / 1000`（8 位整数，整除）。`invert = true` 时 `Y = 255 − Y`。
+- 解码后先合成到白底（非预乘 8 位分量 c 与 alpha a）：`c' = (c × a + 255 × (255 − a) + 127) / 255`（整除），再转灰度：`Y = (299 R' + 587 G' + 114 B' + 500) / 1000`（8 位整数，整除）。`invert = true` 时 `Y = 255 − Y`。
 - 适配（目标尺寸 dw×dh，在外框内居中，偏移 `floor((w − dw) / 2)`、`floor((h − dh) / 2)`）：
   - contain：`k = min(w / iw, h / ih)`，`dw = max(1, round(iw × k))`，`dh = max(1, round(ih × k))`；
   - cover：`k = max(w / iw, h / ih)`，同上，再裁剪到外框；
