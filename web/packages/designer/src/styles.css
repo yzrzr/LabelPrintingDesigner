@@ -86,6 +86,22 @@
   flex: 1 1 auto;
 }
 
+.ld-root {
+  container: ld-root / inline-size;
+}
+
+/* Narrow designers (1280 px lower bound): secondary toolbar buttons become icon-only, label kept for screen readers. */
+@container ld-root (max-width: 1500px) {
+  .ld-tb-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .ld-btn {
   display: inline-flex;
   align-items: center;

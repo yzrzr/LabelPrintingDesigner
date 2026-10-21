@@ -78,10 +78,10 @@ const sel = computed(() => ed.selection.value.length);
           <button type="button" class="ld-btn ld-primary ld-block" data-testid="btn-new-custom" @click="newFrom({ width: custom.width, height: custom.height })">新建 {{ custom.width }}×{{ custom.height }} mm</button>
         </Popover>
       </span>
-      <button v-if="ed.library.enabled" type="button" class="ld-btn" data-testid="btn-library" title="模板库：预设模板与我的模板" @click="ed.ui.libraryOpen = true"><Icon name="library" /><span>模板库</span></button>
-      <button v-if="!ro" type="button" class="ld-btn" data-testid="btn-import" @click="doImport"><Icon name="import" /><span>导入</span></button>
-      <button type="button" class="ld-btn" data-testid="btn-export" @click="exportJson"><Icon name="export" /><span>导出 JSON</span></button>
-      <button type="button" class="ld-btn" data-testid="btn-bundle" title="模板 JSON + 当前测试数据，供 labelprint 命令行渲染/打印" @click="exportBundle"><Icon name="package" /><span>测试包</span></button>
+      <button v-if="ed.library.enabled" type="button" class="ld-btn" data-testid="btn-library" title="模板库：预设模板与我的模板" @click="ed.ui.libraryOpen = true"><Icon name="library" /><span class="ld-tb-label">模板库</span></button>
+      <button v-if="!ro" type="button" class="ld-btn" data-testid="btn-import" title="导入模板 JSON 或测试包" @click="doImport"><Icon name="import" /><span class="ld-tb-label">导入</span></button>
+      <button type="button" class="ld-btn" data-testid="btn-export" title="导出模板 JSON" @click="exportJson"><Icon name="export" /><span class="ld-tb-label">导出 JSON</span></button>
+      <button type="button" class="ld-btn" data-testid="btn-bundle" title="模板 JSON + 当前测试数据，供 labelprint 命令行渲染/打印" @click="exportBundle"><Icon name="package" /><span class="ld-tb-label">测试包</span></button>
       <button v-if="showSave && !ro" type="button" class="ld-btn" :class="{ 'is-dirty': ed.dirty.value }" data-testid="btn-save" title="保存（Ctrl+S）" @click="ed.save()"><Icon name="save" /><span>保存</span></button>
     </div>
     <div v-if="!ro" class="ld-tb-group">
@@ -90,7 +90,7 @@ const sel = computed(() => ed.selection.value.length);
     </div>
     <div v-if="!ro" class="ld-tb-group">
       <span class="ld-anchor">
-        <button type="button" class="ld-btn" data-testid="btn-align" :disabled="!sel" @click="alignOpen = !alignOpen"><Icon name="alignLeft" /><span>对齐</span></button>
+        <button type="button" class="ld-btn" data-testid="btn-align" title="对齐与分布" :disabled="!sel" @click="alignOpen = !alignOpen"><Icon name="alignLeft" /><span class="ld-tb-label">对齐</span></button>
         <Popover :open="alignOpen" @close="alignOpen = false">
           <div class="ld-pop-title">对齐到</div>
           <div class="ld-seg">
@@ -131,7 +131,7 @@ const sel = computed(() => ed.selection.value.length);
     </div>
     <div class="ld-tb-spacer"></div>
     <div class="ld-tb-group">
-      <button v-if="ed.options.features?.panels?.fonts !== false" type="button" class="ld-btn" data-testid="btn-fonts" title="字体管理" @click="ed.ui.fontsOpen = true"><Icon name="font" /><span>字体</span></button>
+      <button v-if="ed.options.features?.panels?.fonts !== false" type="button" class="ld-btn" data-testid="btn-fonts" title="字体管理" @click="ed.ui.fontsOpen = true"><Icon name="font" /><span class="ld-tb-label">字体</span></button>
       <button type="button" class="ld-btn ld-primary" data-testid="btn-preview" @click="ed.ui.previewOpen = true"><Icon name="preview" /><span>预览</span></button>
     </div>
   </header>
