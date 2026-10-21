@@ -13,7 +13,7 @@
     { "id": "ellipsis", "type": "text", "x": 1, "y": 14, "width": 28, "height": 4,
       "props": { "content": "这是一段会被截断并显示省略号的很长很长的文本", "font": { "family": "SourceHanSansSC", "size": 8 }, "overflow": "ellipsis", "vAlign": "middle" } },
     { "id": "shrink", "type": "text", "x": 31, "y": 14, "width": 28, "height": 4,
-      "props": { "content": "自动缩小字号以适应文本框的标题", "font": { "family": "SourceHanSansSC", "size": 12, "weight": 700 }, "overflow": "shrink", "minFontSize": 6, "vAlign": "middle" } },
+      "props": { "content": "自动缩小字号的标题", "font": { "family": "SourceHanSansSC", "size": 12, "weight": 700 }, "overflow": "shrink", "minFontSize": 6, "vAlign": "middle" } },
     { "id": "clip", "type": "text", "x": 1, "y": 19, "width": 28, "height": 4,
       "props": { "content": "CLIP 单行裁剪 ABCDEFGHIJKLMNOPQRSTUVWXYZ", "font": { "family": "SourceHanSansSC", "size": 8 }, "overflow": "clip", "vAlign": "middle" } },
     { "id": "spacing", "type": "text", "x": 31, "y": 19, "width": 28, "height": 4,

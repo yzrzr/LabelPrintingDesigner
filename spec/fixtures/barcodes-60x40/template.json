@@ -6,7 +6,7 @@
   "page": { "width": 60, "height": 40, "media": { "type": "gap", "gap": 2 } },
   "printProfile": { "dpi": 203 },
   "elements": [
-    { "id": "c128", "type": "barcode", "x": 1.5, "y": 1, "width": 36, "height": 8.5,
+    { "id": "c128", "type": "barcode", "x": 1.5, "y": 1, "width": 37, "height": 8.5,
       "props": { "symbology": "code128", "content": "ABC-1234567890", "moduleWidth": 0.25, "barHeight": 5.5,
                  "humanReadable": { "show": true, "font": { "family": "SourceHanSansSC", "size": 6 }, "gap": 0.2 } } },
     { "id": "c39", "type": "barcode", "x": 1.5, "y": 10.5, "width": 36, "height": 8.5,

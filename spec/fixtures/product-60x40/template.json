@@ -69,7 +69,7 @@
     },
     {
       "id": "originUnit", "type": "text", "x": 2.2, "y": 16, "width": 28, "height": 3.8,
-      "props": { "content": "产地：{{item.origin | default('-')}}　单位：{{item.unit | default('件')}}", "font": { "family": "SourceHanSansSC", "size": 8 }, "overflow": "ellipsis", "vAlign": "middle" }
+      "props": { "content": "产地：{{item.origin | default('-')}}", "font": { "family": "SourceHanSansSC", "size": 8 }, "overflow": "ellipsis", "vAlign": "middle" }
     },
     {
       "id": "price", "type": "text", "name": "零售价", "x": 30.5, "y": 11.5, "width": 27.5, "height": 9,
@@ -84,7 +84,7 @@
       "props": { "x2": 55.8, "y2": 0, "thickness": 0.25 }
     },
     {
-      "id": "ean", "type": "barcode", "name": "商品条码", "x": 2.2, "y": 22.4, "width": 30, "height": 15.6,
+      "id": "ean", "type": "barcode", "name": "商品条码", "x": 4, "y": 22.4, "width": 30, "height": 15.6,
       "props": {
         "symbology": "ean13", "content": "{{item.barcode}}", "moduleWidth": 0.25, "barHeight": 11.5,
         "humanReadable": { "show": true, "position": "bottom", "font": { "family": "SourceHanSansSC", "size": 8 }, "gap": 0.4 }
