@@ -52,6 +52,23 @@ describe('Editor basics', () => {
     expect(ed.template.value.elements).toHaveLength(0);
   });
 
+  it('keeps at least 100 undo steps', () => {
+    const ed = editor();
+    const el = ed.addElement('rect')!;
+    for (let i = 0; i < 150; i++) {
+      ed.moveBy([el.id], 0.1, 0);
+      ed.history.seal();
+    }
+    let steps = 0;
+    while (ed.canUndo.value) {
+      ed.undo();
+      steps++;
+    }
+    expect(steps).toBeGreaterThanOrEqual(100);
+    for (let i = 0; i < 100; i++) ed.redo();
+    expect(ed.template.value.elements).toHaveLength(1);
+  });
+
   it('wraps drags in a transaction and rolls back on cancel', () => {
     const ed = editor(order());
     const before = ed.template.value;
