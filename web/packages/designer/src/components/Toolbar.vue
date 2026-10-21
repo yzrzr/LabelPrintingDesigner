@@ -117,6 +117,12 @@ const sel = computed(() => ed.selection.value.length);
       <button type="button" class="ld-btn ld-icon-btn" :class="{ 'is-active': ed.ui.multiSelect }" title="多选模式：轻点逐个加入/移出选择" data-testid="btn-multi" @click="ed.ui.multiSelect = !ed.ui.multiSelect"><Icon name="multi" /></button>
     </div>
     <div class="ld-tb-group">
+      <div class="ld-seg" role="radiogroup" aria-label="画布显示" title="画布显示方式（只影响编辑画布；预览与导出始终是 1-bit 点阵）">
+        <button type="button" role="radio" class="ld-seg-btn" :class="{ 'is-active': ed.ui.renderMode === 'smooth' }" :aria-checked="ed.ui.renderMode === 'smooth'" data-testid="render-smooth" title="平滑：抗锯齿显示文字，换行与外框和打印一致" @click="ed.setRenderMode('smooth')">平滑</button>
+        <button type="button" role="radio" class="ld-seg-btn" :class="{ 'is-active': ed.ui.renderMode === 'dots' }" :aria-checked="ed.ui.renderMode === 'dots'" data-testid="render-dots" title="点阵：显示打印机实际输出的 1-bit 点阵" @click="ed.setRenderMode('dots')">点阵</button>
+      </div>
+    </div>
+    <div class="ld-tb-group">
       <button type="button" class="ld-btn ld-icon-btn" title="缩小" data-testid="btn-zoom-out" :disabled="ed.view.zoom <= MIN_ZOOM" @click="ed.zoomStep(-1)"><Icon name="zoomOut" /></button>
       <NumField class="ld-zoom" :model-value="zoomPct" :min="10" :max="800" suffix="%" :step="10" :decimals="0" testid="zoom-input" @update:model-value="zoomInput" />
       <button type="button" class="ld-btn ld-icon-btn" title="放大" data-testid="btn-zoom-in" :disabled="ed.view.zoom >= MAX_ZOOM" @click="ed.zoomStep(1)"><Icon name="zoomIn" /></button>

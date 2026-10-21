@@ -87,6 +87,8 @@ export interface UiState {
   leftTab: 'insert' | 'layers' | 'variables' | 'data';
   rightTab: 'props' | 'page';
   previewOpen: boolean;
+  /** Canvas display: anti-aliased vector text (layout from core) or the 1-bit print bitmap. */
+  renderMode: RenderMode;
   libraryOpen: boolean;
   libraryTab: 'library' | 'mine';
   fontsOpen: boolean;
@@ -98,6 +100,27 @@ export interface UiState {
 }
 
 export type DataSource = 'sample' | 'host' | 'manual';
+
+export type RenderMode = 'smooth' | 'dots';
+
+export const RENDER_MODE_KEY = 'labelkit.designer.renderMode';
+
+function storage(): Storage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remembered canvas display mode; editing defaults to smooth. */
+export function loadRenderMode(store = storage()): RenderMode {
+  try {
+    return store?.getItem(RENDER_MODE_KEY) === 'dots' ? 'dots' : 'smooth';
+  } catch {
+    return 'smooth';
+  }
+}
 
 export interface FontState {
   status: 'idle' | 'loading' | 'ready' | 'error';
@@ -232,6 +255,7 @@ export class Editor {
       leftTab: 'insert',
       rightTab: 'props',
       previewOpen: false,
+      renderMode: loadRenderMode(),
       libraryOpen: false,
       libraryTab: 'library',
       fontsOpen: false,
@@ -1329,6 +1353,18 @@ export class Editor {
 
   // ---------------------------------------------------------------------------
   // UI helpers
+
+  /** Switch the canvas display and remember the choice locally. Preview and export stay 1-bit. */
+  setRenderMode(mode: RenderMode, store = storage()) {
+    if (this.ui.renderMode === mode) return;
+    this.ui.renderMode = mode;
+    this.renderVersion.value++;
+    try {
+      store?.setItem(RENDER_MODE_KEY, mode);
+    } catch {
+      /* storage disabled */
+    }
+  }
 
   toast(message: string, kind: 'info' | 'error' = 'info') {
     this.ui.toast = { message, kind, at: Date.now() };

@@ -3,7 +3,7 @@ import { evalVisibleIf, parsePathString, renderTemplate, resolvePath, toRfc3339,
 import type { FontRegistry } from '../font/registry';
 import type { LabelElement, LabelTemplate, ListElement } from '../model/types';
 import { mmToDots, mmToDotsMin1 } from '../units';
-import { dashPattern, drawTextLayout, layoutTextBox, rasterLine, renderElement, type ElementResult, type RenderContext } from './elements';
+import { dashPattern, drawTextLayout, emitTextRun, layoutTextBox, rasterLine, renderElement, type ElementResult, type RenderContext } from './elements';
 import type { ImageProvider } from './image';
 import type { IrDocument, IrOp, IrPage } from './ir';
 import { MAX_BITMAP_PIXELS, MAX_LABELS, MAX_LIST_ROWS, RenderLimitError } from './limits';
@@ -207,7 +207,8 @@ export function renderList(el: ListElement, origin: { x: number; y: number }, ct
           ic.warn({ code: 'font-fingerprint-mismatch', message: `字体 ${layout.primary.family} 的文件指纹与清单不一致`, elementId: el.id });
         }
         const local = new LocalMask(w, h);
-        local.ink = drawTextLayout(layout, w, h, ctx.fonts);
+        const vector = emitTextRun(ic, layout, { elementId: el.id, frame: { x0, y0, w, h }, rotation: 0, box: { x: 0, y: 0, w, h }, reverse: false });
+        local.ink = drawTextLayout(layout, w, h, ctx.fonts, { glyphs: !vector });
         results.push({
           mask: placeMask(local, x0, y0, w, h),
           ops: [
