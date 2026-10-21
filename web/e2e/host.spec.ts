@@ -174,7 +174,8 @@ test('print dialog shows missing variables reported by the Go SDK', async ({ pag
   const host = page.locator('label-designer');
   await expect(host.getByTestId('canvas')).toBeVisible();
   const tpl = await (await page.request.get(`${HOST_DEMO}/api/library/location-60x40.json`)).json();
-  tpl.meta.requiredVariables = [...tpl.meta.requiredVariables, 'order.notInRecords'];
+  // exportTemplate() recomputes requiredVariables from bindings, so the missing path has to be used.
+  tpl.elements.find((e: { id: string }) => e.id === 'zone').props.content = '缺：{{order.notInRecords}}';
   await page.evaluate((t) => {
     (window as unknown as { hostDesigner: { designer: { setTemplate(t: unknown): void } } }).hostDesigner.designer.setTemplate(t);
   }, tpl);
