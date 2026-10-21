@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: !standalone,
       sourcemap: true,
       lib: {
-        entry: standalone ? resolve(__dirname, 'src/standalone.ts') : resolve(__dirname, 'src/index.ts'),
+        entry: standalone ? resolve(import.meta.dirname, 'src/standalone.ts') : resolve(import.meta.dirname, 'src/index.ts'),
         formats: ['es'],
         fileName: () => (standalone ? 'label-designer.standalone.js' : 'label-designer.js'),
       },
