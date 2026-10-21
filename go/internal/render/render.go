@@ -8,10 +8,10 @@ import (
 	"image"
 	"math"
 
-	"corp.internal/labelkit/bitmap"
-	"corp.internal/labelkit/fontreg"
-	"corp.internal/labelkit/ir"
-	"corp.internal/labelkit/layout"
+	"github.com/yzrzr/LabelPrintingDesigner/go/bitmap"
+	"github.com/yzrzr/LabelPrintingDesigner/go/fontreg"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/ir"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/layout"
 
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/vector"

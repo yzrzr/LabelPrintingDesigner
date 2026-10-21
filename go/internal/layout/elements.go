@@ -5,10 +5,10 @@ import (
 	"math"
 	"strings"
 
-	"corp.internal/labelkit/barcode"
-	"corp.internal/labelkit/expr"
-	"corp.internal/labelkit/ir"
-	"corp.internal/labelkit/template"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/barcode"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/expr"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/ir"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/template"
 )
 
 func (c *ctx) barcodeElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([]ir.Op, error) {

@@ -1,0 +1,352 @@
+{
+  "irVersion": "1.0",
+  "templateId": "fx_text_60x40",
+  "dpi": 203,
+  "widthDots": 480,
+  "heightDots": 320,
+  "printDirection": 0,
+  "media": {
+    "type": "gap",
+    "gapMm": 2,
+    "offsetMm": 0,
+    "gapDots": 16,
+    "offsetDots": 0
+  },
+  "warnings": [
+    {
+      "code": "text-overflow",
+      "message": "text does not fit its box",
+      "elementId": "wrapCn"
+    },
+    {
+      "code": "text-overflow",
+      "message": "text does not fit its box",
+      "elementId": "wrapMixed"
+    }
+  ],
+  "pages": [
+    {
+      "index": 1,
+      "record": 0,
+      "page": 1,
+      "pages": 1,
+      "copies": 1,
+      "ops": [
+        {
+          "elementId": "wrapCn",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 96,
+          "lineHeightDots": 27.0667,
+          "lines": [
+            {
+              "text": "请于收货后七日内",
+              "x": 0,
+              "baseline": 23,
+              "width": 180.4444
+            },
+            {
+              "text": "（含当日）完成验收，",
+              "x": 0,
+              "baseline": 50,
+              "width": 225.5556
+            },
+            {
+              "text": "如有破损、缺件等问",
+              "x": 0,
+              "baseline": 78,
+              "width": 203
+            }
+          ],
+          "op": "text",
+          "text": "请于收货后七日内（含当日）完成验收，如有破损、缺件等问题，请联系客服：400-800-1234。感谢您的支持！",
+          "w": 224,
+          "x": 8,
+          "y": 8
+        },
+        {
+          "elementId": "wrapMixed",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 96,
+          "lineHeightDots": 27.0667,
+          "lines": [
+            {
+              "text": "LabelKit renders 203",
+              "x": 0,
+              "baseline": 23,
+              "width": 215.5183,
+              "extraSpacing": 0.4464
+            },
+            {
+              "text": "DPI bitmaps，中英文",
+              "x": 0,
+              "baseline": 50,
+              "width": 218.4506,
+              "extraSpacing": 0.3964
+            },
+            {
+              "text": "混排 Code128 测试",
+              "x": 0,
+              "baseline": 78,
+              "width": 192.4214,
+              "extraSpacing": 2.6315
+            }
+          ],
+          "op": "text",
+          "text": "LabelKit renders 203 DPI bitmaps，中英文混排 Code128 测试 internationalization",
+          "w": 224,
+          "x": 248,
+          "y": 8
+        },
+        {
+          "elementId": "ellipsis",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 32,
+          "lineHeightDots": 27.0667,
+          "lines": [
+            {
+              "text": "这是一段会被截断…",
+              "x": 0,
+              "baseline": 26,
+              "width": 203
+            }
+          ],
+          "op": "text",
+          "text": "这是一段会被截断并显示省略号的很长很长的文本",
+          "w": 224,
+          "x": 8,
+          "y": 112
+        },
+        {
+          "elementId": "shrink",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 8.5,
+            "sizeDots": 23.9653,
+            "weight": 700
+          },
+          "h": 32,
+          "lineHeightDots": 28.7583,
+          "lines": [
+            {
+              "text": "自动缩小字号的标题",
+              "x": 0,
+              "baseline": 26,
+              "width": 215.6875
+            }
+          ],
+          "op": "text",
+          "text": "自动缩小字号的标题",
+          "w": 224,
+          "x": 248,
+          "y": 112
+        },
+        {
+          "elementId": "clip",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 32,
+          "lineHeightDots": 27.0667,
+          "lines": [
+            {
+              "text": "CLIP 单行裁剪 ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+              "x": 0,
+              "baseline": 26,
+              "width": 520.6724
+            }
+          ],
+          "op": "text",
+          "text": "CLIP 单行裁剪 ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+          "w": 224,
+          "x": 8,
+          "y": 152
+        },
+        {
+          "elementId": "spacing",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 32,
+          "letterSpacingDots": 3.9961,
+          "lineHeightDots": 27.0667,
+          "lines": [
+            {
+              "text": "字间距 SPACING",
+              "x": 9,
+              "baseline": 26,
+              "width": 206.962
+            }
+          ],
+          "op": "text",
+          "text": "字间距 SPACING",
+          "w": 224,
+          "x": 248,
+          "y": 152
+        },
+        {
+          "elementId": "deco",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 36,
+          "lineHeightDots": 27.0667,
+          "lines": [
+            {
+              "text": "下划线 Underline",
+              "x": 0,
+              "baseline": 28,
+              "width": 176.8356
+            }
+          ],
+          "op": "text",
+          "text": "下划线 Underline",
+          "underline": true,
+          "w": 224,
+          "x": 8,
+          "y": 192
+        },
+        {
+          "elementId": "strike",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 36,
+          "lineHeightDots": 27.0667,
+          "lines": [
+            {
+              "text": "原价 ¥128.00",
+              "x": 92,
+              "baseline": 28,
+              "width": 131.544
+            }
+          ],
+          "op": "text",
+          "strikethrough": true,
+          "text": "原价 ¥128.00",
+          "w": 224,
+          "x": 248,
+          "y": 192
+        },
+        {
+          "elementId": "multiline",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 7,
+            "sizeDots": 19.7361,
+            "weight": 400
+          },
+          "h": 76,
+          "lineHeightDots": 23.6833,
+          "lines": [
+            {
+              "text": "第一行",
+              "x": 0,
+              "baseline": 25,
+              "width": 59.2083
+            },
+            {
+              "text": "第二行（显式换行）",
+              "x": 0,
+              "baseline": 49,
+              "width": 177.625
+            },
+            {
+              "text": "第三行 bottom 对齐",
+              "x": 0,
+              "baseline": 73,
+              "width": 176.7961
+            }
+          ],
+          "op": "text",
+          "text": "第一行\n第二行（显式换行）\n第三行 bottom 对齐",
+          "w": 224,
+          "x": 8,
+          "y": 236
+        },
+        {
+          "elementId": "tiny",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 6,
+            "sizeDots": 16.9167,
+            "weight": 400
+          },
+          "h": 76,
+          "lineHeightDots": 20.3,
+          "lines": [
+            {
+              "text": "6pt 小字：生产日期",
+              "x": 38,
+              "baseline": 25,
+              "width": 148.4607
+            },
+            {
+              "text": "2026-10-21 保质期 12 个月。",
+              "x": 3,
+              "baseline": 45,
+              "width": 218.4957
+            },
+            {
+              "text": "8pt 以下中文笔画易粘连。",
+              "x": 12,
+              "baseline": 66,
+              "width": 199.2107
+            }
+          ],
+          "op": "text",
+          "text": "6pt 小字：生产日期 2026-10-21 保质期 12 个月。8pt 以下中文笔画易粘连。",
+          "w": 224,
+          "x": 248,
+          "y": 236
+        }
+      ]
+    }
+  ]
+}

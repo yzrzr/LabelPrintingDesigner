@@ -14,10 +14,10 @@ import (
 	"net/url"
 	"strings"
 
-	"corp.internal/labelkit/bitmap"
-	"corp.internal/labelkit/expr"
-	"corp.internal/labelkit/ir"
-	"corp.internal/labelkit/template"
+	"github.com/yzrzr/LabelPrintingDesigner/go/bitmap"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/expr"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/ir"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/template"
 
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"

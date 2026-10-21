@@ -6,16 +6,15 @@ package profile
 
 import (
 	"bytes"
-	"embed"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v5"
+
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/assets"
 )
 
 type Profile struct {
@@ -108,9 +107,6 @@ func (p *Profile) Clone() *Profile {
 	return &c
 }
 
-//go:embed schema/profile.schema.json builtin/*.json
-var files embed.FS
-
 var (
 	schemaOnce sync.Once
 	schema     *jsonschema.Schema
@@ -118,16 +114,13 @@ var (
 )
 
 // SchemaJSON returns the embedded printer profile schema.
-func SchemaJSON() []byte {
-	b, _ := files.ReadFile("schema/profile.schema.json")
-	return b
-}
+func SchemaJSON() []byte { return assets.ProfileSchema() }
 
 func compiled() (*jsonschema.Schema, error) {
 	schemaOnce.Do(func() {
 		c := jsonschema.NewCompiler()
 		c.Draft = jsonschema.Draft2020
-		const url = "https://labelkit.internal/schemas/printer-profile/1.0.json"
+		const url = assets.ProfileSchemaURL
 		if err := c.AddResource(url, bytes.NewReader(SchemaJSON())); err != nil {
 			schemaErr = err
 			return
@@ -170,23 +163,15 @@ func LoadFile(path string) (*Profile, error) {
 
 // Builtin returns a copy of a built-in profile by ID.
 func Builtin(id string) (*Profile, error) {
-	b, err := files.ReadFile("builtin/" + id + ".json")
-	if err != nil {
+	b, ok := assets.Profile(id)
+	if !ok {
 		return nil, fmt.Errorf("profile: no built-in profile %q (have %s)", id, strings.Join(BuiltinIDs(), ", "))
 	}
 	return Parse(b)
 }
 
 // BuiltinIDs lists the built-in profile IDs.
-func BuiltinIDs() []string {
-	entries, _ := fs.ReadDir(files, "builtin")
-	var ids []string
-	for _, e := range entries {
-		ids = append(ids, strings.TrimSuffix(e.Name(), ".json"))
-	}
-	sort.Strings(ids)
-	return ids
-}
+func BuiltinIDs() []string { return assets.ProfileIDs() }
 
 // Resolve loads ref as a built-in ID or a file path.
 func Resolve(ref string) (*Profile, error) {

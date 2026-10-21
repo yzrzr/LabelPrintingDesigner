@@ -1,4 +1,4 @@
-module corp.internal/labelkit
+module github.com/yzrzr/LabelPrintingDesigner/go
 
 go 1.22
 

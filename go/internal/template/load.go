@@ -2,7 +2,6 @@ package template
 
 import (
 	"bytes"
-	"embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,6 +10,8 @@ import (
 	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v5"
+
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/assets"
 )
 
 // SupportedMajor is the highest template major version this package reads.
@@ -19,14 +20,8 @@ const SupportedMajor = 1
 // MaxTemplateBytes bounds the size of a template document.
 const MaxTemplateBytes = 16 << 20
 
-//go:embed schema/label-template-1.0.json
-var schemaFS embed.FS
-
 // SchemaJSON returns the embedded label-template-1.0 JSON Schema.
-func SchemaJSON() []byte {
-	b, _ := schemaFS.ReadFile("schema/label-template-1.0.json")
-	return b
-}
+func SchemaJSON() []byte { return assets.TemplateSchema() }
 
 var (
 	schemaOnce sync.Once
@@ -38,7 +33,7 @@ func compiledSchema() (*jsonschema.Schema, error) {
 	schemaOnce.Do(func() {
 		c := jsonschema.NewCompiler()
 		c.Draft = jsonschema.Draft2020
-		const url = "https://labelkit.internal/schemas/label-template/1.0.json"
+		const url = assets.TemplateSchemaURL
 		if err := c.AddResource(url, bytes.NewReader(SchemaJSON())); err != nil {
 			schemaErr = err
 			return

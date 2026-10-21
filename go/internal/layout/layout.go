@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"corp.internal/labelkit/expr"
-	"corp.internal/labelkit/fontreg"
-	"corp.internal/labelkit/ir"
-	"corp.internal/labelkit/template"
+	"github.com/yzrzr/LabelPrintingDesigner/go/fontreg"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/expr"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/ir"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/template"
 )
 
 // FontMode controls what happens when a requested font is unavailable.

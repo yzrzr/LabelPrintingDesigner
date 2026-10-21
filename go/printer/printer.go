@@ -13,9 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"corp.internal/labelkit/profile"
-	"corp.internal/labelkit/render"
-	"corp.internal/labelkit/template"
+	"github.com/yzrzr/LabelPrintingDesigner/go/bitmap"
+	"github.com/yzrzr/LabelPrintingDesigner/go/profile"
 )
 
 // Media is the label stock description sent with a job.
@@ -23,6 +22,12 @@ type Media struct {
 	Type     string // gap | blackmark | continuous
 	GapMm    float64
 	OffsetMm float64
+}
+
+// Page is one rendered label printed Copies times (1 = black in Bitmap).
+type Page struct {
+	Bitmap *bitmap.Mono
+	Copies int
 }
 
 // Job is a print job: label geometry, print settings and rendered pages.
@@ -36,7 +41,7 @@ type Job struct {
 	// Density and Speed override the profile defaults when non-nil.
 	Density *int
 	Speed   *float64
-	Pages   []render.Page
+	Pages   []Page
 	// TemplateID and TemplateVersion are used for logging only.
 	TemplateID, TemplateVersion string
 }
@@ -52,26 +57,6 @@ func (j *Job) Labels() int {
 		n += c
 	}
 	return n
-}
-
-// JobFromTemplate builds a job from a template and its rendered pages.
-func JobFromTemplate(t *template.Template, pages []render.Page, name string) *Job {
-	j := &Job{
-		Name:            name,
-		WidthMm:         t.Page.Width,
-		HeightMm:        t.Page.Height,
-		Media:           Media{Type: t.MediaType(), GapMm: t.GapMm(), OffsetMm: t.Page.Media.Offset},
-		PrintDirection:  t.Page.PrintDirection,
-		Density:         t.PrintProfile.Density,
-		Speed:           t.PrintProfile.Speed,
-		Pages:           pages,
-		TemplateID:      t.Meta.ID,
-		TemplateVersion: t.Meta.Version,
-	}
-	if j.Name == "" {
-		j.Name = t.Meta.Name
-	}
-	return j
 }
 
 // Encoder converts a job into printer instructions.

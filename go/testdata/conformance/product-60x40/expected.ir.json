@@ -1,0 +1,321 @@
+{
+  "irVersion": "1.0",
+  "templateId": "tpl_product_60x40",
+  "dpi": 203,
+  "widthDots": 480,
+  "heightDots": 320,
+  "printDirection": 0,
+  "media": {
+    "type": "gap",
+    "gapMm": 2,
+    "offsetMm": 0,
+    "gapDots": 16,
+    "offsetDots": 0
+  },
+  "warnings": [],
+  "pages": [
+    {
+      "index": 1,
+      "record": 0,
+      "page": 1,
+      "pages": 1,
+      "copies": 1,
+      "ops": [
+        {
+          "borderDots": 2,
+          "elementId": "border",
+          "fill": "none",
+          "h": 307,
+          "op": "rect",
+          "radiusDots": 12,
+          "w": 467,
+          "x": 6,
+          "y": 6
+        },
+        {
+          "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABf/QAAAAAAAAAAAAFQRIAAAAAAAAAAAAVXW1AAAAAAAAAAAAqqqqAAAAAAAAAAACta1VwAAAAAAAAAAFVrWqUAH/21UgAAAKqta1oAH1bVSVUAAVbVrWqAPfttVSBAAVq2taqAH921VIoAAqtbWqrAHu7VUlAgBVWt7bVQH7taqQSABVr2ttagO+2qpKAACq1bW1qgHvbtVRUACtdt7WqoH721UkBACrW2ttaoEkJCCBAAFVrb22rQAAAAAAAAFa9u7btUAAAAAAAAFWrbvtVUAAAAAAAAFVt+621QAAAAAAAAFa3XvbasAAAAAAAAFra97trQAAAAAAAAFVvvd2tYH/9qqpEAFW1b27VUH1W2qEQgFbb9fV2oPf7VVSEAFVWv1+qoH9VqopQAFW71eq1UFWtVFABAFbWv3bWoAAAAAAAAFVbattaoAAAAAAAACqtv22qoAAAAAAAACt21bbVQAAAAAAAABVVdtq2gCRAAAAAABWtra2qgH///tVUABVW2vaqgP9VSVIBAAq1b1VqAHX+tSlQAAVWsqqqAH+r1UQKAAKrXbbVAABAABEgAAK1ZVqoAAAAAAAAAAFVraqoAAAAAAAAAABVVVVQAAAAAAAAAAAqqqqgAAAAAAAAAAAVVVUAAAAAAAAAAAACqqoAAAAAAAAAAAAAqqgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "elementId": "logo",
+          "h": 48,
+          "op": "bitmap",
+          "w": 95,
+          "x": 18,
+          "y": 18
+        },
+        {
+          "elementId": "name",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 11,
+            "sizeDots": 31.0139,
+            "weight": 700
+          },
+          "h": 75,
+          "lineHeightDots": 34.1153,
+          "lines": [
+            {
+              "text": "农夫山泉 饮用天然水",
+              "x": 0,
+              "baseline": 34,
+              "width": 286.1652
+            },
+            {
+              "text": "550ml 整箱 24 瓶装",
+              "x": 0,
+              "baseline": 68,
+              "width": 276.3338
+            }
+          ],
+          "op": "text",
+          "text": "农夫山泉 饮用天然水 550ml 整箱 24 瓶装",
+          "w": 340,
+          "x": 124,
+          "y": 16
+        },
+        {
+          "elementId": "spec",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 30,
+          "lineHeightDots": 27.0667,
+          "lines": [
+            {
+              "text": "规格：550ml×24",
+              "x": 0,
+              "baseline": 25,
+              "width": 180.1061
+            }
+          ],
+          "op": "text",
+          "text": "规格：550ml×24",
+          "w": 223,
+          "x": 18,
+          "y": 96
+        },
+        {
+          "elementId": "originUnit",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 30,
+          "lineHeightDots": 27.0667,
+          "lines": [
+            {
+              "text": "产地：浙江杭州",
+              "x": 0,
+              "baseline": 25,
+              "width": 157.8889
+            }
+          ],
+          "op": "text",
+          "text": "产地：浙江杭州",
+          "w": 223,
+          "x": 18,
+          "y": 128
+        },
+        {
+          "elementId": "price",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 21,
+            "sizeDots": 59.2083,
+            "weight": 700
+          },
+          "h": 72,
+          "lineHeightDots": 71.05,
+          "lines": [
+            {
+              "text": "¥39.90",
+              "x": 26,
+              "baseline": 62,
+              "width": 193.9073
+            }
+          ],
+          "op": "text",
+          "text": "¥39.90",
+          "w": 220,
+          "x": 244,
+          "y": 92
+        },
+        {
+          "elementId": "sep",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 2,
+          "x1": 18,
+          "x2": 464,
+          "y1": 169,
+          "y2": 169
+        },
+        {
+          "bars": [
+            2,
+            2,
+            2,
+            6,
+            2,
+            2,
+            4,
+            2,
+            2,
+            4,
+            6,
+            2,
+            4,
+            4,
+            4,
+            4,
+            4,
+            2,
+            4,
+            2,
+            8,
+            2,
+            2,
+            2,
+            2,
+            6,
+            4,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            4,
+            6,
+            2,
+            2,
+            2,
+            2,
+            8,
+            2,
+            6,
+            2,
+            4,
+            2,
+            4,
+            2,
+            6,
+            6,
+            2,
+            2,
+            4,
+            4,
+            2,
+            4,
+            4,
+            2,
+            2,
+            2
+          ],
+          "data": "6901234567892",
+          "elementId": "ean",
+          "h": 92,
+          "hri": "bottom",
+          "moduleDots": 2,
+          "op": "barcode",
+          "quietDots": 0,
+          "symbology": "ean13",
+          "w": 190,
+          "x": 32,
+          "y": 179
+        },
+        {
+          "elementId": "ean",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 27,
+          "lineHeightDots": 27.0667,
+          "lines": [
+            {
+              "text": "6901234567892",
+              "x": 14,
+              "baseline": 23,
+              "width": 162.7383
+            }
+          ],
+          "op": "text",
+          "role": "hri",
+          "text": "6901234567892",
+          "w": 190,
+          "x": 32,
+          "y": 274
+        },
+        {
+          "elementId": "member",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 700
+          },
+          "h": 52,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "会员价 ¥35.80",
+              "x": 10,
+              "baseline": 37,
+              "width": 164.9883
+            }
+          ],
+          "op": "text",
+          "reverse": true,
+          "text": "会员价 ¥35.80",
+          "w": 184,
+          "x": 280,
+          "y": 184
+        },
+        {
+          "elementId": "printedAt",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 7,
+            "sizeDots": 19.7361,
+            "weight": 400
+          },
+          "h": 44,
+          "lineHeightDots": 23.6833,
+          "lines": [
+            {
+              "text": "打印 2026-10-21",
+              "x": 19,
+              "baseline": 31,
+              "width": 145.2183
+            }
+          ],
+          "op": "text",
+          "text": "打印 2026-10-21",
+          "w": 184,
+          "x": 280,
+          "y": 252
+        }
+      ]
+    }
+  ]
+}
