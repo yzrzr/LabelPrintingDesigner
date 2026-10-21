@@ -122,7 +122,7 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 6,
-            "sizeDots": 16.9167,
+            "sizeDots": 16.916666666666668,
             "weight": 400
           },
           "h": 20,
@@ -132,7 +132,7 @@
               "text": "ABC-1234567890",
               "x": 79,
               "baseline": 17,
-              "width": 131.95
+              "width": 131.95000000000002
             }
           ],
           "op": "text",
@@ -253,7 +253,7 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 6,
-            "sizeDots": 16.9167,
+            "sizeDots": 16.916666666666668,
             "weight": 400
           },
           "h": 20,
@@ -263,7 +263,7 @@
               "text": "LK-2026",
               "x": 98,
               "baseline": 17,
-              "width": 63.539
+              "width": 63.53900000000001
             }
           ],
           "op": "text",
@@ -354,7 +354,7 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 6,
-            "sizeDots": 16.9167,
+            "sizeDots": 16.916666666666668,
             "weight": 400
           },
           "h": 20,
@@ -364,7 +364,7 @@
               "text": "6901234567892",
               "x": 34,
               "baseline": 17,
-              "width": 122.0538
+              "width": 122.05375000000001
             }
           ],
           "op": "text",
@@ -439,7 +439,7 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 6,
-            "sizeDots": 16.9167,
+            "sizeDots": 16.916666666666668,
             "weight": 400
           },
           "h": 20,
@@ -540,7 +540,7 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 6,
-            "sizeDots": 16.9167,
+            "sizeDots": 16.916666666666668,
             "weight": 400
           },
           "h": 20,
@@ -565,6 +565,7 @@
           "ecLevel": "H",
           "elementId": "qr",
           "h": 132,
+          "mask": 4,
           "matrix": [
             "111111100111110101111101001111111",
             "100000101011001010101101101000001",
@@ -614,6 +615,7 @@
           "ecLevel": "L",
           "elementId": "qrSmall",
           "h": 63,
+          "mask": 6,
           "matrix": [
             "111111101111101111111",
             "100000100101001000001",

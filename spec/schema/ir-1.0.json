@@ -169,7 +169,7 @@
         "data": { "type": "string" },
         "ecLevel": { "enum": ["L", "M", "Q", "H"] },
         "version": { "type": "integer", "minimum": 1, "maximum": 40 },
-        "mask": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "mask": { "type": "integer", "minimum": 0, "maximum": 7, "description": "选用的掩码（layout-rules §6 罚分最小者）。" },
         "size": { "type": "integer", "description": "每边模块数（不含静区）。" },
         "quietZone": { "type": "integer" },
         "moduleDots": { "type": "integer", "minimum": 1 },
@@ -196,7 +196,7 @@
         "w": { "type": "integer", "minimum": 0 }, "h": { "type": "integer", "minimum": 0 },
         "borderDots": { "type": "integer", "minimum": 0 },
         "fill": { "enum": ["none", "black", "white"], "default": "none" },
-        "radiusDots": { "type": "integer", "minimum": 0 }
+        "radiusDots": { "type": "integer", "minimum": 0, "description": "已按 floor(min(w, h) / 2) 限制后的圆角半径（layout-rules §7.2）。" }
       }
     }
   }

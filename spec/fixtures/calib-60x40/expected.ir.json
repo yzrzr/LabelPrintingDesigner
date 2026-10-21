@@ -151,7 +151,7 @@
               "text": "LabelKit 校准 60×40mm",
               "x": 2,
               "baseline": 31,
-              "width": 300.9983
+              "width": 300.99825
             }
           ],
           "op": "text",
@@ -167,17 +167,17 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 7,
-            "sizeDots": 19.7361,
+            "sizeDots": 19.73611111111111,
             "weight": 400
           },
           "h": 32,
-          "lineHeightDots": 23.6833,
+          "lineHeightDots": 23.683333333333334,
           "lines": [
             {
               "text": "← 左上角",
               "x": 0,
               "baseline": 25,
-              "width": 83.3653
+              "width": 83.36533333333334
             }
           ],
           "op": "text",
@@ -193,29 +193,29 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 7,
-            "sizeDots": 19.7361,
+            "sizeDots": 19.73611111111111,
             "weight": 400
           },
           "h": 80,
-          "lineHeightDots": 23.6833,
+          "lineHeightDots": 23.683333333333334,
           "lines": [
             {
               "text": "外框应贴齐标签四边；方块在左上角。",
               "x": 24,
               "baseline": 25,
-              "width": 335.5139
+              "width": 335.5138888888888
             },
             {
               "text": "203 DPI · 480×320 点 · DENSITY 8 ·",
               "x": 15,
               "baseline": 49,
-              "width": 354.7566
+              "width": 354.7565972222223
             },
             {
               "text": "SPEED 4",
               "x": 154,
               "baseline": 72,
-              "width": 76.4577
+              "width": 76.45769444444444
             }
           ],
           "op": "text",

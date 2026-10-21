@@ -39,23 +39,23 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 8,
-            "sizeDots": 22.5556,
+            "sizeDots": 22.555555555555557,
             "weight": 400
           },
           "h": 96,
-          "lineHeightDots": 27.0667,
+          "lineHeightDots": 27.066666666666666,
           "lines": [
             {
               "text": "请于收货后七日内",
               "x": 0,
               "baseline": 23,
-              "width": 180.4444
+              "width": 180.44444444444446
             },
             {
               "text": "（含当日）完成验收，",
               "x": 0,
               "baseline": 50,
-              "width": 225.5556
+              "width": 225.55555555555554
             },
             {
               "text": "如有破损、缺件等问",
@@ -77,32 +77,32 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 8,
-            "sizeDots": 22.5556,
+            "sizeDots": 22.555555555555557,
             "weight": 400
           },
           "h": 96,
-          "lineHeightDots": 27.0667,
+          "lineHeightDots": 27.066666666666666,
           "lines": [
             {
               "text": "LabelKit renders 203",
               "x": 0,
               "baseline": 23,
-              "width": 215.5183,
-              "extraSpacing": 0.4464
+              "width": 215.5183333333334,
+              "extraSpacing": 0.4464035087719262
             },
             {
               "text": "DPI bitmaps，中英文",
               "x": 0,
               "baseline": 50,
-              "width": 218.4506,
-              "extraSpacing": 0.3964
+              "width": 218.45055555555552,
+              "extraSpacing": 0.39638888888889107
             },
             {
               "text": "混排 Code128 测试",
               "x": 0,
               "baseline": 78,
-              "width": 192.4214,
-              "extraSpacing": 2.6315
+              "width": 192.42144444444443,
+              "extraSpacing": 2.6315462962962974
             }
           ],
           "op": "text",
@@ -118,11 +118,11 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 8,
-            "sizeDots": 22.5556,
+            "sizeDots": 22.555555555555557,
             "weight": 400
           },
           "h": 32,
-          "lineHeightDots": 27.0667,
+          "lineHeightDots": 27.066666666666666,
           "lines": [
             {
               "text": "这是一段会被截断…",
@@ -144,17 +144,17 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
             "sizePt": 8.5,
-            "sizeDots": 23.9653,
+            "sizeDots": 23.96527777777778,
             "weight": 700
           },
           "h": 32,
-          "lineHeightDots": 28.7583,
+          "lineHeightDots": 28.758333333333333,
           "lines": [
             {
               "text": "自动缩小字号的标题",
               "x": 0,
               "baseline": 26,
-              "width": 215.6875
+              "width": 215.68749999999997
             }
           ],
           "op": "text",
@@ -170,17 +170,17 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 8,
-            "sizeDots": 22.5556,
+            "sizeDots": 22.555555555555557,
             "weight": 400
           },
           "h": 32,
-          "lineHeightDots": 27.0667,
+          "lineHeightDots": 27.066666666666666,
           "lines": [
             {
               "text": "CLIP 单行裁剪 ABCDEFGHIJKLMNOPQRSTUVWXYZ",
               "x": 0,
               "baseline": 26,
-              "width": 520.6724
+              "width": 520.6724444444444
             }
           ],
           "op": "text",
@@ -196,18 +196,18 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 8,
-            "sizeDots": 22.5556,
+            "sizeDots": 22.555555555555557,
             "weight": 400
           },
           "h": 32,
-          "letterSpacingDots": 3.9961,
-          "lineHeightDots": 27.0667,
+          "letterSpacingDots": 3.9960629921259843,
+          "lineHeightDots": 27.066666666666666,
           "lines": [
             {
               "text": "字间距 SPACING",
               "x": 9,
               "baseline": 26,
-              "width": 206.962
+              "width": 206.96196325459323
             }
           ],
           "op": "text",
@@ -223,17 +223,17 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 8,
-            "sizeDots": 22.5556,
+            "sizeDots": 22.555555555555557,
             "weight": 400
           },
           "h": 36,
-          "lineHeightDots": 27.0667,
+          "lineHeightDots": 27.066666666666666,
           "lines": [
             {
               "text": "下划线 Underline",
               "x": 0,
               "baseline": 28,
-              "width": 176.8356
+              "width": 176.83555555555563
             }
           ],
           "op": "text",
@@ -250,11 +250,11 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 8,
-            "sizeDots": 22.5556,
+            "sizeDots": 22.555555555555557,
             "weight": 400
           },
           "h": 36,
-          "lineHeightDots": 27.0667,
+          "lineHeightDots": 27.066666666666666,
           "lines": [
             {
               "text": "原价 ¥128.00",
@@ -277,17 +277,17 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 7,
-            "sizeDots": 19.7361,
+            "sizeDots": 19.73611111111111,
             "weight": 400
           },
           "h": 76,
-          "lineHeightDots": 23.6833,
+          "lineHeightDots": 23.683333333333334,
           "lines": [
             {
               "text": "第一行",
               "x": 0,
               "baseline": 25,
-              "width": 59.2083
+              "width": 59.20833333333333
             },
             {
               "text": "第二行（显式换行）",
@@ -299,7 +299,7 @@
               "text": "第三行 bottom 对齐",
               "x": 0,
               "baseline": 73,
-              "width": 176.7961
+              "width": 176.79608333333334
             }
           ],
           "op": "text",
@@ -315,7 +315,7 @@
             "resolvedFamily": "SourceHanSansSC",
             "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
             "sizePt": 6,
-            "sizeDots": 16.9167,
+            "sizeDots": 16.916666666666668,
             "weight": 400
           },
           "h": 76,
@@ -325,19 +325,19 @@
               "text": "6pt 小字：生产日期",
               "x": 38,
               "baseline": 25,
-              "width": 148.4607
+              "width": 148.46066666666667
             },
             {
               "text": "2026-10-21 保质期 12 个月。",
               "x": 3,
               "baseline": 45,
-              "width": 218.4957
+              "width": 218.4956666666666
             },
             {
               "text": "8pt 以下中文笔画易粘连。",
               "x": 12,
               "baseline": 66,
-              "width": 199.2107
+              "width": 199.21066666666664
             }
           ],
           "op": "text",
