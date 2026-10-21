@@ -6,21 +6,29 @@ pnpm workspace，Node 22。
 | --- | --- |
 | `packages/core` (`@labelkit/core`) | 与框架无关的 TS 核心：模板模型、Schema 校验、表达式、排版（严格按 `spec/docs/layout-rules.md`）、1-bit 光栅化、Code128/EAN/QR、撤销历史、测试包 |
 | `packages/designer` (`@labelkit/designer`) | Vue 3 设计器：画布、面板、预览；Web Component / JS API / Vue 组件三种接入 |
-| `apps/playground` | 独立模式页面（本地草稿与「我的模板」存 localStorage） |
-| `apps/host-demo` | 原生 JS 宿主页，嵌入 `<label-designer>`，验证 Shadow DOM 样式隔离与事件 |
+| `apps/playground` | 独立模式页面（本地草稿、「我的模板」与导入的模板库存 IndexedDB；`?db=名称` 换库） |
+| `apps/host-demo` | 原生 JS 宿主页，嵌入 `<label-designer>`，接 `examples/host-backend`（Go）：共享模板库、模板保存/读取、Go SDK 渲染出 TSPL / 打印 |
 
 ```bash
 pnpm install
 pnpm dev                          # playground → http://127.0.0.1:5173
-pnpm --filter host-demo dev       # host-demo  → http://127.0.0.1:5174
+pnpm --filter host-demo dev       # host-demo  → http://127.0.0.1:5174（/api 代理到 127.0.0.1:8090）
+(cd ../examples/host-backend && go run .)   # host-demo 的后端，需要 go/（Go SDK）
 pnpm test                         # 单元测试（vitest）
 pnpm typecheck
 pnpm gen:validator --check        # Schema 校验器与 spec/schema 同步
 pnpm --filter @labelkit/designer build   # dist/label-designer.js（vue external）+ label-designer.standalone.js
-pnpm e2e                          # Playwright，仅 Chrome：1920×950 主视口、1280×720 下限、触控
+pnpm e2e                          # Playwright，仅 Chrome：1920×950 主视口、1280×720 下限、触控；会自动 go run 后端
 ```
 
 字体：开发服务器把仓库根目录 `fonts/` 挂到 `/fonts/`，设计器读取与 Go 端相同的 `fonts/manifest.json` 并校验 sha256。
+「字体」面板列出已注册字体、指纹校验结果和当前模板的字体问题（未注册的字体回退到默认字体并告警，模板 `fonts[].faces[].sha256` 与本地文件不一致时告警）。
+
+画布显示：工具栏「平滑 / 点阵」切换编辑画布的显示方式，默认平滑（抗锯齿文字），选择记在 localStorage `labelkit.designer.renderMode`。
+两种模式用 core 的同一次排版结果（断行、外框完全一致），平滑只换文字的绘制方式；本地预览、导出 PNG 和模板库缩略图始终是 1-bit 点阵。
+
+模板库：`templateLibrary` 选项注入宿主模板库（`catalogs` / `loadCatalogs`，格式 `spec/schema/template-catalog-1.0.json`）和「我的模板」存储（`userTemplates`，独立模式用 `createIndexedDbStore()`）。
+从预设新建会复制一份并写入 `meta.origin`；打开、导入、新建时按宿主变量校验模板的 `requiredVariables`。
 
 ## 接入
 

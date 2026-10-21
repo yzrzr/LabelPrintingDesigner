@@ -34,6 +34,81 @@ test('web component is isolated from host CSS and talks to the host through even
   expect(errors).toEqual([]);
 });
 
+// M7 acceptance: a host-registered font (JetBrains Mono, TrueType) renders identically in the designer and the Go SDK.
+test('host-registered font: designer preview and Go print output are pixel-identical', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto(HOST_DEMO);
+  const host = page.locator('label-designer');
+  await expect(host.getByTestId('canvas')).toBeVisible();
+  await page.waitForFunction(() => (window as unknown as { hostDesigner: { designer?: { editor: { fontState: { status: string } } } } }).hostDesigner.designer?.editor.fontState.status === 'ready');
+
+  await host.getByTestId('btn-fonts').click();
+  const fonts = host.getByTestId('fonts');
+  await expect(fonts.getByTestId('font-row-JetBrainsMono')).toContainText('JetBrains Mono（宿主注册）');
+  await expect(fonts.getByTestId('font-row-JetBrainsMono')).toContainText('SIL Open Font License');
+  await expect(fonts.getByTestId('fonts-summary')).toContainText('2 个字体 · 4 个字重文件 · 全部校验通过');
+  await fonts.getByTestId('fonts-close').click();
+
+  // The WMS location label (code in JetBrains Mono Bold) with the backend's records, plus a glyph sheet:
+  // ASCII and accented (compound) glyphs in both weights at several sizes.
+  let chars = '';
+  for (let c = 33; c < 127; c++) chars += String.fromCharCode(c);
+  chars += ' ÀÅÇÉÎÑÕÜàåçéîñõüÿĀăĄćČďĘěğİıŁńŇőŒřŚşŠţŤůűŸźżŽ€™©®°±§¶•…';
+  const sheet = {
+    schemaVersion: '1.0',
+    meta: { id: 'glyph_sheet', name: 'glyph sheet' },
+    unit: 'mm',
+    page: { width: 72, height: 125 },
+    elements: [6, 8, 9.5, 11, 14].flatMap((size, i) =>
+      [400, 700].map((weight, j) => ({ id: `t${i}_${weight}`, type: 'text', x: 1, y: 1 + (i * 2 + j) * 12.3, width: 70, height: 12, props: { content: chars, font: { family: 'JetBrainsMono', size, weight }, lineHeight: 1.1, overflow: 'clip' } })),
+    ),
+  };
+  const cases = [
+    { tpl: await (await page.request.get(`${HOST_DEMO}/api/library/location-60x40.json`)).json(), data: await (await page.request.get(`${HOST_DEMO}/api/records`)).json(), pages: 3, size: '480x320' },
+    { tpl: sheet, data: {}, pages: 1, size: '575x999' },
+  ];
+  for (const c of cases) {
+    const goOut = await (await page.request.post(`${HOST_DEMO}/api/print`, { data: { template: c.tpl, data: c.data } })).json();
+    expect(goOut.warnings).toEqual([]);
+    expect(goOut.pages).toHaveLength(c.pages);
+    const diff = await page.evaluate(
+      async ({ tpl, data, goPages }) => {
+        const d = (window as unknown as { hostDesigner: { designer: { setTemplate(t: unknown): void; renderLocal(data: unknown, o: { format: 'png' }): Promise<Blob[]> } } }).hostDesigner.designer;
+        d.setTemplate(tpl);
+        const mine = await d.renderLocal(data, { format: 'png' });
+        const pixels = async (src: Blob | string) => {
+          const bmp = await createImageBitmap(typeof src === 'string' ? await (await fetch(src)).blob() : src);
+          const cv = new OffscreenCanvas(bmp.width, bmp.height);
+          const ctx = cv.getContext('2d')!;
+          ctx.drawImage(bmp, 0, 0);
+          const px = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+          const ink = new Uint8Array(bmp.width * bmp.height);
+          let n = 0;
+          for (let i = 0; i < ink.length; i++) n += ink[i] = px[i * 4] < 128 ? 1 : 0;
+          return { w: bmp.width, h: bmp.height, ink, n };
+        };
+        const res = [];
+        for (let i = 0; i < goPages.length; i++) {
+          const a = await pixels(mine[i]);
+          const b = await pixels(goPages[i]);
+          let diff = 0;
+          for (let j = 0; j < a.ink.length; j++) diff += a.ink[j] !== b.ink[j] ? 1 : 0;
+          res.push({ size: `${a.w}x${a.h}/${b.w}x${b.h}`, ink: a.n, diff });
+        }
+        return { pages: mine.length, res };
+      },
+      { tpl: c.tpl, data: c.data, goPages: goOut.pages as string[] },
+    );
+    expect(diff.pages).toBe(c.pages);
+    for (const r of diff.res) {
+      expect(r.size).toBe(`${c.size}/${c.size}`);
+      expect(r.ink).toBeGreaterThan(1000);
+      expect(r.diff).toBe(0);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
 // Host backend (examples/host-backend): shared catalog, "我的模板" over HTTP, Go SDK printing.
 test('host backend: shared catalog, save to backend, print TSPL with the Go SDK', async ({ page }) => {
   const errors = trackErrors(page);

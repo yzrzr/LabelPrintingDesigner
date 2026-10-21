@@ -42,7 +42,7 @@ var idPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 type Config struct {
 	DataDir     string
 	Fonts       *fontreg.Registry
-	FontsDir    string
+	FontSets    []FontSet
 	Profile     *profile.Profile
 	ProfileRef  string
 	Transport   string
@@ -87,9 +87,8 @@ func NewServer(cfg Config) (*Server, error) {
 	s.mux.HandleFunc("DELETE /api/templates/{id}", s.deleteTemplate)
 	s.mux.HandleFunc("GET /api/records", s.records)
 	s.mux.HandleFunc("POST /api/print", s.print)
-	if cfg.FontsDir != "" {
-		s.mux.Handle("GET /fonts/", http.StripPrefix("/fonts/", http.FileServer(http.Dir(cfg.FontsDir))))
-	}
+	s.mux.HandleFunc("GET /api/fonts/manifest.json", s.fontManifestHandler)
+	s.mux.HandleFunc("GET /api/fonts/{set}/{file}", s.fontFileHandler)
 	return s, nil
 }
 

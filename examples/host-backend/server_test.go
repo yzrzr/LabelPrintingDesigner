@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +14,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yzrzr/LabelPrintingDesigner/go/fontreg"
 	"github.com/yzrzr/LabelPrintingDesigner/go/label"
 	"github.com/yzrzr/LabelPrintingDesigner/go/printer"
 	"github.com/yzrzr/LabelPrintingDesigner/go/profile"
@@ -29,10 +30,13 @@ func (f *fakeTransport) Send(_ context.Context, _, _ string, p printer.Payload) 
 	return "job-1", nil
 }
 
-func newTestServer(t *testing.T) (*httptest.Server, *fakeTransport) {
+func newTestServer(t *testing.T, fontPaths ...string) (*httptest.Server, *fakeTransport) {
 	t.Helper()
-	fonts := fontreg.New()
-	if err := fonts.LoadManifestFile("../../fonts/manifest.json"); err != nil {
+	if len(fontPaths) == 0 {
+		fontPaths = []string{"../../fonts", "fonts"}
+	}
+	fonts, sets, err := LoadFonts(fontPaths)
+	if err != nil {
 		t.Fatal(err)
 	}
 	prof, err := profile.Builtin("4barcode-3b-t362u")
@@ -47,7 +51,7 @@ func newTestServer(t *testing.T) (*httptest.Server, *fakeTransport) {
 	reg.RegisterEncoder(prof.Language, enc)
 	ft := &fakeTransport{}
 	reg.RegisterTransport(ft)
-	s, err := NewServer(Config{DataDir: t.TempDir(), Fonts: fonts, FontsDir: "../../fonts", Profile: prof, ProfileRef: prof.ID, Transport: "fake", Registry: reg})
+	s, err := NewServer(Config{DataDir: t.TempDir(), Fonts: fonts, FontSets: sets, Profile: prof, ProfileRef: prof.ID, Transport: "fake", Registry: reg})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,8 +233,58 @@ func TestFontsAndHealth(t *testing.T) {
 	if code := do(t, "GET", ts.URL+"/api/health", nil, &h); code != 200 || h["ok"] != true || len(h["fontProblems"].([]any)) != 0 {
 		t.Fatalf("health: %d %v", code, h)
 	}
-	var m map[string]any
-	if code := do(t, "GET", ts.URL+"/fonts/manifest.json", nil, &m); code != 200 || m["defaultFamily"] != "SourceHanSansSC" {
-		t.Fatalf("manifest: %d", code)
+	var m fontManifest
+	if code := do(t, "GET", ts.URL+"/api/fonts/manifest.json", nil, &m); code != 200 || m.DefaultFamily != "SourceHanSansSC" || len(m.Fonts) != 2 {
+		t.Fatalf("manifest: %d %+v", code, m)
+	}
+	for _, d := range m.Fonts {
+		for _, f := range d.Faces {
+			res, err := http.Get(ts.URL + f.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(res.Body)
+			res.Body.Close()
+			if res.StatusCode != 200 || fmt.Sprintf("%x", sha256.Sum256(b)) != f.SHA256 {
+				t.Errorf("%s: %d, sha mismatch", f.URL, res.StatusCode)
+			}
+		}
+	}
+	for _, bad := range []string{"/api/fonts/0/manifest.json", "/api/fonts/1/OFL-JetBrainsMono.txt", "/api/fonts/9/x.ttf", "/api/fonts/0/..%2Fmanifest.json"} {
+		if code := do(t, "GET", ts.URL+bad, nil, nil); code != 404 {
+			t.Errorf("%s: %d", bad, code)
+		}
+	}
+}
+
+// M7 acceptance: with the host font file removed on the Go side, printing falls back to the
+// default font and reports it.
+func TestMissingHostFontFallsBackWithWarning(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := os.ReadFile("fonts/manifest.json")
+	os.WriteFile(dir+"/manifest.json", b, 0o644)
+	ts, _ := newTestServer(t, "../../fonts", dir)
+	var h map[string]any
+	do(t, "GET", ts.URL+"/api/health", nil, &h)
+	if len(h["fontProblems"].([]any)) == 0 {
+		t.Fatalf("no font problems reported: %v", h)
+	}
+	tpl, _ := libraryFS.ReadFile("library/location-60x40.json")
+	body, _ := json.Marshal(map[string]any{"template": json.RawMessage(tpl)})
+	var out printResponse
+	if code := do(t, "POST", ts.URL+"/api/print", body, &out); code != 200 {
+		t.Fatalf("print: %d", code)
+	}
+	var codes []string
+	for _, w := range out.Warnings {
+		codes = append(codes, w.Code+"@"+w.ElementID)
+	}
+	t.Logf("warnings: %v", codes)
+	joined := strings.Join(codes, " ")
+	if !strings.Contains(joined, "font-registry@") || !strings.Contains(joined, "@code") {
+		t.Errorf("warnings: %v", codes)
+	}
+	if out.Labels != 3 || len(out.Pages) != 3 {
+		t.Errorf("print still has to succeed: %+v", out.Labels)
 	}
 }

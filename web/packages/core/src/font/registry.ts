@@ -99,11 +99,124 @@ class OpentypeFace implements LoadedFace {
   outline(cp: number): GlyphCommand[] {
     let p = this.pathCache.get(cp);
     if (!p) {
-      p = this.font.glyphs.get(this.gid(cp)).path.commands as GlyphCommand[];
+      const gid = this.gid(cp);
+      p = this.font.outlinesFormat === 'truetype' ? glyfOutline(this.font, gid, 0) : (this.font.glyphs.get(gid).path.commands as GlyphCommand[]);
       this.pathCache.set(cp, p);
     }
     return p;
   }
+}
+
+interface GlyfPoint {
+  x: number;
+  y: number;
+  onCurve: boolean;
+  lastPointOfContour: boolean;
+}
+
+interface GlyfComponent {
+  glyphIndex: number;
+  dx: number;
+  dy: number;
+  xScale: number;
+  scale01: number;
+  scale10: number;
+  yScale: number;
+  matchedPoints?: [number, number];
+}
+
+interface GlyfGlyph {
+  isComposite?: boolean;
+  points?: GlyfPoint[];
+  components?: GlyfComponent[];
+}
+
+const MAX_COMPOUND_DEPTH = 8;
+
+/**
+ * TrueType outline as golang.org/x/image/font/sfnt builds it (the Go renderer's source): contours
+ * start at the first on-curve point, implicit on-curve points are integer midpoints truncated
+ * toward zero, compound transforms are rounded 2.14 fixed point, and components positioned by
+ * matched points are unsupported (empty outline). opentype.js's own path uses float midpoints and
+ * a different start point, which flips a few pixels at the 0.5 coverage threshold.
+ */
+function glyfOutline(font: opentype.Font, gid: number, depth: number): GlyphCommand[] {
+  const glyph = font.glyphs.get(gid);
+  void glyph.path;
+  const g = glyph as unknown as GlyfGlyph;
+  if (!g.isComposite) return glyfSimple(g.points ?? []);
+  if (depth + 1 >= MAX_COMPOUND_DEPTH) return [];
+  const out: GlyphCommand[] = [];
+  for (const c of g.components ?? []) {
+    if (c.matchedPoints) return [];
+    const sub = glyfOutline(font, c.glyphIndex, depth + 1);
+    const hasTransform = c.xScale !== 1 || c.yScale !== 1 || c.scale01 !== 0 || c.scale10 !== 0;
+    const txx = Math.round(c.xScale * 16384);
+    const txy = Math.round(c.scale01 * 16384);
+    const tyx = Math.round(c.scale10 * 16384);
+    const tyy = Math.round(c.yScale * 16384);
+    const tf = (x: number, y: number): [number, number] =>
+      hasTransform ? [c.dx + Math.floor((x * txx + 8192) / 16384) + Math.floor((y * tyx + 8192) / 16384), c.dy + Math.floor((x * txy + 8192) / 16384) + Math.floor((y * tyy + 8192) / 16384)] : [x + c.dx, y + c.dy];
+    for (const s of sub) {
+      if (s.type === 'Z') out.push(s);
+      else if (s.type === 'Q') {
+        const [x1, y1] = tf(s.x1, s.y1);
+        const [x, y] = tf(s.x, s.y);
+        out.push({ type: 'Q', x1, y1, x, y });
+      } else if (s.type === 'M' || s.type === 'L') {
+        const [x, y] = tf(s.x, s.y);
+        out.push({ type: s.type, x, y });
+      }
+    }
+  }
+  return out;
+}
+
+function glyfSimple(points: GlyfPoint[]): GlyphCommand[] {
+  const out: GlyphCommand[] = [];
+  const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: Math.trunc((a.x + b.x) / 2), y: Math.trunc((a.y + b.y) / 2) });
+  let start = 0;
+  for (let i = 0; i < points.length; i++) {
+    if (!points[i].lastPointOfContour) continue;
+    const contour = points.slice(start, i + 1);
+    start = i + 1;
+    let firstOn: { x: number; y: number } | null = null;
+    let firstOff: { x: number; y: number } | null = null;
+    let lastOff: { x: number; y: number } | null = null;
+    for (const p of contour) {
+      if (!firstOn) {
+        if (p.onCurve) {
+          firstOn = p;
+          out.push({ type: 'M', x: p.x, y: p.y });
+        } else if (!firstOff) firstOff = p;
+        else {
+          firstOn = mid(firstOff, p);
+          lastOff = p;
+          out.push({ type: 'M', x: firstOn.x, y: firstOn.y });
+        }
+      } else if (!lastOff) {
+        if (!p.onCurve) lastOff = p;
+        else out.push({ type: 'L', x: p.x, y: p.y });
+      } else if (!p.onCurve) {
+        const m = mid(lastOff, p);
+        out.push({ type: 'Q', x1: lastOff.x, y1: lastOff.y, x: m.x, y: m.y });
+        lastOff = p;
+      } else {
+        out.push({ type: 'Q', x1: lastOff.x, y1: lastOff.y, x: p.x, y: p.y });
+        lastOff = null;
+      }
+    }
+    if (!firstOn) continue;
+    if (firstOff && lastOff) {
+      const m = mid(lastOff, firstOff);
+      out.push({ type: 'Q', x1: lastOff.x, y1: lastOff.y, x: m.x, y: m.y });
+      out.push({ type: 'Q', x1: firstOff.x, y1: firstOff.y, x: firstOn.x, y: firstOn.y });
+    } else if (lastOff) out.push({ type: 'Q', x1: lastOff.x, y1: lastOff.y, x: firstOn.x, y: firstOn.y });
+    else if (firstOff) out.push({ type: 'Q', x1: firstOff.x, y1: firstOff.y, x: firstOn.x, y: firstOn.y });
+    else out.push({ type: 'L', x: firstOn.x, y: firstOn.y });
+    out.push({ type: 'Z' });
+  }
+  return out;
 }
 
 export function parseFontData(

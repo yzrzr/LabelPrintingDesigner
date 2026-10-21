@@ -1,0 +1,28 @@
+{
+  "$schema": "../../../spec/schema/font-manifest-1.0.json",
+  "manifestVersion": "1.0",
+  "fonts": [
+    {
+      "family": "JetBrainsMono",
+      "displayName": "JetBrains Mono（宿主注册）",
+      "faces": [
+        {
+          "weight": 400,
+          "style": "normal",
+          "file": "JetBrainsMono-Regular.ttf",
+          "sha256": "bb03b32b13f66bb799975d478d3725fbed9101728d46ffda995e87d7847fda2d",
+          "format": "truetype"
+        },
+        {
+          "weight": 700,
+          "style": "normal",
+          "file": "JetBrainsMono-Bold.ttf",
+          "sha256": "587fe1c01c3c1a8c579edd0d213476b3db625269bd5f43a7ec4ead6826f64557",
+          "format": "truetype"
+        }
+      ],
+      "fallback": ["SourceHanSansSC"],
+      "license": "SIL Open Font License 1.1（见 OFL-JetBrainsMono.txt），可商用。"
+    }
+  ]
+}

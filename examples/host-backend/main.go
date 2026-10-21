@@ -1,6 +1,6 @@
 // Command host-backend is a minimal host (WMS) backend for the label designer:
-// it stores templates, serves the shared template catalog and fonts, and
-// renders / prints labels with the Go SDK.
+// it stores templates, serves the shared template catalog and the registered
+// fonts, and renders / prints labels with the Go SDK.
 //
 //	go run . -addr 127.0.0.1:8090 -data ./data
 //
@@ -15,7 +15,8 @@
 //	DELETE /api/templates/{id}
 //	GET    /api/records                 sample business records
 //	POST   /api/print                   render + TSPL; "send": true prints
-//	GET    /fonts/...                   font manifest and files
+//	GET    /api/fonts/manifest.json     registered fonts (same files and sha256 as the Go registry)
+//	GET    /api/fonts/{set}/{file}      font files
 package main
 
 import (
@@ -25,16 +26,22 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
-	"github.com/yzrzr/LabelPrintingDesigner/go/fontreg"
 	"github.com/yzrzr/LabelPrintingDesigner/go/profile"
 )
+
+type multiFlag []string
+
+func (m *multiFlag) String() string     { return strings.Join(*m, ",") }
+func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8090", "listen address")
 	data := flag.String("data", "data", "directory for saved templates")
-	fonts := flag.String("fonts", "", "font manifest.json or its directory (default: nearest fonts/ above the working directory)")
+	var fonts multiFlag
+	flag.Var(&fonts, "fonts", "font manifest.json or its directory, repeatable; the first one sets the default family (default: the repository fonts/ plus ./fonts)")
 	prof := flag.String("profile", "4barcode-3b-t362u", "printer profile: built-in ID or JSON file")
 	transport := flag.String("transport", "", "print transport winspool-raw | cups-lp (default: by platform)")
 	printerName := flag.String("printer", "", "printer / CUPS queue name (default: from the profile)")
@@ -45,12 +52,18 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	manifest, err := findManifest(*fonts)
-	if err != nil {
-		log.Fatal(err)
+	if len(fonts) == 0 {
+		repo, err := findRepoFonts()
+		if err != nil {
+			log.Fatal(err)
+		}
+		fonts = append(fonts, repo)
+		if _, err := os.Stat(filepath.Join("fonts", "manifest.json")); err == nil {
+			fonts = append(fonts, "fonts")
+		}
 	}
-	reg := fontreg.New()
-	if err := reg.LoadManifestFile(manifest); err != nil {
+	reg, sets, err := LoadFonts(fonts)
+	if err != nil {
 		log.Fatal(err)
 	}
 	for _, pr := range reg.Problems {
@@ -59,7 +72,7 @@ func main() {
 	s, err := NewServer(Config{
 		DataDir:       *data,
 		Fonts:         reg,
-		FontsDir:      filepath.Dir(manifest),
+		FontSets:      sets,
 		Profile:       p,
 		ProfileRef:    *prof,
 		Transport:     *transport,
@@ -69,33 +82,21 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("host-backend listening on http://%s (templates in %s, fonts %s, profile %s)", *addr, *data, manifest, p.ID)
+	log.Printf("host-backend listening on http://%s (templates in %s, fonts %s, profile %s)", *addr, *data, fonts.String(), p.ID)
 	srv := &http.Server{Addr: *addr, Handler: s, ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(srv.ListenAndServe())
 }
 
-func findManifest(flagVal string) (string, error) {
-	check := func(p string) (string, bool) {
-		if st, err := os.Stat(p); err == nil && st.IsDir() {
-			p = filepath.Join(p, "manifest.json")
-		}
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p, true
-		}
-		return "", false
-	}
-	if flagVal != "" {
-		if p, ok := check(flagVal); ok {
-			return p, nil
-		}
-		return "", errors.New("font manifest not found: " + flagVal)
-	}
+// findRepoFonts returns the nearest fonts/manifest.json above the working directory that is
+// not this example's own fonts/ (the repository's built-in fonts).
+func findRepoFonts() (string, error) {
 	wd, err := os.Getwd()
 	if err != nil {
 		return "", err
 	}
-	for d := wd; ; d = filepath.Dir(d) {
-		if p, ok := check(filepath.Join(d, "fonts", "manifest.json")); ok {
+	for d := filepath.Dir(wd); ; d = filepath.Dir(d) {
+		p := filepath.Join(d, "fonts", "manifest.json")
+		if _, err := os.Stat(p); err == nil {
 			return p, nil
 		}
 		if filepath.Dir(d) == d {
