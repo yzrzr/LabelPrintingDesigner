@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copies the shared sources Go needs into go/ (go:embed cannot reach outside
 # the module, and go/ must build when copied out of the repository):
-#   spec/schema/{label-template,ir}-1.0.json -> go/internal/assets/schema/
+#   spec/schema/{label-template,ir,template-catalog,font-manifest}-1.0.json -> go/internal/assets/schema/
 #   printers/profile.schema.json             -> go/internal/assets/schema/printer-profile-1.0.json
 #   printers/<id>.json                       -> go/internal/assets/profiles/
 #   spec/fixtures/                           -> go/testdata/conformance/
@@ -14,7 +14,9 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 mkdir -p "$tmp/internal/assets/schema" "$tmp/internal/assets/profiles" "$tmp/testdata/conformance"
-cp "$root/spec/schema/label-template-1.0.json" "$root/spec/schema/ir-1.0.json" "$tmp/internal/assets/schema/"
+cp "$root/spec/schema/label-template-1.0.json" "$root/spec/schema/ir-1.0.json" \
+  "$root/spec/schema/template-catalog-1.0.json" "$root/spec/schema/font-manifest-1.0.json" \
+  "$tmp/internal/assets/schema/"
 cp "$root/printers/profile.schema.json" "$tmp/internal/assets/schema/printer-profile-1.0.json"
 for f in "$root"/printers/*.json; do
   [ "$(basename "$f")" = profile.schema.json ] && continue

@@ -15,9 +15,11 @@ import (
 var files embed.FS
 
 const (
-	TemplateSchemaURL = "https://labelkit.internal/schemas/label-template/1.0.json"
-	IRSchemaURL       = "https://labelkit.internal/schemas/label-ir/1.0.json"
-	ProfileSchemaURL  = "https://labelkit.internal/schemas/printer-profile/1.0.json"
+	TemplateSchemaURL     = "https://labelkit.internal/schemas/label-template/1.0.json"
+	IRSchemaURL           = "https://labelkit.internal/schemas/label-ir/1.0.json"
+	ProfileSchemaURL      = "https://labelkit.internal/schemas/printer-profile/1.0.json"
+	CatalogSchemaURL      = "https://labelkit.internal/schemas/template-catalog/1.0.json"
+	FontManifestSchemaURL = "https://labelkit.internal/schemas/font-manifest/1.0.json"
 )
 
 func mustRead(name string) []byte {
@@ -28,9 +30,11 @@ func mustRead(name string) []byte {
 	return b
 }
 
-func TemplateSchema() []byte { return mustRead("schema/label-template-1.0.json") }
-func IRSchema() []byte       { return mustRead("schema/ir-1.0.json") }
-func ProfileSchema() []byte  { return mustRead("schema/printer-profile-1.0.json") }
+func TemplateSchema() []byte     { return mustRead("schema/label-template-1.0.json") }
+func IRSchema() []byte           { return mustRead("schema/ir-1.0.json") }
+func ProfileSchema() []byte      { return mustRead("schema/printer-profile-1.0.json") }
+func CatalogSchema() []byte      { return mustRead("schema/template-catalog-1.0.json") }
+func FontManifestSchema() []byte { return mustRead("schema/font-manifest-1.0.json") }
 
 // Profile returns a built-in printer profile document by ID.
 func Profile(id string) ([]byte, bool) {

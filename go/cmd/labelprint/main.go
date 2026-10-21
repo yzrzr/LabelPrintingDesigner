@@ -383,7 +383,7 @@ func cmdRender(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		data, warnings, err := encode(prof, job)
+		data, warnings, err := encode(prof, job, 0)
 		if err != nil {
 			return err
 		}
@@ -404,12 +404,8 @@ func jobName(file string) string {
 	return strings.TrimSuffix(n, ".label")
 }
 
-func encode(prof *profile.Profile, job *printer.Job) ([]byte, []string, error) {
-	enc, err := printer.DefaultRegistry.Encoder(prof.Language)
-	if err != nil {
-		return nil, nil, err
-	}
-	return enc.Encode(job, prof)
+func encode(prof *profile.Profile, job *printer.Job, maxLabels int) ([]byte, []string, error) {
+	return printer.EncodeJob(prof, job, printer.EncodeOptions{MaxLabels: maxLabels})
 }
 
 func printWarnings(ws []string) {
@@ -449,7 +445,7 @@ func cmdPrint(ctx context.Context, args []string) error {
 		job.Speed = speed
 	}
 	if *dryRun {
-		data, warnings, err := encode(prof, job)
+		data, warnings, err := encode(prof, job, *maxLabels)
 		if err != nil {
 			return err
 		}

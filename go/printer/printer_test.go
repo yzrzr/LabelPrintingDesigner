@@ -104,6 +104,29 @@ func TestLimitsAndWidthWarning(t *testing.T) {
 	}
 }
 
+func TestEncodeJobWithoutTransport(t *testing.T) {
+	reg := NewRegistry()
+	reg.RegisterEncoder("tspl", fakeEncoder{})
+	p := prof(t)
+	data, w, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(480, 320)}}}, EncodeOptions{Registry: reg})
+	if err != nil || string(data) != "labels=1" || len(w) != 1 || w[0] != "enc" {
+		t.Fatalf("data=%q warnings=%v err=%v", data, w, err)
+	}
+	_, w, err = EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(640, 8)}}}, EncodeOptions{Registry: reg})
+	if err != nil || len(w) != 2 || w[0] == "enc" {
+		t.Fatalf("width warning missing: %v %v", w, err)
+	}
+	if _, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 501}}}, EncodeOptions{Registry: reg}); err == nil {
+		t.Fatal("expected the default 500-label limit")
+	}
+	if _, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 9}}}, EncodeOptions{Registry: reg, MaxLabels: 9}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := EncodeJob(p, &Job{}, EncodeOptions{}); err == nil {
+		t.Fatal("nil registry must not invent an encoder when tspl is not imported")
+	}
+}
+
 func TestMatchPrinter(t *testing.T) {
 	list := []PrinterInfo{{Name: "4BARCODE 3B-T362U"}, {Name: "4BARCODE_3B_T362U"}, {Name: "Other"}}
 	if m, ok := MatchPrinter(list, "4BARCODE 3B-T362U"); !ok || m != "4BARCODE 3B-T362U" {

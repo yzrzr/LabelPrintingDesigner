@@ -44,9 +44,14 @@ if err := fonts.LoadManifestFile(`C:\app\fonts\manifest.json`); err != nil { ...
 tpl, err := label.LoadTemplate(templateJSON)        // 宿主后端保存的模板
 data, err := label.DecodeData(dataJSON)             // 或直接传 map[string]any
 res, err := label.Render(tpl, data, label.Options{Fonts: fonts})
-// res.Warnings：缺变量、字体回退、文字溢出等；res.Pages[i].Bitmap：1 = 黑
+// res.Warnings：字体回退、文字溢出等；res.Pages[i].Bitmap：1 = 黑
+missing := label.MissingVariables(tpl, data)        // meta.requiredVariables 里数据没有的路径；Render 不因此告警
+
+cat, err := label.LoadCatalog(catalogJSON)          // 校验 template-catalog-1.0.json
+_ = fonts.Problems                                  // []fontreg.Problem：Code 为 missing-file / parse / fingerprint
 
 prof, err := profile.Builtin("4barcode-3b-t362u")   // 或 profile.LoadFile("printer.json")
+tspl, warnings, err := printer.EncodeJob(prof, res.Job("订单"), printer.EncodeOptions{}) // 不需要发送通道
 p, err := printer.Open(prof, printer.Options{
 	PrinterName: "",                                 // 空 = 配置档中的打印机名
 	Log: func(e printer.LogEntry) { /* 写入打印日志 */ },
@@ -58,7 +63,8 @@ r, err := p.Print(ctx, res.Job("订单 SO123"))        // r.JobID 为 spooler �
 - 批量上限：`label.Options.Limits`（默认 500 张/作业、200 行/列表）与 `printer.Options.MaxLabels`；超出时返回包装了 `label.ErrLimitExceeded` 的错误。
 - 错误判断：`errors.Is(err, printer.ErrPrinterNotFound | ErrPrinterOffline | ErrUnavailable)`。
 - 新机型：写一份配置档 JSON（`printers/profile.schema.json`）；新指令语言实现 `printer.Encoder` 并 `RegisterEncoder`；新发送方式实现 `printer.Transport` 并 `RegisterTransport`。
-- 字体：SDK 不内嵌字体，字体清单路径由调用方传入；模板中的 family 找不到时按 `fallback` → 默认字体回退并告警，`FontStrict` 模式下报错。
+- 字体：SDK 不内嵌字体，字体清单路径由调用方传入，加载时按 `font-manifest-1.0.json` 校验。模板中的 family 找不到时按 `fallback` → 默认字体回退并告警，`FontStrict` 模式下报错。清单指纹与文件不一致时记录 `fingerprint` 问题并继续使用该文件；`FontStrict` 则拒绝渲染。
+- `printer.EncodeJob` 与 `Printer.Encode` 使用同一套标签数上限和打印宽度检查。没有 `lp` / winspool 的机器用 `EncodeJob` 生成指令。
 
 ## labelprint
 

@@ -4,6 +4,7 @@
 package fontreg
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,9 +16,12 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/santhosh-tekuri/jsonschema/v5"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
+
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/assets"
 )
 
 // Manifest mirrors fonts/manifest.json.
@@ -76,13 +80,44 @@ type Family struct {
 	Faces       []*Face
 }
 
+// Problem codes recorded while loading a manifest.
+const (
+	// ProblemMissingFile means the face's file could not be read.
+	ProblemMissingFile = "missing-file"
+	// ProblemParse means the file is not a usable TTF/OTF.
+	ProblemParse = "parse"
+	// ProblemFingerprint means the file's SHA-256 differs from the manifest.
+	// The face is still registered; FontStrict refuses to render with it.
+	ProblemFingerprint = "fingerprint"
+)
+
+// Problem is one non-fatal font load issue. String returns Message.
+type Problem struct {
+	Family string `json:"family,omitempty"`
+	Weight int    `json:"weight,omitempty"`
+	// Code is ProblemMissingFile, ProblemParse or ProblemFingerprint.
+	// AddProblem also accepts a caller-defined code.
+	Code     string `json:"code"`
+	Message  string `json:"message"`
+	Expected string `json:"expected,omitempty"`
+	Actual   string `json:"actual,omitempty"`
+}
+
+func (p Problem) String() string {
+	if p.Message != "" {
+		return p.Message
+	}
+	return p.Code
+}
+
 // Registry holds loaded fonts. It is safe for concurrent use after loading.
 type Registry struct {
 	mu            sync.RWMutex
 	families      map[string]*Family
 	defaultFamily string
-	// Problems collects non-fatal load issues (missing files, fingerprint mismatch).
-	Problems []string
+	// Problems collects non-fatal load issues. A manifest that fails schema
+	// validation or loads no face at all is a hard error instead.
+	Problems []Problem
 }
 
 func New() *Registry {
@@ -129,15 +164,55 @@ func (r *Registry) LoadManifestFile(path string) error {
 	return r.LoadManifestFS(os.DirFS(dir), filepath.Base(path))
 }
 
+// ManifestSchema returns the embedded font-manifest JSON Schema.
+func ManifestSchema() []byte { return assets.FontManifestSchema() }
+
+var (
+	manifestSchemaOnce sync.Once
+	manifestSchema     *jsonschema.Schema
+	manifestSchemaErr  error
+)
+
+func compiledManifestSchema() (*jsonschema.Schema, error) {
+	manifestSchemaOnce.Do(func() {
+		c := jsonschema.NewCompiler()
+		c.Draft = jsonschema.Draft2020
+		if err := c.AddResource(assets.FontManifestSchemaURL, bytes.NewReader(ManifestSchema())); err != nil {
+			manifestSchemaErr = err
+			return
+		}
+		manifestSchema, manifestSchemaErr = c.Compile(assets.FontManifestSchemaURL)
+	})
+	return manifestSchema, manifestSchemaErr
+}
+
 // LoadManifestFS loads a manifest from fsys; face files are resolved relative
-// to the manifest's directory within fsys.
+// to the manifest's directory within fsys. The document is checked against
+// font-manifest-1.0.json before any face is loaded.
 func (r *Registry) LoadManifestFS(fsys fs.FS, name string) error {
 	b, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		return fmt.Errorf("fontreg: %w", err)
 	}
+	var doc any
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
+		return fmt.Errorf("fontreg: manifest %s: %w", name, err)
+	}
+	s, err := compiledManifestSchema()
+	if err != nil {
+		return fmt.Errorf("fontreg: schema: %w", err)
+	}
+	if err := s.Validate(doc); err != nil {
+		return fmt.Errorf("fontreg: manifest %s: schema validation failed: %w", name, err)
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		return err
+	}
 	var m Manifest
-	if err := json.Unmarshal(b, &m); err != nil {
+	if err := json.Unmarshal(raw, &m); err != nil {
 		return fmt.Errorf("fontreg: manifest %s: %w", name, err)
 	}
 	base := filepathDir(name)
@@ -153,16 +228,20 @@ func (r *Registry) LoadManifestFS(fsys fs.FS, name string) error {
 			}
 			data, err := fs.ReadFile(fsys, p)
 			if err != nil {
-				r.problem("font %s %d: %v", fd.Family, face.Weight, err)
+				r.AddProblem(Problem{Family: fd.Family, Weight: face.Weight, Code: ProblemMissingFile, Message: fmt.Sprintf("font %s %d: %v", fd.Family, face.Weight, err)})
 				continue
 			}
 			f, err := r.AddFont(fd.Family, face.Weight, face.Style == "italic", data)
 			if err != nil {
-				r.problem("font %s %d: %v", fd.Family, face.Weight, err)
+				r.AddProblem(Problem{Family: fd.Family, Weight: face.Weight, Code: ProblemParse, Message: fmt.Sprintf("font %s %d: %v", fd.Family, face.Weight, err)})
 				continue
 			}
 			if face.SHA256 != "" && face.SHA256 != f.SHA256 {
-				r.problem("font %s %d: sha256 mismatch (manifest %s, file %s)", fd.Family, face.Weight, face.SHA256, f.SHA256)
+				r.AddProblem(Problem{
+					Family: fd.Family, Weight: face.Weight, Code: ProblemFingerprint,
+					Message:  fmt.Sprintf("font %s %d: sha256 mismatch (manifest %s, file %s)", fd.Family, face.Weight, face.SHA256, f.SHA256),
+					Expected: face.SHA256, Actual: f.SHA256,
+				})
 			}
 			loaded++
 		}
@@ -191,9 +270,13 @@ func filepathDir(name string) string {
 	return "."
 }
 
-func (r *Registry) problem(format string, args ...any) {
+// AddProblem records a load issue. Safe to call while the registry is in use.
+func (r *Registry) AddProblem(p Problem) {
+	if p.Message == "" {
+		p.Message = p.Code
+	}
 	r.mu.Lock()
-	r.Problems = append(r.Problems, fmt.Sprintf(format, args...))
+	r.Problems = append(r.Problems, p)
 	r.mu.Unlock()
 }
 
@@ -262,6 +345,9 @@ func (f *Face) Glyph(ch rune) (index sfnt.GlyphIndex, advance int, ok bool) {
 }
 
 // Outline returns the glyph outline in font units (26.6 fixed point, y down).
+// sfnt cannot draw a composite glyph that is positioned by attachment points;
+// LoadGlyph fails and this returns an empty outline, so the glyph is not drawn.
+// The designer matches that.
 func (f *Face) Outline(gi sfnt.GlyphIndex) []sfnt.Segment {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://labelkit.internal/schemas/template-catalog/1.0.json",
+  "title": "LabelKit 模板库目录 v1.0",
+  "description": "宿主注入的模板库目录（catalog.json）。模板内容按 templateUrl 懒加载，或在 template 中内联。",
+  "type": "object",
+  "required": ["libraryId", "name", "templates"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "catalogVersion": { "type": "string", "pattern": "^1\\.[0-9]+$", "default": "1.0" },
+    "libraryId": { "type": "string", "minLength": 1 },
+    "name": { "type": "string" },
+    "version": { "type": "string" },
+    "readonly": { "type": "boolean", "default": true },
+    "categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
+    "templates": { "type": "array", "items": { "$ref": "#/$defs/entry" } }
+  },
+  "$defs": {
+    "category": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/category" } }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": ["id", "name", "size"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "size": {
+          "type": "object",
+          "required": ["width", "height"],
+          "properties": { "width": { "type": "number" }, "height": { "type": "number" } }
+        },
+        "minPrintWidth": { "type": "number" },
+        "printers": { "type": "array", "items": { "type": "string" }, "description": "适用打印机配置档 ID。" },
+        "version": { "type": "string" },
+        "changelog": { "type": "string" },
+        "thumbnail": { "type": "string" },
+        "requiredVariables": { "type": "array", "items": { "type": "string" } },
+        "variantGroup": { "type": "string", "description": "尺寸变体分组（P1）。" },
+        "templateUrl": { "type": "string" },
+        "template": { "type": "object", "description": "内联模板（label-template）。" }
+      },
+      "anyOf": [{ "required": ["templateUrl"] }, { "required": ["template"] }]
+    }
+  }
+}

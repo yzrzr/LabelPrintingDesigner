@@ -202,7 +202,7 @@ func cmdCalib(ctx context.Context, args []string) error {
 		if o.invert != nil {
 			p.BitmapInvert = o.invert
 		}
-		data, warnings, err := encode(p, res.Job(o.name))
+		data, warnings, err := encode(p, res.Job(o.name), 0)
 		if err != nil {
 			return err
 		}

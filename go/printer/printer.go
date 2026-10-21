@@ -327,24 +327,61 @@ type Result struct {
 	Warnings  []string
 }
 
+// EncodeOptions configures EncodeJob. The zero value uses DefaultRegistry
+// and the same 500-label limit as Open.
+type EncodeOptions struct {
+	// Registry selects the encoder (nil = DefaultRegistry).
+	Registry *Registry
+	// MaxLabels bounds labels per job (0 = 500).
+	MaxLabels int
+}
+
+// EncodeJob encodes a job for a profile without opening a transport, so a
+// host can produce TSPL on a machine that has no lp/winspool. It applies the
+// same label limit and print-width warning as Printer.Encode.
+func EncodeJob(prof *profile.Profile, job *Job, opt EncodeOptions) ([]byte, []string, error) {
+	if prof == nil {
+		return nil, nil, errors.New("printer: profile is nil")
+	}
+	reg := opt.Registry
+	if reg == nil {
+		reg = DefaultRegistry
+	}
+	enc, err := reg.Encoder(prof.Language)
+	if err != nil {
+		return nil, nil, err
+	}
+	return encodeWith(enc, prof, job, opt.MaxLabels)
+}
+
 // Encode returns the instruction bytes for a job without sending it.
 func (p *Printer) Encode(job *Job) ([]byte, []string, error) {
 	if p.Encoder == nil {
 		return nil, nil, fmt.Errorf("printer: transport %s has no encoder", p.Transport.Name())
 	}
-	if n := job.Labels(); n > p.opt.MaxLabels {
-		return nil, nil, fmt.Errorf("printer: job has %d labels, limit is %d", n, p.opt.MaxLabels)
+	return encodeWith(p.Encoder, p.Profile, job, p.opt.MaxLabels)
+}
+
+func encodeWith(enc Encoder, prof *profile.Profile, job *Job, maxLabels int) ([]byte, []string, error) {
+	if job == nil {
+		return nil, nil, errors.New("printer: job is nil")
+	}
+	if maxLabels <= 0 {
+		maxLabels = 500
+	}
+	if n := job.Labels(); n > maxLabels {
+		return nil, nil, fmt.Errorf("printer: job has %d labels, limit is %d", n, maxLabels)
 	}
 	var warnings []string
-	if mw := p.Profile.MaxPrintWidthDots; mw > 0 {
+	if mw := prof.MaxPrintWidthDots; mw > 0 {
 		for _, pg := range job.Pages {
-			if w := pg.Bitmap.W + max(0, p.Profile.OriginOffsetDots.X); w > mw {
+			if w := pg.Bitmap.W + max(0, prof.OriginOffsetDots.X); w > mw {
 				warnings = append(warnings, fmt.Sprintf("label is %d dots wide, printer prints at most %d", w, mw))
 				break
 			}
 		}
 	}
-	data, encWarnings, err := p.Encoder.Encode(job, p.Profile)
+	data, encWarnings, err := enc.Encode(job, prof)
 	return data, append(warnings, encWarnings...), err
 }
 

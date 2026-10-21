@@ -1,4 +1,4 @@
-package assets
+package assets_test
 
 import (
 	"bytes"
@@ -20,9 +20,11 @@ func TestAssetsInSync(t *testing.T) {
 	}
 	mod := testutil.ModuleRoot(t)
 	pairs := map[string]string{
-		filepath.Join(repo, "spec/schema/label-template-1.0.json"): filepath.Join(mod, "internal/assets/schema/label-template-1.0.json"),
-		filepath.Join(repo, "spec/schema/ir-1.0.json"):             filepath.Join(mod, "internal/assets/schema/ir-1.0.json"),
-		filepath.Join(repo, "printers/profile.schema.json"):        filepath.Join(mod, "internal/assets/schema/printer-profile-1.0.json"),
+		filepath.Join(repo, "spec/schema/label-template-1.0.json"):   filepath.Join(mod, "internal/assets/schema/label-template-1.0.json"),
+		filepath.Join(repo, "spec/schema/ir-1.0.json"):               filepath.Join(mod, "internal/assets/schema/ir-1.0.json"),
+		filepath.Join(repo, "printers/profile.schema.json"):          filepath.Join(mod, "internal/assets/schema/printer-profile-1.0.json"),
+		filepath.Join(repo, "spec/schema/template-catalog-1.0.json"): filepath.Join(mod, "internal/assets/schema/template-catalog-1.0.json"),
+		filepath.Join(repo, "spec/schema/font-manifest-1.0.json"):    filepath.Join(mod, "internal/assets/schema/font-manifest-1.0.json"),
 	}
 	profiles, _ := filepath.Glob(filepath.Join(repo, "printers", "*.json"))
 	for _, p := range profiles {
