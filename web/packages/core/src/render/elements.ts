@@ -440,6 +440,7 @@ function renderQrcode(el: QrcodeElement, origin: { x: number; y: number }, ctx: 
 // Lines
 
 export function dashPattern(style: LineStyle | undefined, t: number, dash: [number, number] | undefined, dpi: number): [number, number] | null {
+  if (style !== 'dashed' && style !== 'dotted') return null;
   if (dash) return [mmToDotsMin1(dash[0], dpi), mmToDotsMin1(dash[1], dpi)];
   if (style === 'dashed') return [Math.max(2, 3 * t), Math.max(2, 2 * t)];
   if (style === 'dotted') return [t, t];
@@ -489,7 +490,7 @@ export function rasterLine(
   const bw = Math.ceil(Math.max(sx, ex) + half) - bx;
   const bh = Math.ceil(Math.max(sy, ey) + half) - by;
   const ink = new Uint8Array(bw * bh);
-  const L = Math.hypot(ex - sx, ey - sy);
+  const L = Math.sqrt((ex - sx) * (ex - sx) + (ey - sy) * (ey - sy));
   const ux = (ex - sx) / L;
   const uy = (ey - sy) / L;
   const nx = (-uy * t) / 2;

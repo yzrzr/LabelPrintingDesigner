@@ -139,10 +139,11 @@ export function renderList(el: ListElement, origin: { x: number; y: number }, ct
     const lastOnPage = k === count - 1 && !indicator;
     if (sep && !lastOnPage) {
       const y = mmToDots(rowY + p.rowHeight, dpi) - sepT;
-      const mask = rasterLine(mmToDots(ox, dpi), y, mmToDots(ox + el.width, dpi), y, sepT, dashPattern(sep.style, sepT, undefined, dpi));
+      const pattern = dashPattern(sep.style, sepT, undefined, dpi);
+      const mask = rasterLine(mmToDots(ox, dpi), y, mmToDots(ox + el.width, dpi), y, sepT, pattern);
       results.push({
         mask,
-        ops: [{ op: 'line', elementId: el.id, x1: mask.x, y1: y, x2: mask.x + mask.w, y2: y, thicknessDots: sepT, style: sep.style ?? 'solid' }],
+        ops: [{ op: 'line', elementId: el.id, x1: mask.x, y1: y, x2: mask.x + mask.w, y2: y, thicknessDots: sepT, style: sep.style ?? 'solid', ...(pattern ? { dashDots: pattern } : {}) }],
       });
     }
   }
@@ -173,7 +174,7 @@ export function renderList(el: ListElement, origin: { x: number; y: number }, ct
               w,
               h,
               text: layout.text,
-              font: { family: ti.font.family, resolvedFamily: layout.primary.family, sizePt: layout.sizePt, sizeDots: layout.sizeDots, weight: ti.font.weight ?? 400 },
+              font: { family: ti.font.family, resolvedFamily: layout.primary.family, ...(layout.primary.face.sha256 ? { sha256: layout.primary.face.sha256 } : {}), sizePt: layout.sizePt, sizeDots: layout.sizeDots, weight: ti.font.weight ?? 400 },
               lineHeightDots: layout.lineHeightDots,
               letterSpacingDots: 0,
               lines: layout.lines,

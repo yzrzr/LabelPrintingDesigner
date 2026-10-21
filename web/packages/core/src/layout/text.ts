@@ -262,6 +262,7 @@ export function layoutText(input: TextLayoutInput, registry: FontRegistry, warn?
   let m = make(sizePt);
   let raw: RawLine[];
 
+  let overflowWarned = false;
   const truncateRows = (lines: RawLine[], lh: number, mm: Measurer): RawLine[] => {
     let out = lines;
     if (maxLines !== undefined && out.length > maxLines) {
@@ -272,6 +273,7 @@ export function layoutText(input: TextLayoutInput, registry: FontRegistry, warn?
     const rows = Math.max(1, Math.floor((innerH + 0.01) / lh));
     if (out.length > rows) {
       warn?.({ code: 'text-overflow', message: `文本超出文本框，${out.length - rows} 行未显示` });
+      overflowWarned = true;
       out = out.slice(0, rows);
     }
     return out;
@@ -308,6 +310,7 @@ export function layoutText(input: TextLayoutInput, registry: FontRegistry, warn?
       sizePt = Math.min(input.sizePt, min);
       m = make(sizePt);
       raw = truncateRows(wrapAll(text, innerW, m), lineHeight * m.s, m);
+      if (!overflowWarned) warn?.({ code: 'text-overflow', message: '缩小到最小字号仍放不下' });
     }
   } else {
     raw = truncateRows(wrapAll(text, innerW, m), lineHeight * m.s, m);

@@ -28,6 +28,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm gen:validator --check
       - run: pnpm typecheck
+      - name: M6 consistency (TS vs Go baselines in spec/fixtures)
+        run: pnpm --filter @labelkit/core conformance
       - run: pnpm test
       - run: pnpm --filter @labelkit/designer build
       # Chrome only: the runner image ships Google Chrome stable.
