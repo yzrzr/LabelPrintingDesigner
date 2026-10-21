@@ -12,13 +12,7 @@
     "gapDots": 16,
     "offsetDots": 0
   },
-  "warnings": [
-    {
-      "code": "barcode-overflow",
-      "message": "QR code is 116 dots, box is 116×115",
-      "elementId": "qr"
-    }
-  ],
+  "warnings": [],
   "pages": [
     {
       "index": 1,

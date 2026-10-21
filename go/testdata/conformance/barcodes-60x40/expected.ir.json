@@ -12,13 +12,7 @@
     "gapDots": 16,
     "offsetDots": 0
   },
-  "warnings": [
-    {
-      "code": "barcode-overflow",
-      "message": "barcode is 290 dots wide, box is 288",
-      "elementId": "c128"
-    }
-  ],
+  "warnings": [],
   "pages": [
     {
       "index": 1,
