@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://labelkit.internal/schemas/printer-profile/1.0.json",
+  "title": "LabelKit 打印机配置档 v1.0",
+  "description": "描述一台（一类）打印机：指令语言决定编码器，transport 决定发送通道。模板不绑定打印机，打印时由调用方选择配置档。部署时可按电脑覆盖 windowsPrinterName / cupsQueueName 等字段。",
+  "type": "object",
+  "required": ["profileVersion", "id", "language", "transport", "dpi"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "profileVersion": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+    "vendor": { "type": "string" },
+    "model": { "type": "string" },
+    "description": { "type": "string" },
+    "windowsPrinterName": { "type": "string", "description": "Windows 打印机名（winspool 通道）。" },
+    "cupsQueueName": { "type": "string", "description": "CUPS 队列名（cups-lp 通道，macOS/Linux）。" },
+    "language": { "enum": ["tspl"], "description": "指令语言（编码器）。以后可增加 zpl 等。" },
+    "transport": {
+      "description": "首选发送通道。winspool-raw：Windows RAW 作业；cups-lp：macOS/Linux 经 lp -o raw；winspool-gdi、tcp9100 为 P2 预留。",
+      "enum": ["winspool-raw", "cups-lp", "winspool-gdi", "tcp9100"]
+    },
+    "dpi": { "type": "integer", "enum": [203, 300, 600] },
+    "maxPrintWidthDots": { "type": "integer", "minimum": 8, "maximum": 4096, "description": "打印头最大可打印宽度（点）。" },
+    "media": {
+      "type": "object",
+      "properties": {
+        "type": { "enum": ["gap", "blackmark", "continuous"], "default": "gap" },
+        "gapMm": { "type": "number", "minimum": 0, "maximum": 50 },
+        "offsetMm": { "type": "number", "minimum": -50, "maximum": 50 },
+        "minWidthMm": { "type": "number", "minimum": 0 },
+        "maxWidthMm": { "type": "number", "minimum": 0 }
+      }
+    },
+    "originOffsetDots": {
+      "description": "原点偏移校准：整张位图放到 (x, y)；负值表示裁掉左/上方对应点数。",
+      "type": "object",
+      "properties": {
+        "x": { "type": "integer", "minimum": -400, "maximum": 400, "default": 0 },
+        "y": { "type": "integer", "minimum": -400, "maximum": 400, "default": 0 }
+      }
+    },
+    "bitmapInvert": {
+      "description": "位图极性：true 表示发送时取反（内部 1 = 黑 → 指令中 0 = 黑，TSPL 手册的约定）。",
+      "type": "boolean",
+      "default": true
+    },
+    "density": { "$ref": "#/$defs/range" },
+    "speed": { "$ref": "#/$defs/range" },
+    "direction": { "enum": [0, 1], "default": 0, "description": "默认 TSPL DIRECTION（模板 printDirection 为 180 时取反）。" },
+    "mirror": { "enum": [0, 1], "default": 0, "description": "DIRECTION 第二个参数（镜像）。" },
+    "initCommands": {
+      "description": "每个作业开头、SIZE 之后追加的原样指令（不含换行），如 SET TEAR ON。",
+      "type": "array",
+      "items": { "type": "string", "maxLength": 200 }
+    },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "nativeText": { "type": "boolean", "default": false },
+        "nativeBarcode": { "type": "boolean", "default": false },
+        "cutter": { "type": "boolean", "default": false },
+        "peeler": { "type": "boolean", "default": false },
+        "maxBitmapBytes": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "calibration": {
+      "description": "实机校准记录。",
+      "type": "object",
+      "properties": {
+        "status": { "enum": ["unverified", "verified"] },
+        "date": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+    "extensions": { "type": "object" }
+  },
+  "$defs": {
+    "range": {
+      "type": "object",
+      "required": ["default"],
+      "properties": {
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "default": { "type": "number" }
+      }
+    }
+  }
+}

@@ -1,0 +1,380 @@
+{
+  "irVersion": "1.0",
+  "templateId": "tpl_order_60x40",
+  "dpi": 203,
+  "widthDots": 480,
+  "heightDots": 320,
+  "printDirection": 0,
+  "media": {
+    "type": "gap",
+    "gapMm": 2,
+    "offsetMm": 0,
+    "gapDots": 16,
+    "offsetDots": 0
+  },
+  "warnings": [
+    {
+      "code": "barcode-overflow",
+      "message": "QR code is 116 dots, box is 116×115",
+      "elementId": "qr"
+    }
+  ],
+  "pages": [
+    {
+      "index": 1,
+      "record": 0,
+      "page": 1,
+      "pages": 1,
+      "copies": 1,
+      "ops": [
+        {
+          "elementId": "orderNo",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 10,
+            "sizeDots": 28.1944,
+            "weight": 700
+          },
+          "h": 36,
+          "lineHeightDots": 33.8333,
+          "lines": [
+            {
+              "text": "订单号：SO202610210001",
+              "x": 0,
+              "baseline": 30,
+              "width": 351.6975
+            }
+          ],
+          "op": "text",
+          "text": "订单号：SO202610210001",
+          "w": 352,
+          "x": 12,
+          "y": 10
+        },
+        {
+          "elementId": "urgent",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 700
+          },
+          "h": 36,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "加急",
+              "x": 17,
+              "baseline": 29,
+              "width": 50.75
+            }
+          ],
+          "op": "text",
+          "reverse": true,
+          "text": "加急",
+          "w": 84,
+          "x": 384,
+          "y": 10
+        },
+        {
+          "bars": [
+            4,
+            2,
+            2,
+            4,
+            2,
+            8,
+            4,
+            2,
+            6,
+            2,
+            2,
+            6,
+            2,
+            6,
+            6,
+            2,
+            4,
+            2,
+            2,
+            2,
+            6,
+            2,
+            8,
+            2,
+            4,
+            4,
+            2,
+            4,
+            6,
+            2,
+            6,
+            4,
+            2,
+            4,
+            4,
+            2,
+            4,
+            4,
+            2,
+            6,
+            2,
+            4,
+            4,
+            2,
+            6,
+            4,
+            2,
+            4,
+            4,
+            2,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            2,
+            4,
+            4,
+            2,
+            2,
+            6,
+            2,
+            4,
+            6,
+            4,
+            6,
+            6,
+            2,
+            2,
+            2,
+            4
+          ],
+          "data": "SO202610210001",
+          "elementId": "barcode",
+          "h": 64,
+          "hri": "bottom",
+          "moduleDots": 2,
+          "op": "barcode",
+          "quietDots": 0,
+          "symbology": "code128",
+          "w": 268,
+          "x": 12,
+          "y": 51
+        },
+        {
+          "elementId": "barcode",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 7,
+            "sizeDots": 19.7361,
+            "weight": 400
+          },
+          "h": 24,
+          "lineHeightDots": 23.6833,
+          "lines": [
+            {
+              "text": "SO202610210001",
+              "x": 55,
+              "baseline": 21,
+              "width": 157.8494
+            }
+          ],
+          "op": "text",
+          "role": "hri",
+          "text": "SO202610210001",
+          "w": 268,
+          "x": 12,
+          "y": 117
+        },
+        {
+          "data": "https://example.com/o/SO202610210001",
+          "ecLevel": "M",
+          "elementId": "qr",
+          "h": 116,
+          "matrix": [
+            "11111110011101010000101111111",
+            "10000010001011111110101000001",
+            "10111010101101010001101011101",
+            "10111010101100111001001011101",
+            "10111010111010000111001011101",
+            "10000010100100010100101000001",
+            "11111110101010101010101111111",
+            "00000000110000110001100000000",
+            "10111110001100011111001111100",
+            "00100100011001100001101110001",
+            "11111011001001110110110110000",
+            "00011001011101010011110101010",
+            "10011010000000111111000001100",
+            "00110100111110000001011110001",
+            "01100110101000010010101111100",
+            "00010001110110110010110010010",
+            "01110011100000011111000001100",
+            "10010101110011100001111110101",
+            "10100110100101111110100010100",
+            "10101101101101010011100000010",
+            "10100111010010111111111110111",
+            "00000000101000000000100011111",
+            "11111110000110010101101011100",
+            "10000010101000100011100010010",
+            "10111010111010011110111110100",
+            "10111010100100100001110101111",
+            "10111010100110010010011111110",
+            "10000010000011010000101111010",
+            "11111110111101011111011110100"
+          ],
+          "moduleDots": 4,
+          "op": "qrcode",
+          "quietZone": 0,
+          "size": 29,
+          "version": 3,
+          "w": 116,
+          "x": 352,
+          "y": 50
+        },
+        {
+          "elementId": "sep1",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 2,
+          "x1": 12,
+          "x2": 468,
+          "y1": 169,
+          "y2": 169
+        },
+        {
+          "elementId": "receiver",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 400
+          },
+          "h": 35,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "收件人：张三  138****5678",
+              "x": 0,
+              "baseline": 29,
+              "width": 309.6004
+            }
+          ],
+          "op": "text",
+          "text": "收件人：张三  138****5678",
+          "w": 456,
+          "x": 12,
+          "y": 174
+        },
+        {
+          "elementId": "address",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 55,
+          "lineHeightDots": 25.9389,
+          "lines": [
+            {
+              "text": "地址：上海市浦东新区张江高科技园区碧波路",
+              "x": 0,
+              "baseline": 23,
+              "width": 451.1111
+            },
+            {
+              "text": "690 号 3 号楼 502 室（工作日送货）",
+              "x": 0,
+              "baseline": 49,
+              "width": 361.0017
+            }
+          ],
+          "op": "text",
+          "text": "地址：上海市浦东新区张江高科技园区碧波路 690 号 3 号楼 502 室（工作日送货）",
+          "w": 456,
+          "x": 12,
+          "y": 209
+        },
+        {
+          "dashDots": [
+            6,
+            4
+          ],
+          "elementId": "sep2",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 2,
+          "x1": 12,
+          "x2": 468,
+          "y1": 266,
+          "y2": 266
+        },
+        {
+          "elementId": "itemName",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.5556,
+            "weight": 400
+          },
+          "h": 37,
+          "lineHeightDots": 27.0667,
+          "lines": [
+            {
+              "text": "无线鼠标 黑色 ×1",
+              "x": 0,
+              "baseline": 28,
+              "width": 180.5121
+            }
+          ],
+          "op": "text",
+          "text": "无线鼠标 黑色 ×1",
+          "w": 320,
+          "x": 12,
+          "y": 270
+        },
+        {
+          "elementId": "total",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 700
+          },
+          "h": 37,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "¥99.50",
+              "x": 49,
+              "baseline": 30,
+              "width": 83.1031
+            }
+          ],
+          "op": "text",
+          "text": "¥99.50",
+          "w": 132,
+          "x": 336,
+          "y": 270
+        }
+      ]
+    }
+  ]
+}

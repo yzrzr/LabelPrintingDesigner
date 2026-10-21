@@ -21,7 +21,7 @@
       "props": { "content": "LabelKit 校准 60×40mm", "font": { "family": "SourceHanSansSC", "size": 9, "weight": 700 }, "align": "center", "vAlign": "middle" } },
     { "id": "tl", "type": "text", "x": 3, "y": 10, "width": 20, "height": 4,
       "props": { "content": "← 左上角", "font": { "family": "SourceHanSansSC", "size": 7 }, "vAlign": "middle" } },
-    { "id": "info", "type": "text", "x": 8, "y": 26, "width": 44, "height": 8,
+    { "id": "info", "type": "text", "x": 6, "y": 25, "width": 48, "height": 10,
       "props": { "content": "外框应贴齐标签四边；方块在左上角。\n{{note | default('203 DPI · 480×320 点')}}", "font": { "family": "SourceHanSansSC", "size": 7 }, "align": "center", "vAlign": "middle" } }
   ]
 }

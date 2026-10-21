@@ -1,0 +1,26 @@
+{
+  "$schema": "./profile.schema.json",
+  "profileVersion": "1.0",
+  "id": "4barcode-3b-t362u",
+  "vendor": "4BARCODE",
+  "model": "3B-T362U",
+  "description": "4BARCODE 3B-T362U（铭牌 WLL-P309），203 DPI 直热式标签机，USB，驱动 4BARCODE TSPL Driver 2022.1 M-4（Seagull）。",
+  "windowsPrinterName": "4BARCODE 3B-T362U",
+  "language": "tspl",
+  "transport": "winspool-raw",
+  "dpi": 203,
+  "maxPrintWidthDots": 576,
+  "media": { "type": "gap", "gapMm": 2, "offsetMm": 0, "minWidthMm": 20, "maxWidthMm": 80 },
+  "originOffsetDots": { "x": 0, "y": 0 },
+  "bitmapInvert": true,
+  "density": { "min": 0, "max": 15, "default": 8 },
+  "speed": { "min": 2, "max": 5, "default": 4 },
+  "direction": 0,
+  "mirror": 0,
+  "initCommands": [],
+  "capabilities": { "nativeText": false, "nativeBarcode": false, "cutter": false, "peeler": false },
+  "calibration": {
+    "status": "unverified",
+    "notes": "maxPrintWidthDots、bitmapInvert、originOffsetDots、speed 范围待 M0 实机确认（见 downloads/labelprint-m0）。"
+  }
+}
