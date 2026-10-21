@@ -149,6 +149,10 @@ export class FontRegistry {
     this.families.set(face.family, entry);
   }
 
+  clear() {
+    this.families.clear();
+  }
+
   descriptors(): FontDescriptor[] {
     return [...this.families.values()].map((e) => e.descriptor).filter((d): d is FontDescriptor => !!d);
   }
@@ -233,7 +237,25 @@ export interface FontLoadResult {
   style: string;
   ok: boolean;
   sha256Mismatch?: boolean;
+  /** Fingerprint declared in the manifest. */
+  expectedSha256?: string;
+  /** Fingerprint of the bytes actually loaded (when verified). */
+  actualSha256?: string;
+  bytes?: number;
   error?: string;
+}
+
+/** Fonts are static TTF/OTF only (FT-12): reject WOFF/WOFF2 and variable fonts. */
+export function checkFontFormat(data: ArrayBuffer): string | null {
+  const v = new DataView(data);
+  if (data.byteLength < 12) return '文件过小，不是字体文件';
+  const tag = v.getUint32(0);
+  if (tag === 0x774f4646 || tag === 0x774f4632) return '不支持 WOFF/WOFF2，请使用 TTF/OTF（两端指纹需一致）';
+  if (tag !== 0x00010000 && tag !== 0x4f54544f && tag !== 0x74727565 && tag !== 0x74746366) return '不是 TTF/OTF 字体文件';
+  if (tag === 0x74746366) return null;
+  const n = v.getUint16(4);
+  for (let i = 0; i < n && 12 + i * 16 + 4 <= data.byteLength; i++) if (v.getUint32(12 + i * 16) === 0x66766172) return '不支持可变字体，请导出静态字重';
+  return null;
 }
 
 /**
@@ -254,18 +276,22 @@ export async function loadManifest(
     for (const face of font.faces) {
       jobs.push(
         (async () => {
-          const r: FontLoadResult = { family: font.family, weight: face.weight, style: face.style ?? 'normal', ok: false };
+          const r: FontLoadResult = { family: font.family, weight: face.weight, style: face.style ?? 'normal', ok: false, ...(face.sha256 ? { expectedSha256: face.sha256 } : {}) };
           try {
             const data = await fetchFace(face, font);
+            r.bytes = data.byteLength;
+            const bad = checkFontFormat(data);
+            if (bad) throw new Error(bad);
             let sha = face.sha256;
             let mismatch = false;
-            if (options.verifySha256 !== false && face.sha256 && typeof crypto !== 'undefined' && crypto.subtle) {
+            if (options.verifySha256 !== false && typeof crypto !== 'undefined' && crypto.subtle) {
               const actual = await sha256Hex(data);
-              if (actual !== face.sha256) {
+              r.actualSha256 = actual;
+              if (face.sha256 && actual !== face.sha256) {
                 r.sha256Mismatch = true;
                 mismatch = true;
-                sha = actual;
               }
+              sha = actual;
             }
             registry.addFace(parseFontData(data, font.family, face.weight, face.style === 'italic', sha, mismatch));
             r.ok = true;

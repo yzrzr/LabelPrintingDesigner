@@ -1,8 +1,8 @@
 import { renderLabel, type Issue, type LabelElement, type LabelTemplate, type VariableField } from '@labelkit/core';
-import { bitmapToCanvas, canvasToPng } from './editor/browser';
-import type { Editor } from './editor/editor';
+import { bitmapToCanvas, canvasToPng, setEditorFonts } from './editor/browser';
+import type { Editor, FontFaceState, FontProblem } from './editor/editor';
 import { mountDesigner, type Mounted } from './mount';
-import type { DesignerEventName, DesignerEvents, DesignerMode, DesignerOptions } from './types';
+import type { DesignerEventName, DesignerEvents, DesignerMode, DesignerOptions, TemplateLibraryOptions } from './types';
 
 export interface RenderLocalOptions {
   /** `png` → Blob per label; `bitmap` → 1-bit arrays (1 = black). */
@@ -66,6 +66,36 @@ export class LabelDesigner {
 
   setSampleData(data: unknown) {
     this.editor.setHostData(data);
+  }
+
+  /** Replace the template library (catalogs, loaders, user template store, permissions). */
+  setTemplateLibrary(lib: TemplateLibraryOptions) {
+    (this.editor.options as DesignerOptions).templateLibrary = lib;
+    this.editor.library.setOptions(lib);
+  }
+
+  /** Open the template library dialog (`mine` = "我的模板"). */
+  openLibrary(tab: 'library' | 'mine' = 'library') {
+    this.editor.ui.libraryTab = tab;
+    this.editor.ui.libraryOpen = true;
+  }
+
+  closeLibrary() {
+    this.editor.ui.libraryOpen = false;
+  }
+
+  /** Register fonts (same manifest as the Go side). Resolves when the faces have loaded or failed. */
+  setFonts(fonts: NonNullable<DesignerOptions['fonts']>): Promise<void> {
+    return setEditorFonts(this.editor, fonts);
+  }
+
+  openFontManager() {
+    this.editor.ui.fontsOpen = true;
+  }
+
+  /** Per-face load and fingerprint status, plus missing/mismatched fonts of the current template. */
+  getFontStatus(): { faces: FontFaceState[]; problems: FontProblem[]; defaultFamily: string } {
+    return { faces: structuredClone(this.editor.fontFaces.value), problems: structuredClone(this.editor.fontReport.value.problems), defaultFamily: this.editor.fonts.defaultFamily };
   }
 
   validate(): Issue[] {

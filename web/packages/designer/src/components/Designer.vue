@@ -4,7 +4,9 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import type { Editor } from '../editor/editor';
 import CanvasView from './CanvasView.vue';
 import { EDITOR_KEY } from './context';
+import FontDialog from './FontDialog.vue';
 import Icon from './Icon.vue';
+import LibraryDialog from './LibraryDialog.vue';
 import DataPanel from './panels/DataPanel.vue';
 import InsertPanel from './panels/InsertPanel.vue';
 import LayersPanel from './panels/LayersPanel.vue';
@@ -219,6 +221,8 @@ onBeforeUnmount(() => {
 });
 
 const selCount = computed(() => ed.selection.value.length);
+const fontProblems = computed(() => ed.fontReport.value.problems.length + ed.fontFaces.value.filter((f) => f.status === 'mismatch').length);
+const showFonts = computed(() => panels.value.fonts !== false);
 const pageInfo = computed(() => `${ed.template.value.page.width} × ${ed.template.value.page.height} mm · ${ed.template.value.printProfile?.dpi ?? 203} DPI`);
 </script>
 
@@ -287,7 +291,18 @@ const pageInfo = computed(() => `${ed.template.value.page.width} × ${ed.templat
       <span v-if="ed.scope.value" class="ld-badge t-list">列表编辑中</span>
       <span>{{ selCount ? `已选 ${selCount} 个` : '' }}</span>
       <span class="ld-tb-spacer"></span>
-      <span v-if="ed.fontState.message" :class="{ 'ld-error': ed.fontState.status === 'error' }">{{ ed.fontState.message }}</span>
+      <button
+        v-if="showFonts"
+        type="button"
+        class="ld-btn ld-btn-sm ld-btn-ghost"
+        :class="{ 'is-error': ed.fontState.status === 'error', 'is-warn': ed.fontState.status !== 'error' && fontProblems }"
+        data-testid="font-status"
+        title="字体管理"
+        @click="ed.ui.fontsOpen = true"
+      >
+        <Icon name="font" :size="14" />{{ ed.fontState.status === 'loading' ? '字体加载中…' : ed.fontState.status === 'error' ? ed.fontState.message : fontProblems ? `字体：${fontProblems} 个问题` : '字体正常' }}
+      </button>
+      <span v-else-if="ed.fontState.message" :class="{ 'ld-error': ed.fontState.status === 'error' }">{{ ed.fontState.message }}</span>
       <span class="ld-anchor">
         <button type="button" class="ld-btn ld-btn-sm" data-testid="issues" :class="{ 'is-error': errorCount, 'is-warn': !errorCount && warnCount }" @click="issuesOpen = !issuesOpen">
           <Icon :name="issues.length ? 'warn' : 'check'" :size="14" />{{ issues.length ? `${errorCount} 错误 · ${warnCount} 警告` : '校验通过' }}
@@ -314,6 +329,8 @@ const pageInfo = computed(() => `${ed.template.value.page.width} × ${ed.templat
     </div>
 
     <PreviewDialog v-if="ed.ui.previewOpen || ed.mode.value === 'preview'" />
+    <LibraryDialog v-if="ed.ui.libraryOpen" />
+    <FontDialog v-if="ed.ui.fontsOpen" />
 
     <div v-if="ed.ui.dialog" class="ld-modal-backdrop" @click.self="ed.ui.dialog = null">
       <div class="ld-modal ld-dialog" role="alertdialog" data-testid="dialog">

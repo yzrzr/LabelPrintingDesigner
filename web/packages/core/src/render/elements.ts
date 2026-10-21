@@ -2,7 +2,7 @@
 import { BarcodeError, elementDots, encodeLinear } from '../barcode/linear';
 import { encodeQr } from '../barcode/qr';
 import { ExprError, renderTemplate, type EvalScope, type Warning } from '../expr';
-import type { FontRegistry, GlyphCommand } from '../font/registry';
+import type { FontRegistry, GlyphCommand, ResolvedFace } from '../font/registry';
 import { layoutText, Measurer, type TextLayout } from '../layout/text';
 import type {
   BarcodeElement,
@@ -35,6 +35,8 @@ export interface RenderContext {
   irPayloads?: boolean;
   /** List row cap (layout-rules §11). Default 200. */
   maxRows?: number;
+  /** Face fingerprints already compared with `template.fonts` in this render (warn once per face, like Go). */
+  fontChecked?: Set<string>;
 }
 
 export interface ElementResult {
@@ -124,8 +126,24 @@ export interface TextBoxSpec {
   strikethrough?: boolean;
 }
 
+/** Warn when the face used differs from the fingerprint recorded in `template.fonts` (FT-05, Go `font-fingerprint-mismatch`). */
+function checkFingerprint(r: ResolvedFace, ctx: RenderContext) {
+  const sha = r.face.sha256;
+  if (!sha) return;
+  if (ctx.fontChecked) {
+    if (ctx.fontChecked.has(sha)) return;
+    ctx.fontChecked.add(sha);
+  }
+  for (const fr of ctx.template.fonts ?? []) {
+    if (fr.family !== r.family) continue;
+    for (const fc of fr.faces ?? [])
+      if (fc.weight === r.face.weight && fc.sha256 && fc.sha256 !== sha)
+        ctx.warn({ code: 'font-fingerprint-mismatch', message: `字体 ${r.family} ${fc.weight} 与模板记录的指纹不一致（模板 ${fc.sha256.slice(0, 12)}…，本机 ${sha.slice(0, 12)}…）` });
+  }
+}
+
 export function layoutTextBox(spec: TextBoxSpec, ctx: RenderContext): TextLayout | null {
-  return layoutText(
+  const layout = layoutText(
     {
       text: spec.text,
       family: spec.font.family || ctx.fonts.defaultFamily,
@@ -147,6 +165,8 @@ export function layoutTextBox(spec: TextBoxSpec, ctx: RenderContext): TextLayout
     ctx.fonts,
     ctx.warn,
   );
+  if (layout) checkFingerprint(layout.primary, ctx);
+  return layout;
 }
 
 /** Rasterize laid-out lines (glyphs + decorations) into a w × h 0/1 buffer. */

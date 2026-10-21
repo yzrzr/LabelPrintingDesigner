@@ -10,6 +10,15 @@ export interface CachedElement {
   error?: string;
   pending?: boolean;
   warnings: Warning[];
+  /** Rendered with a fallback font or a face whose fingerprint differs from the template (FT-05). */
+  fontWarn?: string;
+}
+
+const FONT_WARNINGS = new Set(['font-fallback', 'font-fingerprint-mismatch']);
+
+function fontWarning(ws: Warning[]): string | undefined {
+  const w = ws.find((x) => FONT_WARNINGS.has(x.code));
+  return w ? (w.code === 'font-fallback' ? '字体回退' : '字体指纹不符') : undefined;
 }
 
 function sameExceptPosition(a: LabelElement, b: LabelElement): boolean {
@@ -63,7 +72,8 @@ export class RenderCache {
     };
     try {
       const r = renderAny(el, ctx, { page: 1, pages: 1, design: true });
-      return { el, version, mask: r.mask, canvas: r.mask ? maskToCanvas(r.mask) : null, error: r.error, pending: r.pending, warnings };
+      const fontWarn = this.editor.fontState.status === 'ready' ? fontWarning(warnings) : undefined;
+      return { el, version, mask: r.mask, canvas: r.mask ? maskToCanvas(r.mask) : null, error: r.error, pending: r.pending, warnings, fontWarn };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       return { el, version, mask: null, canvas: null, error: message, warnings: [...warnings, { code: 'render-error', message, elementId: el.id }] };

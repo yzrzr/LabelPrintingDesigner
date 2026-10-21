@@ -18,6 +18,7 @@ function upgradeProperty(el: LabelDesignerElement, key: (typeof UPGRADED)[number
  *
  * Attributes: `mode`, `unit`, `layout`, `fonts-manifest`, `fonts-base`.
  * Properties (set before or after connecting): `options`, `template`, `variables`, `sampleData`.
+ * Methods are on `.designer` (LabelDesigner), e.g. `setTemplateLibrary()`, `openLibrary()`, `setFonts()`.
  * Events: the designer events as CustomEvents (`detail` = payload). `save` detail has
  * `waitUntil(promise)`; the designer marks itself saved when the promises resolve.
  */
@@ -45,6 +46,8 @@ export class LabelDesignerElement extends HTMLElement {
       if (o.variables) this.api!.setVariables(o.variables);
       if (o.sampleData !== undefined) this.api!.setSampleData(o.sampleData);
       if (o.mode) this.api!.setMode(o.mode);
+      if (o.templateLibrary) this.api!.setTemplateLibrary(o.templateLibrary);
+      if (o.fonts) void this.api!.setFonts(o.fonts);
     }
   }
 

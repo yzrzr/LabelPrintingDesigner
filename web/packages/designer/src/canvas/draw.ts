@@ -18,6 +18,7 @@ export const COLORS = {
   guide: '#00a3d9',
   list: '#2da44e',
   error: '#d1242f',
+  fontWarn: '#bc4c00',
 };
 
 export interface Overlay {
@@ -205,6 +206,22 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('图片', br.x + br.w / 2, br.y + br.h / 2, br.w);
+      ctx.restore();
+    }
+    if (entry.fontWarn && !entry.error) {
+      ctx.save();
+      ctx.strokeStyle = COLORS.fontWarn;
+      ctx.setLineDash([4, 2]);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(br.x + 0.5, br.y + 0.5, Math.max(4, br.w - 1), Math.max(4, br.h - 1));
+      ctx.font = '600 10px system-ui, sans-serif';
+      const label = '⚠ ' + entry.fontWarn;
+      const tw = ctx.measureText(label).width + 6;
+      ctx.fillStyle = COLORS.fontWarn;
+      ctx.fillRect(br.x + br.w - tw, br.y - 14, tw, 14);
+      ctx.fillStyle = '#fff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, br.x + br.w - tw + 3, br.y - 7);
       ctx.restore();
     }
     if (el.type === 'list') drawListBands(ctx, editor, el, editor.scope.value?.listId === el.id);

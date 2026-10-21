@@ -364,6 +364,7 @@ function renderLabelBody(t: LabelTemplate, data: unknown, opts: RenderOptions, d
   const now = nowString(opts);
   const maxLabels = opts.maxLabels ?? MAX_LABELS;
   const maxRows = opts.maxRows ?? MAX_LIST_ROWS;
+  const fontChecked = new Set<string>();
   let jobCopies = opts.copies && opts.copies > 0 ? opts.copies : (t.printProfile?.copies ?? 1);
   if (jobCopies <= 0) jobCopies = 1;
   let totalCopies = 0;
@@ -408,7 +409,7 @@ function renderLabelBody(t: LabelTemplate, data: unknown, opts: RenderOptions, d
       }
       totalCopies += copies;
       const scope: EvalScope = { ...baseScope, system: { ...baseScope.system, $page: pg, $pages: total } };
-      const ctx: RenderContext = { template: t, dpi, fonts: opts.fonts, images: opts.images, scope, warn, irPayloads: opts.irPayloads, maxRows };
+      const ctx: RenderContext = { template: t, dpi, fonts: opts.fonts, images: opts.images, scope, warn, irPayloads: opts.irPayloads, maxRows, fontChecked };
       const bitmap = new Uint8Array(W * H);
       const ops: IrOp[] = [];
       for (const el of t.elements) {

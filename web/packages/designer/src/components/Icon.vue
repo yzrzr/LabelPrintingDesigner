@@ -60,6 +60,8 @@ const PATHS: Record<string, string> = {
   hand: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3 14a1.5 1.5 0 0 1 2.5-1.7L8 15',
   select: 'M5 3l14 8-6 2-2 6z',
   multi: 'M4 4h10v10H4zM10 10h10v10H10z',
+  library: 'M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 2.5 15.5-3.5 1z',
+  font: 'M4 20 10 4h1l6 16M6.5 14h8M17 20h4',
 };
 
 const d = computed(() => PATHS[props.name] ?? PATHS.more);
