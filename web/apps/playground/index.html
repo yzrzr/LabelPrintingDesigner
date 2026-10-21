@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>标签设计器</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #f6f7f9;
+        font: 13px/1.4 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
+      }
+      #app {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        height: 100%;
+      }
+      .pg-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 12px;
+        background: #24292f;
+        color: #fff;
+      }
+      .pg-bar strong {
+        font-size: 14px;
+        margin-right: 8px;
+      }
+      .pg-bar select,
+      .pg-bar button {
+        min-height: 32px;
+        border-radius: 6px;
+        border: 1px solid #57606a;
+        background: #32383f;
+        color: #fff;
+        font: inherit;
+        padding: 0 10px;
+      }
+      .pg-bar .spacer {
+        flex: 1;
+      }
+      .pg-bar .note {
+        color: #afb8c1;
+        font-size: 12px;
+      }
+      #designer {
+        min-height: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="pg-bar">
+        <strong>标签设计器</strong>
+        <label>示例模板 <select id="fixtures" data-testid="fixtures"></select></label>
+        <label>我的模板 <select id="drafts" data-testid="drafts"></select></label>
+        <button id="saveAs" type="button">另存为…</button>
+        <span class="spacer"></span>
+        <span class="note" id="note">独立模式：模板保存在浏览器本地</span>
+      </div>
+      <div id="designer"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

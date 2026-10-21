@@ -1,0 +1,161 @@
+import { loadManifest, rgbaToGray, type FontDescriptor, type FontManifest, type GrayImage, type PageMask } from '@labelkit/core';
+import type { DesignerOptions } from '../types';
+import type { Editor } from './editor';
+
+/** Decode an image URL (http, data:, blob:) into white-composited gray pixels. */
+export async function loadImageGray(src: string): Promise<GrayImage> {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.decoding = 'async';
+  img.src = src;
+  await img.decode();
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (!w || !h) throw new Error('图片尺寸为 0');
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(0, 0, w, h, { colorSpace: 'srgb' }).data;
+  return rgbaToGray(data, w, h);
+}
+
+function manifestFrom(opt: NonNullable<DesignerOptions['fonts']>['manifest']): FontManifest | null {
+  if (!opt) return null;
+  if (Array.isArray(opt)) return { fonts: opt as FontDescriptor[] };
+  return opt;
+}
+
+/** Load the font manifest (same file as the Go side) into the editor's registry. */
+export async function loadEditorFonts(editor: Editor): Promise<void> {
+  const fo = editor.options.fonts ?? {};
+  let manifest = manifestFrom(fo.manifest);
+  const docBase = typeof document !== 'undefined' ? document.baseURI : 'http://localhost/';
+  editor.fontState.status = 'loading';
+  editor.fontState.message = '正在加载字体…';
+  try {
+    if (!manifest && fo.manifestUrl) {
+      const res = await fetch(new URL(fo.manifestUrl, docBase).href);
+      if (!res.ok) throw new Error(`字体清单加载失败：HTTP ${res.status}`);
+      manifest = (await res.json()) as FontManifest;
+    }
+    if (!manifest) {
+      editor.fontState.status = 'error';
+      editor.fontState.message = '未配置字体清单（fonts.manifest / fonts.manifestUrl），文字无法渲染';
+      return;
+    }
+    if (fo.defaultFamily) manifest = { ...manifest, defaultFamily: fo.defaultFamily };
+    const base = new URL(fo.baseUrl ?? '.', docBase).href;
+    const results = await loadManifest(
+      editor.fonts,
+      manifest,
+      async (face) => {
+        const url = face.url ?? face.file;
+        if (!url) throw new Error('字体文件缺少 url');
+        const res = await fetch(new URL(url, base).href);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      },
+      { verifySha256: fo.verify !== false, onLoaded: () => editor.renderVersion.value++ },
+    );
+    const failed = results.filter((r) => !r.ok);
+    const mismatch = results.filter((r) => r.sha256Mismatch);
+    for (const r of mismatch) editor.events.emit('fontMissing', { family: r.family, message: `字体 ${r.family} ${r.weight} 指纹与清单不一致` });
+    for (const r of failed) editor.events.emit('fontMissing', { family: r.family, message: `字体 ${r.family} ${r.weight} 加载失败：${r.error}` });
+    if (editor.fonts.isEmpty()) {
+      editor.fontState.status = 'error';
+      editor.fontState.message = '字体全部加载失败，文字无法渲染';
+    } else {
+      editor.fontState.status = 'ready';
+      editor.fontState.message = failed.length ? `${failed.length} 个字体文件加载失败` : mismatch.length ? '字体指纹与清单不一致，排版可能与打印端不同' : '';
+    }
+    editor.renderVersion.value++;
+  } catch (e) {
+    editor.fontState.status = 'error';
+    editor.fontState.message = e instanceof Error ? e.message : String(e);
+    editor.events.emit('error', { message: editor.fontState.message, error: e });
+  }
+}
+
+/** Page mask → canvas: ink black, cover-only white, rest transparent. */
+export function maskToCanvas(m: PageMask): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, m.w);
+  c.height = Math.max(1, m.h);
+  if (!m.w || !m.h) return c;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(m.w, m.h);
+  const px = new Uint32Array(img.data.buffer);
+  const cover = m.cover ?? m.ink;
+  const BLACK = 0xff000000;
+  const WHITE = 0xffffffff;
+  for (let i = 0; i < m.w * m.h; i++) if (cover[i]) px[i] = m.ink[i] ? BLACK : WHITE;
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+/** 1-bit page bitmap (1 = black) → canvas. */
+export function bitmapToCanvas(bitmap: Uint8Array, w: number, h: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(w, h);
+  const px = new Uint32Array(img.data.buffer);
+  for (let i = 0; i < w * h; i++) px[i] = bitmap[i] ? 0xff000000 : 0xffffffff;
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+export function canvasToPng(c: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG 编码失败'))), 'image/png'));
+}
+
+export function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+export function readFileText(file: File): Promise<string> {
+  return file.text();
+}
+
+export function readFileDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+
+export function pickFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.style.display = 'none';
+    input.onchange = () => {
+      resolve(input.files?.[0] ?? null);
+      input.remove();
+    };
+    input.oncancel = () => {
+      resolve(null);
+      input.remove();
+    };
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+export function safeFileName(name: string): string {
+  return name.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 80) || 'label';
+}

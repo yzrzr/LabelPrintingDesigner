@@ -1,0 +1,130 @@
+import type { LabelTemplate, VariableField } from '@labelkit/core';
+import { LabelDesigner } from './api';
+import { mountDesigner, type Mounted } from './mount';
+import type { DesignerEventName, DesignerMode, DesignerOptions } from './types';
+
+const EVENTS: DesignerEventName[] = [
+  'ready',
+  'change',
+  'dirtyChange',
+  'save',
+  'selectionChange',
+  'elementAdd',
+  'elementRemove',
+  'templateCreateFromPreset',
+  'import',
+  'export',
+  'fontMissing',
+  'validate',
+  'error',
+];
+
+/**
+ * `<label-designer>`: Shadow DOM isolated designer usable from any framework.
+ *
+ * Attributes: `mode`, `unit`, `layout`, `fonts-manifest`, `fonts-base`.
+ * Properties (set before or after connecting): `options`, `template`, `variables`, `sampleData`.
+ * Events: the designer events as CustomEvents (`detail` = payload). `save` detail has
+ * `waitUntil(promise)`; the designer marks itself saved when the promises resolve.
+ */
+export class LabelDesignerElement extends HTMLElement {
+  static observedAttributes = ['mode', 'unit', 'layout', 'fonts-manifest', 'fonts-base'];
+
+  private mounted: Mounted | null = null;
+  private api: LabelDesigner | null = null;
+  private pending: DesignerOptions = {};
+
+  get options(): DesignerOptions {
+    return this.pending;
+  }
+
+  set options(o: DesignerOptions) {
+    this.pending = { ...this.pending, ...o };
+    if (this.mounted) {
+      if (o.template) this.api!.setTemplate(o.template);
+      if (o.variables) this.api!.setVariables(o.variables);
+      if (o.sampleData !== undefined) this.api!.setSampleData(o.sampleData);
+      if (o.mode) this.api!.setMode(o.mode);
+    }
+  }
+
+  get designer(): LabelDesigner | null {
+    return this.api;
+  }
+
+  get template(): LabelTemplate | undefined {
+    return this.api ? this.api.getTemplate() : this.pending.template;
+  }
+
+  set template(t: LabelTemplate | undefined) {
+    if (!t) return;
+    if (this.api) this.api.setTemplate(t);
+    else this.pending.template = t;
+  }
+
+  set variables(v: VariableField[]) {
+    if (this.api) this.api.setVariables(v);
+    else this.pending.variables = v;
+  }
+
+  set sampleData(d: unknown) {
+    if (this.api) this.api.setSampleData(d);
+    else this.pending.sampleData = d;
+  }
+
+  connectedCallback() {
+    if (this.mounted) return;
+    if (!this.style.display) this.style.display = 'block';
+    const o: DesignerOptions = { ...this.pending };
+    const mode = this.getAttribute('mode');
+    if (mode) o.mode = mode as DesignerMode;
+    const unit = this.getAttribute('unit');
+    if (unit) o.unit = unit as DesignerOptions['unit'];
+    const layout = this.getAttribute('layout');
+    if (layout) o.layout = layout as DesignerOptions['layout'];
+    const manifest = this.getAttribute('fonts-manifest');
+    const base = this.getAttribute('fonts-base');
+    if (manifest || base) o.fonts = { ...o.fonts, ...(manifest ? { manifestUrl: manifest } : {}), ...(base ? { baseUrl: base } : {}) };
+    this.mounted = mountDesigner(this, o, { shadow: true });
+    this.api = LabelDesigner.fromMounted(this.mounted, this);
+    for (const name of EVENTS) {
+      this.mounted.editor.events.on(name, (payload) => {
+        if (name === 'save') {
+          const waits: Promise<unknown>[] = [];
+          const detail = { ...(payload as object), waitUntil: (p: Promise<unknown>) => waits.push(p) };
+          this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+          return Promise.all(waits).then((r) => !r.includes(false));
+        }
+        this.dispatchEvent(new CustomEvent(name, { detail: payload, bubbles: true, composed: true }));
+        return undefined;
+      });
+    }
+  }
+
+  disconnectedCallback() {
+    // Moving the element within the DOM fires disconnect+connect; defer teardown.
+    queueMicrotask(() => {
+      if (this.isConnected || !this.mounted) return;
+      this.mounted.editor.events.off();
+      this.mounted.unmount();
+      this.mounted = null;
+      this.api = null;
+    });
+  }
+
+  attributeChangedCallback(name: string, _old: string | null, value: string | null) {
+    if (!this.api || value === null) return;
+    if (name === 'mode') this.api.setMode(value as DesignerMode);
+    else if (name === 'unit') this.api.editor.ui.unit = value as DesignerOptions['unit'] & string;
+  }
+}
+
+export function defineLabelDesignerElement(tag = 'label-designer') {
+  if (!customElements.get(tag)) customElements.define(tag, class extends LabelDesignerElement {});
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'label-designer': LabelDesignerElement;
+  }
+}
