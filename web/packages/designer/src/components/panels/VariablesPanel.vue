@@ -17,10 +17,13 @@ const flat = computed(() => {
   const all = flattenVariables(ed.effectiveVariables.value);
   const k = q.value.trim().toLowerCase();
   const hiddenPrefixes = [...collapsed.value];
-  return all.filter((v) => {
-    if (k) return v.path.toLowerCase().includes(k) || v.label.toLowerCase().includes(k);
-    return !hiddenPrefixes.some((p) => v.path.startsWith(p + '.') || v.path.startsWith(p + '[].'));
-  });
+  const under = (path: string, p: string) => path.startsWith(p + '.') || path.startsWith(p + '[].');
+  if (k) {
+    // Matching groups keep their fields; matching fields keep their parent groups.
+    const hits = all.filter((v) => v.path.toLowerCase().includes(k) || v.label.toLowerCase().includes(k)).map((v) => v.path);
+    return all.filter((v) => hits.some((h) => h === v.path || under(v.path, h) || under(h, v.path)));
+  }
+  return all.filter((v) => !hiddenPrefixes.some((p) => under(v.path, p)));
 });
 
 const sample = computed(() => ed.testData.value);

@@ -253,7 +253,7 @@ export class Editor {
     this.scope.value = null;
     this.selection.value = [];
     this.history.reset(this.prepareIncoming(t));
-    if (opts.markSaved === false) this.history.savedVersion = -1;
+    if (opts.markSaved === false) this.history.markUnsaved();
     this.syncFlags();
     this.fitSoon();
   }

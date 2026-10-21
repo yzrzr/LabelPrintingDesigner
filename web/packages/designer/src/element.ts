@@ -33,6 +33,7 @@ export class LabelDesignerElement extends HTMLElement {
   private mounted: Mounted | null = null;
   private api: LabelDesigner | null = null;
   private pending: DesignerOptions = {};
+  private mountQueued = false;
 
   get options(): DesignerOptions {
     return this.pending;
@@ -73,8 +74,17 @@ export class LabelDesignerElement extends HTMLElement {
   }
 
   connectedCallback() {
-    if (this.mounted) return;
+    if (this.mounted || this.mountQueued) return;
     if (!this.style.display) this.style.display = 'block';
+    // Upgrade happens inside customElements.define(); let the host's script finish setting properties first.
+    this.mountQueued = true;
+    queueMicrotask(() => {
+      this.mountQueued = false;
+      if (this.isConnected && !this.mounted) this.mount();
+    });
+  }
+
+  private mount() {
     const o: DesignerOptions = { ...this.pending };
     const mode = this.getAttribute('mode');
     if (mode) o.mode = mode as DesignerMode;

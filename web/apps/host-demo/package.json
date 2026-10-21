@@ -11,6 +11,7 @@
     "@labelkit/designer": "workspace:*"
   },
   "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.10",
     "vite": "^8.3.5"
   }
 }

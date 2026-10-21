@@ -36,7 +36,7 @@ const leftTabs = computed(() =>
     { id: 'insert', label: '插入', icon: 'shapes', show: !ed.readonly },
     { id: 'layers', label: '图层', icon: 'layers', show: panels.value.layers !== false },
     { id: 'variables', label: '变量', icon: 'variable', show: panels.value.variables !== false },
-    { id: 'data', label: '测试数据', icon: 'data', show: panels.value.data !== false },
+    { id: 'data', label: '数据', icon: 'data', show: panels.value.data !== false },
   ].filter((t) => t.show),
 );
 watch(
@@ -207,7 +207,8 @@ onMounted(() => {
     if (r) tooSmall.value = r.clientWidth < 1180 || r.clientHeight < 560;
   });
   if (root.value) ro.observe(root.value);
-  ed.events.emit('ready', { template: ed.template.value });
+  // Async so callers can subscribe right after create()/mount() returns.
+  queueMicrotask(() => ed.events.emit('ready', { template: ed.template.value }));
 });
 onBeforeUnmount(() => {
   coarseMq?.removeEventListener('change', onMq);

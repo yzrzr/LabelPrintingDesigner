@@ -31,9 +31,10 @@ export class History<T extends object> {
   private listeners = new Set<(e: ChangeEvent<T>) => void>();
   readonly limit: number;
   readonly coalesceMs: number;
-  /** Increments on every change; savedVersion marks the clean state. */
+  /** Increments on every change (cache key). */
   version = 0;
-  savedVersion = 0;
+  /** Top undo entry when last saved (null = empty stack); undefined = no clean state reachable. */
+  private savedMark: HistoryEntry | null | undefined = null;
 
   constructor(public state: T, opts: HistoryOptions = {}) {
     this.limit = opts.limit ?? 200;
@@ -55,15 +56,26 @@ export class History<T extends object> {
   get canRedo() {
     return this.future.length > 0 && !this.txn;
   }
+  /** True unless undo/redo has returned to the state of the last markSaved(). */
   get dirty() {
-    return this.version !== this.savedVersion;
+    if (this.txn && this.state !== this.txn.base) return true;
+    return this.top() !== this.savedMark;
+  }
+
+  private top(): HistoryEntry | null {
+    return this.past[this.past.length - 1] ?? null;
   }
   get undoDepth() {
     return this.past.length;
   }
 
   markSaved() {
-    this.savedVersion = this.version;
+    if (!this.txn) this.savedMark = this.top();
+  }
+
+  /** Treat the current state as unsaved (e.g. a template restored from a draft). */
+  markUnsaved() {
+    this.savedMark = undefined;
   }
 
   reset(state: T) {
@@ -72,7 +84,7 @@ export class History<T extends object> {
     this.future = [];
     this.txn = null;
     this.version++;
-    this.savedVersion = this.version;
+    this.savedMark = null;
     this.emit({ state, patches: [{ op: 'replace', path: [], value: state }], source: 'reset' });
   }
 
@@ -122,7 +134,8 @@ export class History<T extends object> {
 
   private push(entry: HistoryEntry) {
     const last = this.past[this.past.length - 1];
-    if (entry.key && last && last.key === entry.key && entry.time - last.time < this.coalesceMs) {
+    const merge = entry.key && last && last !== this.savedMark && last.key === entry.key && entry.time - last.time < this.coalesceMs;
+    if (merge && last) {
       last.patches = [...last.patches, ...entry.patches];
       last.inverse = [...entry.inverse, ...last.inverse];
       last.time = entry.time;

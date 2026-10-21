@@ -37,6 +37,34 @@ describe('History (ED-01)', () => {
     h.update((d) => { d.page.height = 99; });
     h.rollback();
     expect(h.state.page.height).toBe(40);
+    expect(h.dirty).toBe(false);
+  });
+
+  it('becomes clean again when undo/redo returns to the saved state', () => {
+    const h = new History(createTemplate());
+    h.update((d) => { d.page.width = 70; });
+    h.markSaved();
+    expect(h.dirty).toBe(false);
+    h.update((d) => { d.page.width = 80; }, { key: 'w' });
+    expect(h.dirty).toBe(true);
+    h.undo();
+    expect(h.dirty).toBe(false);
+    h.undo();
+    expect(h.dirty).toBe(true);
+    h.redo();
+    expect(h.dirty).toBe(false);
+    h.update((d) => { d.page.width = 90; }, { key: 'w' });
+    h.markSaved();
+    h.update((d) => { d.page.width = 91; }, { key: 'w' });
+    expect(h.undoDepth).toBe(3);
+    h.undo();
+    expect(h.state.page.width).toBe(90);
+    expect(h.dirty).toBe(false);
+    h.begin();
+    h.update((d) => { d.page.width = 1; });
+    expect(h.dirty).toBe(true);
+    h.markUnsaved();
+    h.rollback();
     expect(h.dirty).toBe(true);
   });
 });
