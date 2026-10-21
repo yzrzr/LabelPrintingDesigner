@@ -67,7 +67,7 @@ func main() {
 		log.Fatal(err)
 	}
 	for _, pr := range reg.Problems {
-		log.Printf("font problem: %s", pr)
+		log.Printf("font problem: %s: %s", pr.Code, pr.Message)
 	}
 	s, err := NewServer(Config{
 		DataDir:       *data,

@@ -32,6 +32,11 @@ func (f *fakeTransport) Send(_ context.Context, _, _ string, p printer.Payload) 
 
 func newTestServer(t *testing.T, fontPaths ...string) (*httptest.Server, *fakeTransport) {
 	t.Helper()
+	return newTestServerCfg(t, Config{}, fontPaths...)
+}
+
+func newTestServerCfg(t *testing.T, cfg Config, fontPaths ...string) (*httptest.Server, *fakeTransport) {
+	t.Helper()
 	if len(fontPaths) == 0 {
 		fontPaths = []string{"../../fonts", "fonts"}
 	}
@@ -51,7 +56,14 @@ func newTestServer(t *testing.T, fontPaths ...string) (*httptest.Server, *fakeTr
 	reg.RegisterEncoder(prof.Language, enc)
 	ft := &fakeTransport{}
 	reg.RegisterTransport(ft)
-	s, err := NewServer(Config{DataDir: t.TempDir(), Fonts: fonts, FontSets: sets, Profile: prof, ProfileRef: prof.ID, Transport: "fake", Registry: reg})
+	cfg.DataDir = t.TempDir()
+	cfg.Fonts = fonts
+	cfg.FontSets = sets
+	cfg.Profile = prof
+	cfg.ProfileRef = prof.ID
+	cfg.Transport = "fake"
+	cfg.Registry = reg
+	s, err := NewServer(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,10 +124,15 @@ func TestCatalogTemplatesLoadAndRender(t *testing.T) {
 			t.Fatalf("%s: print %d", e.ID, code)
 		}
 		for _, w := range out.Warnings {
-			if w.Code != "printer-width" {
+			if w.Code != "printer" {
 				t.Errorf("%s (%s): unexpected warning %+v", e.ID, tpl.Meta.Name, w)
 			}
 		}
+	}
+	tsBad, _ := newTestServerCfg(t, Config{Catalog: []byte(`{"name":"broken"}`)})
+	var e map[string]string
+	if code := do(t, "GET", tsBad.URL+"/api/catalog", nil, &e); code != 422 || e["error"] == "" {
+		t.Errorf("invalid catalog: %d %v", code, e)
 	}
 	if code := do(t, "GET", ts.URL+"/api/library/records.json", nil, nil); code != 404 {
 		t.Errorf("records.json via library: %d", code)
@@ -220,10 +237,35 @@ func TestPrintTooWideWarns(t *testing.T) {
 	}
 	found := false
 	for _, w := range out.Warnings {
-		found = found || w.Code == "printer-width"
+		found = found || (w.Code == "printer" && strings.Contains(w.Message, "dots wide"))
 	}
 	if !found {
-		t.Errorf("no printer-width warning: %+v", out.Warnings)
+		t.Errorf("no print-width warning: %+v", out.Warnings)
+	}
+}
+
+func TestMissingVariablesWarns(t *testing.T) {
+	ts, _ := newTestServer(t)
+	b, _ := libraryFS.ReadFile("library/location-60x40.json")
+	body, _ := json.Marshal(map[string]any{
+		"template": json.RawMessage(b),
+		"data":     map[string]any{"location": map[string]any{"code": "A-1"}},
+	})
+	var out printResponse
+	if code := do(t, "POST", ts.URL+"/api/print", body, &out); code != 200 {
+		t.Fatalf("print: %d", code)
+	}
+	var msg string
+	for _, w := range out.Warnings {
+		if w.Code == "missing-variables" {
+			msg = w.Message
+		}
+	}
+	if !strings.Contains(msg, "location.zone") || strings.Contains(msg, "location.code") {
+		t.Errorf("missing-variables: %q warnings %+v", msg, out.Warnings)
+	}
+	if out.Labels != 1 || len(out.Pages) != 1 {
+		t.Errorf("print still has to succeed: labels %d pages %d", out.Labels, len(out.Pages))
 	}
 }
 
@@ -281,7 +323,7 @@ func TestMissingHostFontFallsBackWithWarning(t *testing.T) {
 	}
 	t.Logf("warnings: %v", codes)
 	joined := strings.Join(codes, " ")
-	if !strings.Contains(joined, "font-registry@") || !strings.Contains(joined, "@code") {
+	if !strings.Contains(joined, "missing-file@") || !strings.Contains(joined, "font-fallback@code") {
 		t.Errorf("warnings: %v", codes)
 	}
 	if out.Labels != 3 || len(out.Pages) != 3 {

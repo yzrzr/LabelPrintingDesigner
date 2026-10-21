@@ -166,3 +166,24 @@ test('host backend: shared catalog, save to backend, print TSPL with the Go SDK'
   expect(after.map((x: { id: string }) => x.id)).not.toContain(t.meta.id);
   expect(errors).toEqual([]);
 });
+
+// Print data that omits a requiredVariables path: the backend warns, and the dialog shows it.
+test('print dialog shows missing variables reported by the Go SDK', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto(HOST_DEMO);
+  const host = page.locator('label-designer');
+  await expect(host.getByTestId('canvas')).toBeVisible();
+  const tpl = await (await page.request.get(`${HOST_DEMO}/api/library/location-60x40.json`)).json();
+  tpl.meta.requiredVariables = [...tpl.meta.requiredVariables, 'order.notInRecords'];
+  await page.evaluate((t) => {
+    (window as unknown as { hostDesigner: { designer: { setTemplate(t: unknown): void } } }).hostDesigner.designer.setTemplate(t);
+  }, tpl);
+  await page.getByTestId('host-print').click();
+  const warn = page.locator('[data-testid="print-warning"][data-code="missing-variables"]');
+  await expect(warn).toBeVisible();
+  await expect(warn).toContainText('order.notInRecords');
+  await expect(warn).not.toContainText('location.code');
+  await expect(page.getByTestId('print-status')).toContainText('order.notInRecords');
+  await expect(page.getByTestId('print-page')).toHaveCount(3);
+  expect(errors).toEqual([]);
+});

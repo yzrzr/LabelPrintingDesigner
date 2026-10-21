@@ -66,7 +66,7 @@ func LoadFonts(paths []string) (*fontreg.Registry, []FontSet, error) {
 			if i == 0 {
 				return nil, nil, err
 			}
-			reg.Problems = append(reg.Problems, err.Error())
+			reg.AddProblem(fontreg.Problem{Code: "manifest", Message: err.Error()})
 		}
 		sets = append(sets, FontSet{Dir: filepath.Dir(p), Manifest: m})
 	}

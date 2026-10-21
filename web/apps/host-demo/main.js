@@ -118,7 +118,11 @@ async function print(send) {
     out = e.body?.result;
     if (!out) return;
   }
-  if (!send || out.sent) $('print-status').textContent = out.sent ? `已发送到 ${out.sent.printer}（${out.sent.via}${out.sent.jobId ? `，作业 ${out.sent.jobId}` : ''}）` : `TSPL ${out.tsplBytes} 字节，${out.labels} 张标签`;
+  const missing = out.warnings.filter((w) => w.code === 'missing-variables').map((w) => w.message);
+  if (!send || out.sent) {
+    const base = out.sent ? `已发送到 ${out.sent.printer}（${out.sent.via}${out.sent.jobId ? `，作业 ${out.sent.jobId}` : ''}）` : `TSPL ${out.tsplBytes} 字节，${out.labels} 张标签`;
+    $('print-status').textContent = missing.length ? `${base}。${missing.join(' ')}` : base;
+  }
   $('print-pages').innerHTML = out.pages.map((src, i) => `<img data-testid="print-page" alt="第 ${i + 1} 张" src="${src}">`).join('');
   $('print-warnings').innerHTML = out.warnings.map((w) => `<li data-testid="print-warning" data-code="${w.code}">${w.elementId ? `[${w.elementId}] ` : ''}${w.message}</li>`).join('');
   lastTspl = { name: `${t.meta.name || 'label'}.tspl`, data: Uint8Array.from(atob(out.tspl), (c) => c.charCodeAt(0)) };

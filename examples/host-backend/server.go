@@ -51,6 +51,8 @@ type Config struct {
 	LabelprintCLI string
 	// Registry overrides printer.DefaultRegistry (tests).
 	Registry *printer.Registry
+	// Catalog, when set, replaces the embedded library/catalog.json (tests).
+	Catalog []byte
 }
 
 type Server struct {
@@ -108,7 +110,7 @@ func writeError(w http.ResponseWriter, code int, format string, args ...any) {
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	problems := s.cfg.Fonts.Problems
 	if problems == nil {
-		problems = []string{}
+		problems = []fontreg.Problem{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":           true,
@@ -129,9 +131,17 @@ func (s *Server) sendMode() string {
 // Shared catalog (TL-01): what the host injects into the designer.
 
 func (s *Server) catalog(w http.ResponseWriter, _ *http.Request) {
-	b, err := libraryFS.ReadFile("library/catalog.json")
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "%v", err)
+	b := s.cfg.Catalog
+	if b == nil {
+		var err error
+		b, err = libraryFS.ReadFile("library/catalog.json")
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "%v", err)
+			return
+		}
+	}
+	if _, err := label.LoadCatalog(b); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "%v", err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -408,7 +418,10 @@ func (s *Server) print(w http.ResponseWriter, r *http.Request) {
 	}
 	out := printResponse{Pages: []string{}, Warnings: []warning{}}
 	for _, p := range s.cfg.Fonts.Problems {
-		out.Warnings = append(out.Warnings, warning{Code: "font-registry", Message: p})
+		out.Warnings = append(out.Warnings, warning{Code: p.Code, Message: p.Message})
+	}
+	if missing := label.MissingVariables(t, data); len(missing) > 0 {
+		out.Warnings = append(out.Warnings, warning{Code: "missing-variables", Message: "缺少变量：" + strings.Join(missing, "、")})
 	}
 	for _, w := range res.Warnings {
 		out.Warnings = append(out.Warnings, warning{Code: w.Code, Message: w.Message, ElementID: w.ElementID})
@@ -427,16 +440,7 @@ func (s *Server) print(w http.ResponseWriter, r *http.Request) {
 	}
 	job := res.Job("")
 	out.Labels = job.Labels()
-	prof := s.cfg.Profile
-	if mw := prof.MaxPrintWidthDots; mw > 0 && out.WidthDots+max(0, prof.OriginOffsetDots.X) > mw {
-		out.Warnings = append(out.Warnings, warning{Code: "printer-width", Message: fmt.Sprintf("标签宽 %d 点，打印机最多打印 %d 点（%s）", out.WidthDots, mw, prof.ID)})
-	}
-	enc, err := s.cfg.Registry.Encoder(prof.Language)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "%v", err)
-		return
-	}
-	tspl, encWarnings, err := enc.Encode(job, prof)
+	tspl, encWarnings, err := printer.EncodeJob(s.cfg.Profile, job, printer.EncodeOptions{Registry: s.cfg.Registry})
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "encode: %v", err)
 		return
