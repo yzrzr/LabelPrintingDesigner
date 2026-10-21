@@ -1,0 +1,2958 @@
+{
+  "irVersion": "1.0",
+  "templateId": "tpl_order_70x100",
+  "dpi": 203,
+  "widthDots": 559,
+  "heightDots": 799,
+  "printDirection": 0,
+  "media": {
+    "type": "gap",
+    "gapMm": 2,
+    "offsetMm": 0,
+    "gapDots": 16,
+    "offsetDots": 0
+  },
+  "warnings": [],
+  "pages": [
+    {
+      "index": 1,
+      "record": 0,
+      "page": 1,
+      "pages": 3,
+      "copies": 1,
+      "ops": [
+        {
+          "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJJIAAAAAAAAAAAAAAAAAAVVVQAAAAAAAAAAAAAAAAAVVVVAAAAAAAAAAAAAAAAAaqqqsAAAAAAAAAAAAAAAAVVVVUwAAAAAAAAAAAAAAAKqttqyAAAAAAAAAAAAAAAKq1VVVYAAAAAAAAAAAAAAFVVVa1VAAAQAAAAAAAAAACqtba1VQAA////9tVIgAABVara1arAAP/+1JUpIhAAAqqtVVa1IAB7q27VSkiEAAVW1ttqqtAA/v21VVESIAAFWrVttaqgAO/Xa1UqQIAACqtbtq62qAB9/d1qpSoSABVVbVrVVVQA/1tqqpJAgAAVbbbre7VUAO33t1VUlCAAKqrVttVbVQB/3VqqqkKJACq3Xttu1WoA/vfq1SEoAABVqutttW1VAO+9XVqqhKAAVVta3tu1qgB77utlSFEIAFVtb3XtVqqASBEECAIAAACrVbXfW9q1AAAAAAAAAAAAqrbe6u1rVUAAAAAAAAAAAK2ttb+7tVVAAAAAAAAAAAFVdt9q7ttqgAAAAAAAAAAAqqtq/7VtrUAAAAAAAAAAAKtdv6rfqqqAAAAAAAAAAACtatX/9XbVQAAAAAAAAAABVa9+trurWoAAAAAAAAAAAKq1q//dfWqA//9tqqqSAACtWv2q76WqgH2q1rVRIKQAqu2r/7V6qoD3/3qqikoAAVVW3rb7raqA/2urVWkgkACra2vfrWq1QH39bWqUigQArbbe9Xe21UDvrtqqSlCQAKqttb/a21UAEEEBAAAAAAFVVt7VbqqqgAAAAAAAAAAAVbtrv7vbVUAAAAAAAAAAAFaqvWrVbWqAAAAAAAAAAABVVtfdvqqqAAAAAAAAAAAAVWtqttW1qwAAAAAAAAAAACq1vdt22qoAAAAAAAAAAAArWta221aqAP////92qSAAFVarba1qqAD/+1UBSQQEABVVdbbVqtQAf13t/SSpQAAKq5rbbVsoAPv3VkVSQBEABVruqraqoADvbbtaqSpEAAVqk22q1VAAf/7VapSBAAAClW22tVqgAAAAAAAAAAAAAWq1VVaqgAAAAAAAAAAAAACVqqra1UAAAAAAAAAAAAAAVqttVVUAAAAAAAAAAAAAAClVVaqqAAAAAAAAAAAAAAAKqqqqqAAAAAAAAAAAAAAABVVVVVAAAAAAAAAAAAAAAAKqtqqAAAAAAAAAAAAAAAAAVVVVQAAAAAAAAAAAAAAAACqqqgAAAAAAAAAAAAAAAAACpKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+          "elementId": "logo",
+          "h": 64,
+          "op": "bitmap",
+          "w": 128,
+          "x": 32,
+          "y": 16
+        },
+        {
+          "elementId": "orderNo",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "订单号：SO202610210020",
+              "x": 0,
+              "baseline": 31,
+              "width": 316.52774999999997
+            }
+          ],
+          "op": "text",
+          "text": "订单号：SO202610210020",
+          "w": 351,
+          "x": 192,
+          "y": 16
+        },
+        {
+          "elementId": "createdAt",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 32,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "下单：2026-10-21 09:30",
+              "x": 0,
+              "baseline": 23,
+              "width": 244.86311111111118
+            }
+          ],
+          "op": "text",
+          "text": "下单：2026-10-21 09:30",
+          "w": 351,
+          "x": 192,
+          "y": 56
+        },
+        {
+          "elementId": "urgent",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 10,
+            "sizeDots": 28.194444444444443,
+            "weight": 700
+          },
+          "h": 48,
+          "lineHeightDots": 33.83333333333333,
+          "lines": [
+            {
+              "text": "加急",
+              "x": 27,
+              "baseline": 36,
+              "width": 56.388888888888886
+            }
+          ],
+          "op": "text",
+          "reverse": true,
+          "text": "加急",
+          "w": 111,
+          "x": 432,
+          "y": 104
+        },
+        {
+          "bars": [
+            4,
+            2,
+            2,
+            4,
+            2,
+            8,
+            4,
+            2,
+            6,
+            2,
+            2,
+            6,
+            2,
+            6,
+            6,
+            2,
+            4,
+            2,
+            2,
+            2,
+            6,
+            2,
+            8,
+            2,
+            4,
+            4,
+            2,
+            4,
+            6,
+            2,
+            6,
+            4,
+            2,
+            4,
+            4,
+            2,
+            4,
+            4,
+            2,
+            6,
+            2,
+            4,
+            4,
+            2,
+            6,
+            4,
+            2,
+            4,
+            4,
+            2,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            2,
+            4,
+            6,
+            2,
+            4,
+            4,
+            2,
+            6,
+            2,
+            4,
+            4,
+            6,
+            6,
+            2,
+            2,
+            2,
+            4
+          ],
+          "data": "SO202610210020",
+          "elementId": "barcode",
+          "h": 72,
+          "hri": "bottom",
+          "moduleDots": 2,
+          "op": "barcode",
+          "quietDots": 0,
+          "symbology": "code128",
+          "w": 268,
+          "x": 16,
+          "y": 96
+        },
+        {
+          "elementId": "barcode",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 27,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "SO202610210020",
+              "x": 44,
+              "baseline": 23,
+              "width": 180.39933333333337
+            }
+          ],
+          "op": "text",
+          "role": "hri",
+          "text": "SO202610210020",
+          "w": 268,
+          "x": 16,
+          "y": 172
+        },
+        {
+          "elementId": "sep1",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 2,
+          "x1": 16,
+          "x2": 543,
+          "y1": 208,
+          "y2": 208
+        },
+        {
+          "elementId": "h1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "商品",
+              "x": 0,
+              "baseline": 30,
+              "width": 45.111111111111114
+            }
+          ],
+          "op": "text",
+          "text": "商品",
+          "w": 320,
+          "x": 16,
+          "y": 216
+        },
+        {
+          "elementId": "h2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "数量",
+              "x": 35,
+              "baseline": 30,
+              "width": 45.111111111111114
+            }
+          ],
+          "op": "text",
+          "text": "数量",
+          "w": 80,
+          "x": 336,
+          "y": 216
+        },
+        {
+          "elementId": "h3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "单价",
+              "x": 82,
+              "baseline": 30,
+              "width": 45.111111111111114
+            }
+          ],
+          "op": "text",
+          "text": "单价",
+          "w": 127,
+          "x": 416,
+          "y": 216
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "1. 无线鼠标",
+              "x": 0,
+              "baseline": 34,
+              "width": 114.06344444444446
+            }
+          ],
+          "op": "text",
+          "text": "1. 无线鼠标",
+          "w": 320,
+          "x": 16,
+          "y": 256
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "1",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "1",
+          "w": 80,
+          "x": 336,
+          "y": 256
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥99.50",
+              "x": 58,
+              "baseline": 34,
+              "width": 68.86211111111112
+            }
+          ],
+          "op": "text",
+          "text": "¥99.50",
+          "w": 127,
+          "x": 416,
+          "y": 256
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 303,
+          "y2": 303
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "2. 机械键盘",
+              "x": 0,
+              "baseline": 34,
+              "width": 114.06344444444446
+            }
+          ],
+          "op": "text",
+          "text": "2. 机械键盘",
+          "w": 320,
+          "x": 16,
+          "y": 304
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "2",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "2",
+          "w": 80,
+          "x": 336,
+          "y": 304
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥100.50",
+              "x": 46,
+              "baseline": 34,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥100.50",
+          "w": 127,
+          "x": 416,
+          "y": 304
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 351,
+          "y2": 351
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "3. USB-C 数据线 1.5m",
+              "x": 0,
+              "baseline": 34,
+              "width": 220.54822222222222
+            }
+          ],
+          "op": "text",
+          "text": "3. USB-C 数据线 1.5m",
+          "w": 320,
+          "x": 16,
+          "y": 352
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "3",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "3",
+          "w": 80,
+          "x": 336,
+          "y": 352
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥29.90",
+              "x": 58,
+              "baseline": 34,
+              "width": 68.86211111111112
+            }
+          ],
+          "op": "text",
+          "text": "¥29.90",
+          "w": 127,
+          "x": 416,
+          "y": 352
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 399,
+          "y2": 399
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "4. 笔记本支架",
+              "x": 0,
+              "baseline": 34,
+              "width": 136.61900000000003
+            }
+          ],
+          "op": "text",
+          "text": "4. 笔记本支架",
+          "w": 320,
+          "x": 16,
+          "y": 400
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "1",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "1",
+          "w": 80,
+          "x": 336,
+          "y": 400
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥129.00",
+              "x": 46,
+              "baseline": 34,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥129.00",
+          "w": 127,
+          "x": 416,
+          "y": 400
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 447,
+          "y2": 447
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "5. 降噪耳机",
+              "x": 0,
+              "baseline": 34,
+              "width": 114.06344444444446
+            }
+          ],
+          "op": "text",
+          "text": "5. 降噪耳机",
+          "w": 320,
+          "x": 16,
+          "y": 448
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "2",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "2",
+          "w": 80,
+          "x": 336,
+          "y": 448
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥899.00",
+              "x": 46,
+              "baseline": 34,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥899.00",
+          "w": 127,
+          "x": 416,
+          "y": 448
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 495,
+          "y2": 495
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 47,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "6. 显示器挂灯",
+              "x": 0,
+              "baseline": 33,
+              "width": 136.61900000000003
+            }
+          ],
+          "op": "text",
+          "text": "6. 显示器挂灯",
+          "w": 320,
+          "x": 16,
+          "y": 496
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 47,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "3",
+              "x": 67,
+              "baseline": 33,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "3",
+          "w": 80,
+          "x": 336,
+          "y": 496
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 47,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥159.00",
+              "x": 46,
+              "baseline": 33,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥159.00",
+          "w": 127,
+          "x": 416,
+          "y": 496
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 542,
+          "y2": 542
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "7. 鼠标垫（加大号）",
+              "x": 0,
+              "baseline": 34,
+              "width": 204.28566666666666
+            }
+          ],
+          "op": "text",
+          "text": "7. 鼠标垫（加大号）",
+          "w": 320,
+          "x": 16,
+          "y": 543
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "1",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "1",
+          "w": 80,
+          "x": 336,
+          "y": 543
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥39.00",
+              "x": 58,
+              "baseline": 34,
+              "width": 68.86211111111112
+            }
+          ],
+          "op": "text",
+          "text": "¥39.00",
+          "w": 127,
+          "x": 416,
+          "y": 543
+        },
+        {
+          "elementId": "pageNo",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "第 1/3 张",
+              "x": 0,
+              "baseline": 30,
+              "width": 89.09444444444445
+            }
+          ],
+          "op": "text",
+          "text": "第 1/3 张",
+          "w": 368,
+          "x": 16,
+          "y": 655
+        },
+        {
+          "data": "https://example.com/o/SO202610210020",
+          "ecLevel": "M",
+          "elementId": "qr",
+          "h": 116,
+          "mask": 2,
+          "matrix": [
+            "11111110001011010000101111111",
+            "10000010010101110110101000001",
+            "10111010110111010001101011101",
+            "10111010111100111001001011101",
+            "10111010110000000111001011101",
+            "10000010100010010100101000001",
+            "11111110101010101010101111111",
+            "00000000100110100001100000000",
+            "10111110011010011111001111100",
+            "10101101101001100001101110001",
+            "00010010111111110110110110000",
+            "01010001110111010011110101010",
+            "11100010001100111111000001100",
+            "11110101011110000001011110001",
+            "11110011010110010010101111100",
+            "01000100101010110010110010010",
+            "11010110000100011111000001100",
+            "11101000001011100001111110101",
+            "10101011001111111110100010100",
+            "10011001101011010011100000010",
+            "10110111001110111111111110111",
+            "00000000101110000000100011111",
+            "11111110010010010101101011100",
+            "10000010111100100011100010010",
+            "10111010101010011110111110100",
+            "10111010110101100001110101111",
+            "10111010100110110010011111110",
+            "10000010010110110000101111010",
+            "11111110110111011111011110100"
+          ],
+          "moduleDots": 4,
+          "op": "qrcode",
+          "quietZone": 0,
+          "size": 29,
+          "version": 3,
+          "w": 116,
+          "x": 413,
+          "y": 637
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "record": 0,
+      "page": 2,
+      "pages": 3,
+      "copies": 1,
+      "ops": [
+        {
+          "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJJIAAAAAAAAAAAAAAAAAAVVVQAAAAAAAAAAAAAAAAAVVVVAAAAAAAAAAAAAAAAAaqqqsAAAAAAAAAAAAAAAAVVVVUwAAAAAAAAAAAAAAAKqttqyAAAAAAAAAAAAAAAKq1VVVYAAAAAAAAAAAAAAFVVVa1VAAAQAAAAAAAAAACqtba1VQAA////9tVIgAABVara1arAAP/+1JUpIhAAAqqtVVa1IAB7q27VSkiEAAVW1ttqqtAA/v21VVESIAAFWrVttaqgAO/Xa1UqQIAACqtbtq62qAB9/d1qpSoSABVVbVrVVVQA/1tqqpJAgAAVbbbre7VUAO33t1VUlCAAKqrVttVbVQB/3VqqqkKJACq3Xttu1WoA/vfq1SEoAABVqutttW1VAO+9XVqqhKAAVVta3tu1qgB77utlSFEIAFVtb3XtVqqASBEECAIAAACrVbXfW9q1AAAAAAAAAAAAqrbe6u1rVUAAAAAAAAAAAK2ttb+7tVVAAAAAAAAAAAFVdt9q7ttqgAAAAAAAAAAAqqtq/7VtrUAAAAAAAAAAAKtdv6rfqqqAAAAAAAAAAACtatX/9XbVQAAAAAAAAAABVa9+trurWoAAAAAAAAAAAKq1q//dfWqA//9tqqqSAACtWv2q76WqgH2q1rVRIKQAqu2r/7V6qoD3/3qqikoAAVVW3rb7raqA/2urVWkgkACra2vfrWq1QH39bWqUigQArbbe9Xe21UDvrtqqSlCQAKqttb/a21UAEEEBAAAAAAFVVt7VbqqqgAAAAAAAAAAAVbtrv7vbVUAAAAAAAAAAAFaqvWrVbWqAAAAAAAAAAABVVtfdvqqqAAAAAAAAAAAAVWtqttW1qwAAAAAAAAAAACq1vdt22qoAAAAAAAAAAAArWta221aqAP////92qSAAFVarba1qqAD/+1UBSQQEABVVdbbVqtQAf13t/SSpQAAKq5rbbVsoAPv3VkVSQBEABVruqraqoADvbbtaqSpEAAVqk22q1VAAf/7VapSBAAAClW22tVqgAAAAAAAAAAAAAWq1VVaqgAAAAAAAAAAAAACVqqra1UAAAAAAAAAAAAAAVqttVVUAAAAAAAAAAAAAAClVVaqqAAAAAAAAAAAAAAAKqqqqqAAAAAAAAAAAAAAABVVVVVAAAAAAAAAAAAAAAAKqtqqAAAAAAAAAAAAAAAAAVVVVQAAAAAAAAAAAAAAAACqqqgAAAAAAAAAAAAAAAAACpKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+          "elementId": "logo",
+          "h": 64,
+          "op": "bitmap",
+          "w": 128,
+          "x": 32,
+          "y": 16
+        },
+        {
+          "elementId": "orderNo",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "订单号：SO202610210020",
+              "x": 0,
+              "baseline": 31,
+              "width": 316.52774999999997
+            }
+          ],
+          "op": "text",
+          "text": "订单号：SO202610210020",
+          "w": 351,
+          "x": 192,
+          "y": 16
+        },
+        {
+          "elementId": "createdAt",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 32,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "下单：2026-10-21 09:30",
+              "x": 0,
+              "baseline": 23,
+              "width": 244.86311111111118
+            }
+          ],
+          "op": "text",
+          "text": "下单：2026-10-21 09:30",
+          "w": 351,
+          "x": 192,
+          "y": 56
+        },
+        {
+          "elementId": "urgent",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 10,
+            "sizeDots": 28.194444444444443,
+            "weight": 700
+          },
+          "h": 48,
+          "lineHeightDots": 33.83333333333333,
+          "lines": [
+            {
+              "text": "加急",
+              "x": 27,
+              "baseline": 36,
+              "width": 56.388888888888886
+            }
+          ],
+          "op": "text",
+          "reverse": true,
+          "text": "加急",
+          "w": 111,
+          "x": 432,
+          "y": 104
+        },
+        {
+          "bars": [
+            4,
+            2,
+            2,
+            4,
+            2,
+            8,
+            4,
+            2,
+            6,
+            2,
+            2,
+            6,
+            2,
+            6,
+            6,
+            2,
+            4,
+            2,
+            2,
+            2,
+            6,
+            2,
+            8,
+            2,
+            4,
+            4,
+            2,
+            4,
+            6,
+            2,
+            6,
+            4,
+            2,
+            4,
+            4,
+            2,
+            4,
+            4,
+            2,
+            6,
+            2,
+            4,
+            4,
+            2,
+            6,
+            4,
+            2,
+            4,
+            4,
+            2,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            2,
+            4,
+            6,
+            2,
+            4,
+            4,
+            2,
+            6,
+            2,
+            4,
+            4,
+            6,
+            6,
+            2,
+            2,
+            2,
+            4
+          ],
+          "data": "SO202610210020",
+          "elementId": "barcode",
+          "h": 72,
+          "hri": "bottom",
+          "moduleDots": 2,
+          "op": "barcode",
+          "quietDots": 0,
+          "symbology": "code128",
+          "w": 268,
+          "x": 16,
+          "y": 96
+        },
+        {
+          "elementId": "barcode",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 27,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "SO202610210020",
+              "x": 44,
+              "baseline": 23,
+              "width": 180.39933333333337
+            }
+          ],
+          "op": "text",
+          "role": "hri",
+          "text": "SO202610210020",
+          "w": 268,
+          "x": 16,
+          "y": 172
+        },
+        {
+          "elementId": "sep1",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 2,
+          "x1": 16,
+          "x2": 543,
+          "y1": 208,
+          "y2": 208
+        },
+        {
+          "elementId": "h1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "商品",
+              "x": 0,
+              "baseline": 30,
+              "width": 45.111111111111114
+            }
+          ],
+          "op": "text",
+          "text": "商品",
+          "w": 320,
+          "x": 16,
+          "y": 216
+        },
+        {
+          "elementId": "h2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "数量",
+              "x": 35,
+              "baseline": 30,
+              "width": 45.111111111111114
+            }
+          ],
+          "op": "text",
+          "text": "数量",
+          "w": 80,
+          "x": 336,
+          "y": 216
+        },
+        {
+          "elementId": "h3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "单价",
+              "x": 82,
+              "baseline": 30,
+              "width": 45.111111111111114
+            }
+          ],
+          "op": "text",
+          "text": "单价",
+          "w": 127,
+          "x": 416,
+          "y": 216
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "8. 移动硬盘 1TB",
+              "x": 0,
+              "baseline": 34,
+              "width": 159.964
+            }
+          ],
+          "op": "text",
+          "text": "8. 移动硬盘 1TB",
+          "w": 320,
+          "x": 16,
+          "y": 256
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "2",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "2",
+          "w": 80,
+          "x": 336,
+          "y": 256
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥459.00",
+              "x": 46,
+              "baseline": 34,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥459.00",
+          "w": 127,
+          "x": 416,
+          "y": 256
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 303,
+          "y2": 303
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "9. 蓝牙音箱",
+              "x": 0,
+              "baseline": 34,
+              "width": 114.06344444444446
+            }
+          ],
+          "op": "text",
+          "text": "9. 蓝牙音箱",
+          "w": 320,
+          "x": 16,
+          "y": 304
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "3",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "3",
+          "w": 80,
+          "x": 336,
+          "y": 304
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥199.00",
+              "x": 46,
+              "baseline": 34,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥199.00",
+          "w": 127,
+          "x": 416,
+          "y": 304
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 351,
+          "y2": 351
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "10. 无线充电器",
+              "x": 0,
+              "baseline": 34,
+              "width": 149.13733333333334
+            }
+          ],
+          "op": "text",
+          "text": "10. 无线充电器",
+          "w": 320,
+          "x": 16,
+          "y": 352
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "1",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "1",
+          "w": 80,
+          "x": 336,
+          "y": 352
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥79.00",
+              "x": 58,
+              "baseline": 34,
+              "width": 68.86211111111112
+            }
+          ],
+          "op": "text",
+          "text": "¥79.00",
+          "w": 127,
+          "x": 416,
+          "y": 352
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 399,
+          "y2": 399
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "11. 无线鼠标 #11",
+              "x": 0,
+              "baseline": 34,
+              "width": 169.18922222222227
+            }
+          ],
+          "op": "text",
+          "text": "11. 无线鼠标 #11",
+          "w": 320,
+          "x": 16,
+          "y": 400
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "2",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "2",
+          "w": 80,
+          "x": 336,
+          "y": 400
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥99.50",
+              "x": 58,
+              "baseline": 34,
+              "width": 68.86211111111112
+            }
+          ],
+          "op": "text",
+          "text": "¥99.50",
+          "w": 127,
+          "x": 416,
+          "y": 400
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 447,
+          "y2": 447
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "12. 机械键盘 #12",
+              "x": 0,
+              "baseline": 34,
+              "width": 169.18922222222227
+            }
+          ],
+          "op": "text",
+          "text": "12. 机械键盘 #12",
+          "w": 320,
+          "x": 16,
+          "y": 448
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "3",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "3",
+          "w": 80,
+          "x": 336,
+          "y": 448
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥100.50",
+              "x": 46,
+              "baseline": 34,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥100.50",
+          "w": 127,
+          "x": 416,
+          "y": 448
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 495,
+          "y2": 495
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 47,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "13. USB-C 数据线 1.5m #13",
+              "x": 0,
+              "baseline": 33,
+              "width": 275.674
+            }
+          ],
+          "op": "text",
+          "text": "13. USB-C 数据线 1.5m #13",
+          "w": 320,
+          "x": 16,
+          "y": 496
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 47,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "1",
+              "x": 67,
+              "baseline": 33,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "1",
+          "w": 80,
+          "x": 336,
+          "y": 496
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 47,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥29.90",
+              "x": 58,
+              "baseline": 33,
+              "width": 68.86211111111112
+            }
+          ],
+          "op": "text",
+          "text": "¥29.90",
+          "w": 127,
+          "x": 416,
+          "y": 496
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 542,
+          "y2": 542
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "14. 笔记本支架 #14",
+              "x": 0,
+              "baseline": 34,
+              "width": 191.7447777777778
+            }
+          ],
+          "op": "text",
+          "text": "14. 笔记本支架 #14",
+          "w": 320,
+          "x": 16,
+          "y": 543
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "2",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "2",
+          "w": 80,
+          "x": 336,
+          "y": 543
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥129.00",
+              "x": 46,
+              "baseline": 34,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥129.00",
+          "w": 127,
+          "x": 416,
+          "y": 543
+        },
+        {
+          "elementId": "pageNo",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "第 2/3 张",
+              "x": 0,
+              "baseline": 30,
+              "width": 89.09444444444445
+            }
+          ],
+          "op": "text",
+          "text": "第 2/3 张",
+          "w": 368,
+          "x": 16,
+          "y": 655
+        },
+        {
+          "data": "https://example.com/o/SO202610210020",
+          "ecLevel": "M",
+          "elementId": "qr",
+          "h": 116,
+          "mask": 2,
+          "matrix": [
+            "11111110001011010000101111111",
+            "10000010010101110110101000001",
+            "10111010110111010001101011101",
+            "10111010111100111001001011101",
+            "10111010110000000111001011101",
+            "10000010100010010100101000001",
+            "11111110101010101010101111111",
+            "00000000100110100001100000000",
+            "10111110011010011111001111100",
+            "10101101101001100001101110001",
+            "00010010111111110110110110000",
+            "01010001110111010011110101010",
+            "11100010001100111111000001100",
+            "11110101011110000001011110001",
+            "11110011010110010010101111100",
+            "01000100101010110010110010010",
+            "11010110000100011111000001100",
+            "11101000001011100001111110101",
+            "10101011001111111110100010100",
+            "10011001101011010011100000010",
+            "10110111001110111111111110111",
+            "00000000101110000000100011111",
+            "11111110010010010101101011100",
+            "10000010111100100011100010010",
+            "10111010101010011110111110100",
+            "10111010110101100001110101111",
+            "10111010100110110010011111110",
+            "10000010010110110000101111010",
+            "11111110110111011111011110100"
+          ],
+          "moduleDots": 4,
+          "op": "qrcode",
+          "quietZone": 0,
+          "size": 29,
+          "version": 3,
+          "w": 116,
+          "x": 413,
+          "y": 637
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "record": 0,
+      "page": 3,
+      "pages": 3,
+      "copies": 1,
+      "ops": [
+        {
+          "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJJIAAAAAAAAAAAAAAAAAAVVVQAAAAAAAAAAAAAAAAAVVVVAAAAAAAAAAAAAAAAAaqqqsAAAAAAAAAAAAAAAAVVVVUwAAAAAAAAAAAAAAAKqttqyAAAAAAAAAAAAAAAKq1VVVYAAAAAAAAAAAAAAFVVVa1VAAAQAAAAAAAAAACqtba1VQAA////9tVIgAABVara1arAAP/+1JUpIhAAAqqtVVa1IAB7q27VSkiEAAVW1ttqqtAA/v21VVESIAAFWrVttaqgAO/Xa1UqQIAACqtbtq62qAB9/d1qpSoSABVVbVrVVVQA/1tqqpJAgAAVbbbre7VUAO33t1VUlCAAKqrVttVbVQB/3VqqqkKJACq3Xttu1WoA/vfq1SEoAABVqutttW1VAO+9XVqqhKAAVVta3tu1qgB77utlSFEIAFVtb3XtVqqASBEECAIAAACrVbXfW9q1AAAAAAAAAAAAqrbe6u1rVUAAAAAAAAAAAK2ttb+7tVVAAAAAAAAAAAFVdt9q7ttqgAAAAAAAAAAAqqtq/7VtrUAAAAAAAAAAAKtdv6rfqqqAAAAAAAAAAACtatX/9XbVQAAAAAAAAAABVa9+trurWoAAAAAAAAAAAKq1q//dfWqA//9tqqqSAACtWv2q76WqgH2q1rVRIKQAqu2r/7V6qoD3/3qqikoAAVVW3rb7raqA/2urVWkgkACra2vfrWq1QH39bWqUigQArbbe9Xe21UDvrtqqSlCQAKqttb/a21UAEEEBAAAAAAFVVt7VbqqqgAAAAAAAAAAAVbtrv7vbVUAAAAAAAAAAAFaqvWrVbWqAAAAAAAAAAABVVtfdvqqqAAAAAAAAAAAAVWtqttW1qwAAAAAAAAAAACq1vdt22qoAAAAAAAAAAAArWta221aqAP////92qSAAFVarba1qqAD/+1UBSQQEABVVdbbVqtQAf13t/SSpQAAKq5rbbVsoAPv3VkVSQBEABVruqraqoADvbbtaqSpEAAVqk22q1VAAf/7VapSBAAAClW22tVqgAAAAAAAAAAAAAWq1VVaqgAAAAAAAAAAAAACVqqra1UAAAAAAAAAAAAAAVqttVVUAAAAAAAAAAAAAAClVVaqqAAAAAAAAAAAAAAAKqqqqqAAAAAAAAAAAAAAABVVVVVAAAAAAAAAAAAAAAAKqtqqAAAAAAAAAAAAAAAAAVVVVQAAAAAAAAAAAAAAAACqqqgAAAAAAAAAAAAAAAAACpKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+          "elementId": "logo",
+          "h": 64,
+          "op": "bitmap",
+          "w": 128,
+          "x": 32,
+          "y": 16
+        },
+        {
+          "elementId": "orderNo",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "订单号：SO202610210020",
+              "x": 0,
+              "baseline": 31,
+              "width": 316.52774999999997
+            }
+          ],
+          "op": "text",
+          "text": "订单号：SO202610210020",
+          "w": 351,
+          "x": 192,
+          "y": 16
+        },
+        {
+          "elementId": "createdAt",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 32,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "下单：2026-10-21 09:30",
+              "x": 0,
+              "baseline": 23,
+              "width": 244.86311111111118
+            }
+          ],
+          "op": "text",
+          "text": "下单：2026-10-21 09:30",
+          "w": 351,
+          "x": 192,
+          "y": 56
+        },
+        {
+          "elementId": "urgent",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 10,
+            "sizeDots": 28.194444444444443,
+            "weight": 700
+          },
+          "h": 48,
+          "lineHeightDots": 33.83333333333333,
+          "lines": [
+            {
+              "text": "加急",
+              "x": 27,
+              "baseline": 36,
+              "width": 56.388888888888886
+            }
+          ],
+          "op": "text",
+          "reverse": true,
+          "text": "加急",
+          "w": 111,
+          "x": 432,
+          "y": 104
+        },
+        {
+          "bars": [
+            4,
+            2,
+            2,
+            4,
+            2,
+            8,
+            4,
+            2,
+            6,
+            2,
+            2,
+            6,
+            2,
+            6,
+            6,
+            2,
+            4,
+            2,
+            2,
+            2,
+            6,
+            2,
+            8,
+            2,
+            4,
+            4,
+            2,
+            4,
+            6,
+            2,
+            6,
+            4,
+            2,
+            4,
+            4,
+            2,
+            4,
+            4,
+            2,
+            6,
+            2,
+            4,
+            4,
+            2,
+            6,
+            4,
+            2,
+            4,
+            4,
+            2,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            2,
+            4,
+            6,
+            2,
+            4,
+            4,
+            2,
+            6,
+            2,
+            4,
+            4,
+            6,
+            6,
+            2,
+            2,
+            2,
+            4
+          ],
+          "data": "SO202610210020",
+          "elementId": "barcode",
+          "h": 72,
+          "hri": "bottom",
+          "moduleDots": 2,
+          "op": "barcode",
+          "quietDots": 0,
+          "symbology": "code128",
+          "w": 268,
+          "x": 16,
+          "y": 96
+        },
+        {
+          "elementId": "barcode",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 27,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "SO202610210020",
+              "x": 44,
+              "baseline": 23,
+              "width": 180.39933333333337
+            }
+          ],
+          "op": "text",
+          "role": "hri",
+          "text": "SO202610210020",
+          "w": 268,
+          "x": 16,
+          "y": 172
+        },
+        {
+          "elementId": "sep1",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 2,
+          "x1": 16,
+          "x2": 543,
+          "y1": 208,
+          "y2": 208
+        },
+        {
+          "elementId": "h1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "商品",
+              "x": 0,
+              "baseline": 30,
+              "width": 45.111111111111114
+            }
+          ],
+          "op": "text",
+          "text": "商品",
+          "w": 320,
+          "x": 16,
+          "y": 216
+        },
+        {
+          "elementId": "h2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "数量",
+              "x": 35,
+              "baseline": 30,
+              "width": 45.111111111111114
+            }
+          ],
+          "op": "text",
+          "text": "数量",
+          "w": 80,
+          "x": 336,
+          "y": 216
+        },
+        {
+          "elementId": "h3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "单价",
+              "x": 82,
+              "baseline": 30,
+              "width": 45.111111111111114
+            }
+          ],
+          "op": "text",
+          "text": "单价",
+          "w": 127,
+          "x": 416,
+          "y": 216
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "15. 降噪耳机 #15",
+              "x": 0,
+              "baseline": 34,
+              "width": 169.18922222222227
+            }
+          ],
+          "op": "text",
+          "text": "15. 降噪耳机 #15",
+          "w": 320,
+          "x": 16,
+          "y": 256
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "3",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "3",
+          "w": 80,
+          "x": 336,
+          "y": 256
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥899.00",
+              "x": 46,
+              "baseline": 34,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥899.00",
+          "w": 127,
+          "x": 416,
+          "y": 256
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 303,
+          "y2": 303
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "16. 显示器挂灯 #16",
+              "x": 0,
+              "baseline": 34,
+              "width": 191.7447777777778
+            }
+          ],
+          "op": "text",
+          "text": "16. 显示器挂灯 #16",
+          "w": 320,
+          "x": 16,
+          "y": 304
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "1",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "1",
+          "w": 80,
+          "x": 336,
+          "y": 304
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥159.00",
+              "x": 46,
+              "baseline": 34,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥159.00",
+          "w": 127,
+          "x": 416,
+          "y": 304
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 351,
+          "y2": 351
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "17. 鼠标垫（加大号） #17",
+              "x": 0,
+              "baseline": 34,
+              "width": 259.41144444444444
+            }
+          ],
+          "op": "text",
+          "text": "17. 鼠标垫（加大号） #17",
+          "w": 320,
+          "x": 16,
+          "y": 352
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "2",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "2",
+          "w": 80,
+          "x": 336,
+          "y": 352
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥39.00",
+              "x": 58,
+              "baseline": 34,
+              "width": 68.86211111111112
+            }
+          ],
+          "op": "text",
+          "text": "¥39.00",
+          "w": 127,
+          "x": 416,
+          "y": 352
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 399,
+          "y2": 399
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "18. 移动硬盘 1TB #18",
+              "x": 0,
+              "baseline": 34,
+              "width": 215.08977777777784
+            }
+          ],
+          "op": "text",
+          "text": "18. 移动硬盘 1TB #18",
+          "w": 320,
+          "x": 16,
+          "y": 400
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "3",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "3",
+          "w": 80,
+          "x": 336,
+          "y": 400
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥459.00",
+              "x": 46,
+              "baseline": 34,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥459.00",
+          "w": 127,
+          "x": 416,
+          "y": 400
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 447,
+          "y2": 447
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "19. 蓝牙音箱 #19",
+              "x": 0,
+              "baseline": 34,
+              "width": 169.18922222222227
+            }
+          ],
+          "op": "text",
+          "text": "19. 蓝牙音箱 #19",
+          "w": 320,
+          "x": 16,
+          "y": 448
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "1",
+              "x": 67,
+              "baseline": 34,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "1",
+          "w": 80,
+          "x": 336,
+          "y": 448
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 48,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥199.00",
+              "x": 46,
+              "baseline": 34,
+              "width": 81.38044444444445
+            }
+          ],
+          "op": "text",
+          "text": "¥199.00",
+          "w": 127,
+          "x": 416,
+          "y": 448
+        },
+        {
+          "dashDots": [
+            3,
+            2
+          ],
+          "elementId": "itemList",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 1,
+          "x1": 16,
+          "x2": 543,
+          "y1": 495,
+          "y2": 495
+        },
+        {
+          "elementId": "r1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 47,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "20. 无线充电器 #20",
+              "x": 0,
+              "baseline": 33,
+              "width": 191.7447777777778
+            }
+          ],
+          "op": "text",
+          "text": "20. 无线充电器 #20",
+          "w": 320,
+          "x": 16,
+          "y": 496
+        },
+        {
+          "elementId": "r2",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 47,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "2",
+              "x": 67,
+              "baseline": 33,
+              "width": 12.518333333333334
+            }
+          ],
+          "op": "text",
+          "text": "2",
+          "w": 80,
+          "x": 336,
+          "y": 496
+        },
+        {
+          "elementId": "r3",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 47,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "¥79.00",
+              "x": 58,
+              "baseline": 33,
+              "width": 68.86211111111112
+            }
+          ],
+          "op": "text",
+          "text": "¥79.00",
+          "w": 127,
+          "x": 416,
+          "y": 496
+        },
+        {
+          "elementId": "total",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 10,
+            "sizeDots": 28.194444444444443,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 33.83333333333333,
+          "lines": [
+            {
+              "text": "合计：¥9883.60",
+              "x": 0,
+              "baseline": 32,
+              "width": 210.18958333333336
+            }
+          ],
+          "op": "text",
+          "text": "合计：¥9883.60",
+          "w": 368,
+          "x": 16,
+          "y": 607
+        },
+        {
+          "elementId": "pageNo",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 40,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "第 3/3 张",
+              "x": 0,
+              "baseline": 30,
+              "width": 89.09444444444445
+            }
+          ],
+          "op": "text",
+          "text": "第 3/3 张",
+          "w": 368,
+          "x": 16,
+          "y": 655
+        },
+        {
+          "data": "https://example.com/o/SO202610210020",
+          "ecLevel": "M",
+          "elementId": "qr",
+          "h": 116,
+          "mask": 2,
+          "matrix": [
+            "11111110001011010000101111111",
+            "10000010010101110110101000001",
+            "10111010110111010001101011101",
+            "10111010111100111001001011101",
+            "10111010110000000111001011101",
+            "10000010100010010100101000001",
+            "11111110101010101010101111111",
+            "00000000100110100001100000000",
+            "10111110011010011111001111100",
+            "10101101101001100001101110001",
+            "00010010111111110110110110000",
+            "01010001110111010011110101010",
+            "11100010001100111111000001100",
+            "11110101011110000001011110001",
+            "11110011010110010010101111100",
+            "01000100101010110010110010010",
+            "11010110000100011111000001100",
+            "11101000001011100001111110101",
+            "10101011001111111110100010100",
+            "10011001101011010011100000010",
+            "10110111001110111111111110111",
+            "00000000101110000000100011111",
+            "11111110010010010101101011100",
+            "10000010111100100011100010010",
+            "10111010101010011110111110100",
+            "10111010110101100001110101111",
+            "10111010100110110010011111110",
+            "10000010010110110000101111010",
+            "11111110110111011111011110100"
+          ],
+          "moduleDots": 4,
+          "op": "qrcode",
+          "quietZone": 0,
+          "size": 29,
+          "version": 3,
+          "w": 116,
+          "x": 413,
+          "y": 637
+        }
+      ]
+    }
+  ]
+}

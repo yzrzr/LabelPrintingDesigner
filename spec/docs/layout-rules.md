@@ -5,8 +5,10 @@
 ## 1. 单位与取整
 
 - 模板单位为毫米（mm）；目标 DPI 取 `printProfile.dpi`（缺省 203）。
-- **mm → 点**：`d(v) = roundHalfAwayFromZero(v × dpi / 25.4)`。所有「取整到整数点」都用这个函数。
-- 标签尺寸：`widthDots = d(page.width)`，`heightDots = d(page.height)`。203 DPI 下 60×40mm = 480×320 点，70×100mm = 560×799 点。
+- **mm → 点**：`d(v) = round(v × dpi / 25.4)`。所有「取整到整数点」都用这个函数。
+- **round** 在本文中一律指四舍五入、0.5 远离 0（Go `math.Round`；JS `Math.sign(v) × Math.round(Math.abs(v))`，非负数时等于 `Math.round`）。`floor` / `ceil` / `trunc` 按字面含义。
+- 标签尺寸：`widthDots = d(page.width)`，`heightDots = d(page.height)`。203 DPI 下 60×40mm = 480×320 点，70×100mm = 559×799 点（70 × 203 / 25.4 = 559.45…）。
+- **浮点约定**：未特别说明的计算都用 IEEE-754 双精度，按公式书写的顺序逐步求值（`a × b / c` 即 `(a × b) / c`）；不得用融合乘加（FMA）或改变运算顺序的优化。§4.7、§7.1 的覆盖率计算按规定使用单精度。这样 Go 与 JS 能逐位得到同样的中间值。
 - **元素外框**：先求元素左上角的绝对坐标（mm，列表内子元素 = 所在区域原点 + 子元素坐标），四条边分别取整：`x0 = d(x)`，`y0 = d(y)`，`x1 = d(x + width)`，`y1 = d(y + height)`，`w = x1 − x0`，`h = y1 − y0`。相邻元素因此不会出现 1 点缝隙或重叠。
 - 线宽、模块宽等「至少 1 点」的量：`max(1, d(v))`。
 - 字号：`s = sizePt × dpi / 72`（每 em 的点数，**不取整**）。
@@ -25,7 +27,7 @@
 
 ## 3. 旋转
 
-- `rotation` ∈ {0, 90, 180, 270}，绕元素外框中心**顺时针**旋转；`width/height` 为旋转前尺寸。
+- `rotation` ∈ {0, 90, 180, 270}，绕元素外框中心**顺时针**旋转；`width/height` 为旋转前尺寸。线条（§7.1）与列表区域忽略 rotation。
 - 先在未旋转的 w×h 局部坐标中生成 ink/cover，再整体旋转：
   - 90°：局部 (u, v) → (h − 1 − v, u)，旋转后尺寸 h×w；
   - 180°：(u, v) → (w − 1 − u, h − 1 − v)；
@@ -41,7 +43,8 @@
 - 某字符在当前字体中缺失（cmap 映射为 0）时：依次在该字体的 `fallback` 列表与默认字体中查找，取第一个含该字形的字体（宽度、绘制都用它），并给出 `font-missing-glyph` 告警；都没有时用主字体的 .notdef。
 - 上升/下降高度取 `hhea` 表的 ascender / |descender|（记为 asc、desc，单位为字体单位），不使用 OS/2 typo 值。
 - 字间距：`ls = letterSpacing × dpi / 25.4`（点，不取整），加在每个字符之后，行末字符除外。
-- 行宽 = 行内各字符 advance 之和 + ls ×（字符数 − 1），行末空格不计入。
+- **行宽** `width(t)`：先去掉 t 的行末空格（U+0020）得到 t'，t' 为空时为 0；否则 = t' 各字符 advance 按顺序累加之和 + ls ×（t' 的字符数 − 1）。本文所有「行宽」都按此计算，所有溢出模式一致。
+- 缺字告警 `font-missing-glyph` 对每个缺失字符只报一次；空格不报。
 
 ### 4.2 文本框
 - 内边距 `p = d(padding)`；内框宽 `innerW = w − 2p`，内框高 `innerH = h − 2p`。
@@ -54,32 +57,50 @@
    - **CJK 单元**：下列范围内的每个字符各自为一个单元：U+1100–11FF、U+2E80–2FDF、U+2FF0–303F（含全角空格与中文标点）、U+3040–31FF、U+3400–4DBF、U+4E00–9FFF、U+A960–A97F、U+AC00–D7FF、U+F900–FAFF、U+FE10–FE1F、U+FE30–FE4F、U+FF00–FFEF、U+20000–3FFFF，以及标点 U+2014 —、U+2018 ‘、U+2019 ’、U+201C “、U+201D ”、U+2026 …；
    - **空格单元**：U+0020；
    - **词单元**：其余字符的最长连续串（英文单词、数字、`SO2026`、`A-12` 等）。
-3. 贪心排布：依次把单元加入当前行，若加入后行宽 ≤ innerW + 0.01 则加入；否则在该单元前断行。附加规则：
-   - 新行（段落首行除外）开头的空格单元丢弃；
-   - **行首禁则**：下列字符不能出现在行首；放不下时仍挂在当前行末尾（允许超出 innerW）：`!),.:;?]}%·、。，．：；？！）］｝」』】〉》〕〗”’…‥～—–`；
-   - **行尾禁则**：断行时若当前行最后一个单元是下列字符之一且当前行不止这一个单元，把它移到下一行：`([{（［｛「『【〈《〔〖“‘`；
-   - 单个词单元比 innerW 还宽时，在新行上按字符拆分：每行放尽可能多的字符（至少 1 个）。
-4. 保留的行数 = `max(1, floor((innerH + 0.01) / lh))`，超出的行丢弃并给出 `text-overflow` 告警；若设置了 `maxLines` 且行数超过 maxLines，保留前 maxLines 行，最后一行按 §4.5 加省略号。
+3. 贪心排布。「放得下」指 `width(段落中从当前行第一个单元起到候选单元末尾的子串) ≤ innerW + 0.01`（子串含中间的空格，行末空格按 §4.1 不计）。依次处理每个单元 u：
+   - **当前行为空**：u 是空格且本段已经输出过行 → 丢弃 u；否则把 u「放到新行」（见下）。段落开头的空格因此保留在首行。
+   - **放得下** → 加入当前行。
+   - **行首禁则**：u 的**第一个字符**属于 `!),.:;?]}%·、。，．：；？！）］｝」』】〉》〕〗”’…‥～—–` → 仍加入当前行（允许超出 innerW）。
+   - 否则断行：
+     1. **行尾禁则**：当前行不止一个单元、且最后一个单元是单个字符并属于 `([{（［｛「『【〈《〔〖“‘` 时，把它从当前行移出，作为下一行的前缀；
+     2. 输出当前行（从其第一个单元起到最后一个单元末尾）；
+     3. u 是空格且没有前缀 → 丢弃 u，下一行为空；否则把「前缀 + u」放到新行。
+   - **放到新行**（前缀可为空）：若 u 是词单元且「前缀 + u」放不下，按字符拆分：从前缀起点开始，逐个字符扩展，若当前片段非空且再加一个字符后放不下，就输出当前片段为一行、从这个字符重新开始；最后剩下的片段成为当前行（作为一个词单元，后面还能接其他单元）。拆分时不再做禁则处理。其他情况下当前行 = 前缀 + u（单个 CJK 字符比 innerW 还宽时独占一行）。
+   - 段落结束：当前行非空则输出；整段没有输出任何行时（空段落）输出一个空行。
+   - 每一行都记住「是否是段落最后一行」，供两端对齐使用（§4.6），截断与省略号不改变这个标记。
+4. 输出前每行文本去掉行末空格（IR 的 `lines[].text` 不含行末空格；行首空格保留）。
 
-### 4.4 其他溢出模式
-- **ellipsis**：段落中的 `\n` 替换为空格，作为单行：行宽 ≤ innerW 时原样；否则取最长的前缀 k（按码点），使「前缀去掉行末空格 + `…`」的行宽 ≤ innerW。
-- **clip**：段落中的 `\n` 替换为空格，作为单行，不换行，超出部分被外框裁掉。
-- **shrink**：字号从 `size` 开始，每次减 0.5pt，直到 `minFontSize`（缺省 6；若大于 size 则只试 size）。每个字号按 §4.3 断行（不丢行），满足「行数 × lh ≤ innerH + 0.01、每行行宽 ≤ innerW + 0.01、行数 ≤ maxLines（若设置）」即采用；都不满足时用 minFontSize 并按 wrap 处理。
+### 4.4 截断（wrap 以及 shrink 失败时）
+对 §4.3 的断行结果依次执行：
+1. 设置了 `maxLines` 且行数 > maxLines：保留前 maxLines 行，最后一行按 §4.5 加省略号（不论后面的行是否放得下，都加）；
+2. 保留的行数 `rows = max(1, floor((innerH + 0.01) / lh))`；行数 > rows 时丢弃多余的行（**不加**省略号）并给出 `text-overflow` 告警。
 
-### 4.5 省略号
-- 省略号字符为 U+2026 `…`。给某一行加省略号：若「行文本 + …」的行宽 ≤ innerW 则直接追加；否则从行尾逐个删去码点（并去掉行末空格），直到放得下为止。
+### 4.5 其他溢出模式
+- **ellipsis**：文本中的 `\n` 替换为空格，作为单行 L（共 n 个码点）。`width(L) ≤ innerW` 时原样；否则二分查找：`lo = 0, hi = n, best = "…"`；`lo ≤ hi` 时 `k = floor((lo + hi) / 2)`，候选 = L 的前 k 个码点去掉行末空格 + `…`，`width(候选) ≤ innerW` 则 `best = 候选, lo = k + 1`，否则 `hi = k − 1`。结果为 best（字间距为负时宽度可能不单调，必须按此二分过程求值）。
+- **clip**：文本中的 `\n` 替换为空格，作为单行，不换行；超出部分被外框裁掉。行宽同样不含行末空格。
+- **shrink**：第 k 次（k = 0, 1, …）试字号 `size − 0.5 × k`；k > 0 且字号 < minFontSize − 1e-9 时停止（minFontSize 缺省 6）；若 minFontSize > size，只试 k = 0。每个字号按 §4.3 断行（不丢行），满足「行数 × lh ≤ innerH + 0.01、每行行宽 ≤ innerW + 0.01、行数 ≤ maxLines（若设置）」即采用。都不满足时：字号取 `min(size, minFontSize)`，断行后按 §4.4 截断，并且**一定**给出一次 `text-overflow` 告警（即使截断时没有丢行，例如只因 maxLines 不满足）。
+- 每个文本元素最多给出一次 `text-overflow` 告警。
+
+### 4.5.1 省略号
+- 省略号字符为 U+2026 `…`。给某一行 t 加省略号：令 c = t；循环：候选 = c 去掉行末空格 + `…`；`width(候选) ≤ innerW` 或 c 为空时取候选结束，否则删去 c 的最后一个码点。
+- 省略号相关的比较都是 `≤ innerW`，**不加** 0.01 容差（与断行的 `innerW + 0.01` 不同）。
 
 ### 4.6 行位置
-- 保留下来的行数为 n，块高 `blockH = n × lh`。块的上边缘 `offY`：top → `p`；middle → `p + (innerH − blockH) / 2`；bottom → `p + innerH − blockH`（可以为负）。
-- 第 i 行（从 0 开始）的基线：`baseline_i = round(offY + i × lh + (lh − (asc + desc) × s / unitsPerEm) / 2 + asc × s / unitsPerEm)`，相对文本框上边。
-- 行起点 x（相对文本框左边）：left → `p`；center → `round(p + (innerW − width) / 2)`；right → `round(p + innerW − width)`；justify → `p`。
-- **两端对齐**：除段落最后一行外，若该行字符数 c > 1，每个字符之后额外增加 `extraSpacing = (innerW − width) / (c − 1)`；段落最后一行按左对齐。
-- `round` 为四舍五入（0.5 远离 0）。
+- 保留下来的行数为 n，`lh = lineHeight × s`，块高 `blockH = n × lh`。块的上边缘 `offY`：top → `p`；middle → `p + (innerH − blockH) / 2`；bottom → `(p + innerH) − blockH`（可以为负）。
+- `A = asc × s / unitsPerEm`、`D = desc × s / unitsPerEm`（先乘后除）。第 i 行（从 0 开始）的基线：`baseline_i = round(((offY + i × lh) + (lh − (A + D)) / 2) + A)`，相对文本框上边。
+- 行起点 x（相对文本框左边）：left → `p`；center → `round(p + (innerW − width) / 2)`；right → `round((p + innerW) − width)`；justify → `p`。
+- **两端对齐**：该行不是段落最后一行（按 §4.3 记录的标记，ellipsis/maxLines 截断后的行沿用原标记）且字符数 c > 1（去掉行末空格后）时，每个字符之后额外增加 `extraSpacing = (innerW − width) / (c − 1)`；否则按左对齐、extraSpacing = 0。
 
 ### 4.7 字形栅格化
-- 画笔从 (行起点 x, baseline) 开始，x 不取整；每画一个字形，画笔前进 advance + ls (+ extraSpacing)。
-- 字形轮廓（TrueType 二次 / CFF 三次曲线）按非零环绕规则填充，计算每像素覆盖率；**覆盖率 ≥ 0.5 为黑**。不做 hinting。
-- 下划线：`y = baseline + max(1, round(s × 0.1))`，粗细 `t = max(1, round(s × 0.06))`，从行起点画到行起点 + 行宽，向下加粗。删除线：`y = baseline − round(asc × s / unitsPerEm × 0.3)`，粗细同下划线。
+- 以文本框左上角为原点。画笔 `pen` 从行起点 x 开始（不取整）；对行内每个字符：不是空格时在 (pen, baseline) 画字形，然后 `pen = pen + ((advance + ls) + extraSpacing)`。
+- 字形轮廓取自字体的原始轮廓（字体单位，TrueType 二次 / CFF 三次曲线，y 向上），不做 hinting。轮廓点 (x, y) 映射为 `X = pen + x × k`、`Y = baseline − y × k`，`k = s / unitsPerEm`；合成斜体再做 `X = X + 0.2 × (baseline − Y)`。
+- **覆盖率栅格化**（与 golang.org/x/image/vector 的浮点路径逐步相同；参考实现 Go `internal/raster`、TS `render/rasterizer.ts`）：
+  - 每个字形单独栅格化。网格原点 `(gx, gy) = (floor(minX), floor(minY))`，尺寸 `(ceil(maxX) − gx + 1) × (ceil(maxY) − gy + 1)`，min/max 取映射后所有轮廓点（含控制点）；坐标减去网格原点后转为单精度。
+  - 二次 / 三次曲线按 vector 的规则细分为直线：`devsq` ≥ 0.333 时分 `n = 1 + floor(sqrt(sqrt(3 × devsq)))` 段（三次曲线取两组控制点 devsq 的较大者），t 每次加 `1/n`（单精度），用 de Casteljau 插值；直线按 vector 的面积累加算法写入单精度缓冲区；每条轮廓结束时自动闭合。
+  - 覆盖率 = 按行优先顺序对缓冲区做前缀和后取绝对值，上限 1（非零环绕近似）；**覆盖率 ≥ 0.5 为黑**。字形之间按「或」合并。
+  - 所有单精度运算每一步都舍入到单精度（JS 用 `Math.fround`，Go 每个乘积显式转换为 float32 以免被编译成 FMA）。
+- 下划线：`y = baseline + max(1, round(s × 0.1))`，粗细 `t = max(1, round(s × 0.06))`，x 从行起点到 `行起点 + round(width)`（width 为 §4.1 的行宽，**不含** extraSpacing，两端对齐时下划线长度也按此），向下加粗。删除线：`y = baseline − round(asc × s / unitsPerEm × 0.3)`，粗细与 x 范围同下划线。
+- 字形、下划线、删除线都裁剪到文本框。
 - 反白（reverse）：整个元素框为黑，字形、下划线、删除线像素为白。
 
 ## 5. 一维条码
@@ -87,7 +108,7 @@
 - 模块宽 `m = max(1, d(moduleWidth))`（缺省 0.25mm → 2 点）。所有条/空宽度都是 m 的整数倍（Code39 宽单元见下）。
 - 静区：`quietZone = true` 时左右各 10m（计入条码总宽），否则 0。
 - 条码总宽 `W = 2 × quiet + Σ bars`。水平位置（相对外框左边）：left → 0；center → `floor((w − W) / 2)`；right → `w − W`。W > w 时给出 `barcode-overflow` 告警，条码仍完整绘制。
-- 人眼可读文字（HRI，`humanReadable.show` 缺省 true）：字体缺省为默认字体 8pt；文字区高度 `hriH = round(1.2 × s_hri)`，与条的间距 `g = d(gap)`（缺省 0.5mm）。文字框与条码同宽（W，含静区）、单行、居中、clip 模式，按 §4 排版（vAlign = middle）。
+- 人眼可读文字（HRI，`humanReadable.show` 缺省 true）：字体缺省为默认字体 8pt；文字区高度 `hriH = round(1.2 × s_hri)`，其中 `s_hri = sizePt × dpi / 72` 先算出（即 `round(1.2 × ((sizePt × dpi) / 72))`，不能写成 `1.2 × sizePt × dpi / 72`），与条的间距 `g = d(gap)`（缺省 0.5mm）。文字框与条码同宽（W，含静区）、单行、居中、clip 模式，按 §4 排版（vAlign = middle）。
   - position = bottom：条在上（从外框上边开始），文字框 y = 条底 + g；
   - position = top：文字框在外框上边，条从 `hriH + g` 开始。
 - 条高：给了 `barHeight` 则为 `max(1, d(barHeight))`；否则为 `h − (hriH + g)`（无 HRI 时为 h），至少 1 点。
@@ -115,7 +136,13 @@
 
 ## 6. 二维码（QR）
 
-- 按 ISO/IEC 18004 编码：模式自动选择（纯数字 → 数字模式；仅含字母数字模式字符集 → 字母数字模式；否则 UTF-8 字节模式，不加 ECI）；版本取能容纳内容的最小版本；掩码按标准罚分规则选最小者。
+- 按 ISO/IEC 18004 编码：模式自动选择（纯数字 → 数字模式；仅含字母数字模式字符集 → 字母数字模式；否则 UTF-8 字节模式，不加 ECI）；版本取能容纳内容的最小版本。
+- **掩码**：对 8 种掩码分别生成**完整符号**（已写入该掩码对应的格式信息，版本 ≥ 7 时含版本信息），按下列罚分求和，取罚分最小者；并列时取编号小的。选定的掩码写入 IR 的 `mask`。
+  - N1：每行、每列中长度 ≥ 5 的同色连续段，每段罚 `3 + (长度 − 5)`；
+  - N2：每个同色 2×2 方块（可重叠计数）罚 3；
+  - N3：每行、每列中每出现一次 11 模块序列 `10111010000` 或 `00001011101`（1 = 深色，只在符号内部查找，不把静区算进去），罚 40；
+  - N4：dark 为深色模块数、total 为模块总数，罚 `10 × floor(|20 × dark − 10 × total| / total)`。
+  - 说明：与 Go 端使用的 boombuler/barcode 的结果一致（Go 端另有独立实现的罚分函数做校验）。node-qrcode 的 N4 写成 `10 × |ceil(百分比 / 5) − 10|`，与此不同，会选出不同的掩码；JS 端应按本节自行对 8 个掩码打分（node-qrcode 可用 `maskPattern` 选项生成指定掩码的符号）。
 - `version` 指定的值大于自动版本时，1.0 渲染端仍用自动版本，并给出 `feature-unsupported` 告警；`encoding: gbk` 同理按 UTF-8 处理并告警。
 - 模块尺寸：给了 `moduleSize` 则 `md = max(1, d(moduleSize))`；否则 `md = max(1, floor(min(w, h) / (size + 2 × quietZone)))`。
 - 总边长 `T = (size + 2 × quietZone) × md`，在外框内居中：偏移 `floor((w − T) / 2)`、`floor((h − T) / 2)`；T 大于外框时偏移取 0 并告警 `barcode-overflow`。
@@ -125,12 +152,18 @@
 ### 7.1 线条
 - 起点 `(d(x), d(y))`，终点 `(d(x + x2), d(y + y2))`（x、y 为绝对坐标），线宽 `t = max(1, d(thickness))`。
 - 水平线（起止 y 相同）：覆盖 x ∈ [min, max)、y ∈ [y0, y0 + t)；竖直线同理向右加粗；长度为 0 时画 t×t 的点。
-- 斜线：以起止点连线为中心线、宽 t 的四边形，按覆盖率 ≥ 0.5 填充。
-- 虚线：`dash`（mm）给定时 on/off = `max(1, d(dash[0]))`、`max(1, d(dash[1]))`；缺省 dashed = `[max(2, 3t), max(2, 2t)]`，dotted = `[t, t]`。从起点开始先画 on 段，沿长度方向循环。
+- 虚线：只有 style 为 dashed 或 dotted 时才有 on/off（IR 的 `dashDots`）；style = solid（缺省）时忽略 `dash`，画实线。`dash`（mm）给定时 on/off = `max(1, d(dash[0]))`、`max(1, d(dash[1]))`；否则 dashed = `[max(2, 3t), max(2, 2t)]`，dotted = `[t, t]`。
+- 水平 / 竖直虚线：沿长度方向的第 i 个点（从起点开始，i = 0, 1, …）在 `i mod (on + off) < on` 时画。
+- 斜线：`(sx, sy)`、`(ex, ey)` 为起止点，`L = sqrt(dx × dx + dy × dy)`（dx、dy 为整数差；不要用 `hypot`，它的结果可能差 1 ulp），`(ux, uy) = ((ex − sx) / L, (ey − sy) / L)`，法向半宽 `(nx, ny) = ((−uy × t) / 2, (ux × t) / 2)`。
+  - 网格：`half = t / 2 + 1`，`bx = floor(min(sx, ex) − half)`、`by = floor(min(sy, ey) − half)`，宽 `ceil(max(sx, ex) + half) − bx`、高 `ceil(max(sy, ey) + half) − by`。
+  - 一段 [a, b]（沿中心线的距离）是四边形 `A + n, C + n, C − n, A − n`，其中 `A = (sx + ux × a − bx, sy + uy × a − by)`、`C` 同理取 b；用 §4.7 的覆盖率栅格化（单精度）在上述网格中填充，覆盖率 ≥ 0.5 为黑。
+  - 实线为一段 [0, L]；虚线从 a = 0 开始，每段 `[a, min(L, a + on)]`，`a += on + off`，直到 a ≥ L。**每段单独栅格化**再合并（不是一个多边形）。
+- **线条忽略 rotation**：方向完全由 x2/y2 决定；IR 的 line op 不带 rotation / frame。
 - 线条元素的外框（width/height）只用于设计器选择，渲染以 x2/y2 为准，不做外框裁剪。
 
 ### 7.2 矩形
-- 边框宽 `b = borderWidth > 0 ? max(1, d(borderWidth)) : 0`（缺省 0.25mm），画在外框内侧；圆角半径 `r = d(radius)`。
+- 边框宽 `b = borderWidth > 0 ? max(1, d(borderWidth)) : 0`（缺省 0.25mm），画在外框内侧；圆角半径 `r = max(0, min(d(radius), floor(min(w, h) / 2)))`（w、h 为外框点数），IR 的 `radiusDots` 记录的就是这个限制后的 r。
+- 圆角矩形判定：点 (px, py) 在 [x0, x1] × [y0, y1] 内；r > 0 时把它夹到四角圆心所在的内矩形 `[x0 + r, x1 − r] × [y0 + r, y1 − r]` 得 (cx, cy)，要求 `(px − cx)² + (py − cy)² ≤ r²`。
 - 像素判定用像素中心点：在「外框 + 半径 r 的圆角矩形」内且不在「向内缩 b、半径 max(0, r − b) 的圆角矩形」内 → 边框。
 - fill：black → 整个圆角矩形为黑；white → 整个圆角矩形 cover 为白，再画边框；none → 只有边框。
 
@@ -139,21 +172,27 @@
 - 区域原点 (x, y)；表头高 `hh`、表尾高 `fh`（缺省 0），行高 `rh`。每页可容纳的行数 `rows = floor((height − hh − fh) / rh + 1e-9)`，为 0 时报错。
 - 第 k 行（页内序号，从 0 开始）的原点：`(x, y + hh + k × rh)`（mm），行内子元素坐标相对行原点；表头子元素相对 (x, y)；表尾子元素相对 `(x, y + height − fh)`。
 - 行内可用 `{{item.xxx}}`（item 为 itemAlias）与 `$index`（在整个列表中的序号，从 1 开始）；整个区域内可用 `$count`（列表总条数）。
-- 分隔线（rowSeparator）：画在页内每一行（最后一行除外）的底部：从区域左边到右边，`y = d(行底) − t`，向下加粗 t 点。
-- **truncate**：只显示前 `rows` 行；若列表条数大于 rows 且设置了 `truncateIndicator`，只显示前 rows − 1 行，最后一行位置显示提示文字（外框 = 该行、区域宽度；vAlign middle；ellipsis）。
+- 分隔线（rowSeparator）：画在页内每个已显示的数据行的底部，但页内最后一个可见行（有截断提示时为提示行）的下面不画。线宽 `t = max(1, d(thickness ?? 0.125))`，从 `d(区域左边)` 到 `d(区域左边 + width)`，`y = d(行底) − t`，向下加粗 t 点；行底 = `(y + hh + k × rh) + rh`（mm）。style / dashDots 按 §7.1。
+- **truncate**：只显示前 `rows` 行；若列表条数大于 rows 且设置了 `truncateIndicator`，只显示前 rows − 1 行，最后一行位置显示提示文字（外框 = 该行、区域宽度；vAlign middle；ellipsis；IR text op 的 `role = "truncate-indicator"`，字体信息与普通文本 op 相同，含 `sha256`）。
+- **IR 顺序**：表头的 op → 依次每一行「该行子元素的 op，紧接着该行的分隔线」→ 截断提示 → 表尾的 op。
 - **paginate**：总页数 `pages = max(1, ceil(n / rows))`；多个 paginate 列表时取最大值；第 p 页显示第 (p − 1) × rows 起的 rows 条。表尾只在最后一页显示。
 - 非列表元素每页重复；`showOn: firstPage` 只在第 1 页、`lastPage` 只在最后一页输出。`$page`（从 1 开始）、`$pages` 在整张标签中可用。
 
 ## 9. 图片
 
 - 源：`asset:<id>`（取 `assets[id].data` 或 `.url`）、`data:` URL、http(s) URL（由打印端下载，受超时、大小与域名限制）。加载失败给出 `image-load-failed` 告警并跳过该元素（严格模式下报错）。
-- 解码后先合成到白底（非预乘 8 位分量 c 与 alpha a）：`c' = (c × a + 255 × (255 − a) + 127) / 255`（整除），再转灰度：`Y = (299 R' + 587 G' + 114 B' + 500) / 1000`（8 位整数，整除）。`invert = true` 时 `Y = 255 − Y`。
+- 解码后先合成到白底（非预乘 8 位分量 c 与 alpha a）：`c' = (c × a + 255 × (255 − a) + 127) / 255`（整除），再转灰度：`Y = (299 R' + 587 G' + 114 B' + 500) / 1000`（8 位整数，整除）。`invert = true` 时在**缩放之前**对源图做 `Y = 255 − Y`。
 - 适配（目标尺寸 dw×dh，在外框内居中，偏移 `floor((w − dw) / 2)`、`floor((h − dh) / 2)`）：
   - contain：`k = min(w / iw, h / ih)`，`dw = max(1, round(iw × k))`，`dh = max(1, round(ih × k))`；
   - cover：`k = max(w / iw, h / ih)`，同上，再裁剪到外框；
   - fill：dw = w，dh = h；
   - none：dw = iw，dh = ih（1 像素 = 1 点），超出部分裁掉。
-- 缩放用双线性插值。缩放并裁剪到可见区域后再二值化（阈值 T = `props.threshold` ?? `printProfile.threshold` ?? 128）：
+- **双线性缩放**（dw×dh 与 iw×ih 不同时；相同时不缩放）：对目标像素 (x, y)：
+  - `sx = (x + 0.5) × (iw / dw) − 0.5`，夹到 [0, iw − 1]；`x0 = floor(sx)`，`x1 = min(x0 + 1, iw − 1)`，`fx = sx − x0`；y 方向同理（`sy`、`y0`、`y1`、`fy`）；
+  - `top = g(x0, y0) × (1 − fx) + g(x1, y0) × fx`，`bot = g(x0, y1) × (1 − fx) + g(x1, y1) × fx`；
+  - 结果 `round(top × (1 − fy) + bot × fy)`（双精度，round 见 §1）。
+- **可见区域**：缩放后的图放在偏移 (ox, oy) 处，与外框求交得到可见区域；只有可见区域参与二值化，抖动的坐标原点（Floyd–Steinberg 的扫描起点、Bayer 的 x、y）是**可见区域的左上角**。IR 的 bitmap op 的 x/y/w/h 就是可见区域（页面坐标）；cover 模式另带 `clip` = 元素外框。
+- 二值化（阈值 T = `props.threshold` ?? `printProfile.threshold` ?? 128；dither 缺省 floyd-steinberg）：
   - none：`Y < T` → 黑；
   - floyd-steinberg：从上到下、每行从左到右；`old = Y + 累积误差`，`new = old < T ? 0 : 255`，`err = old − new`，向右、左下、下、右下分别加 `trunc(err × 7 / 16)`、`trunc(err × 3 / 16)`、`trunc(err × 5 / 16)`、`trunc(err × 1 / 16)`（整数运算，向 0 取整）；
   - ordered：8×8 Bayer 矩阵 M（0–63），`Y < M[y mod 8][x mod 8] × 4 + 2 + (T − 128)` → 黑。
@@ -162,7 +201,9 @@
 
 - 渲染结果为每张标签一张 widthDots × heightDots 的 1-bit 位图（内部 1 = 黑），以及 IR（`spec/schema/ir-1.0.json`）。
 - 输出只依赖 DPI 与标签尺寸，不包含任何打印机信息；位图极性、原点偏移等由打印机配置档在编码阶段处理。
-- 一致性判定（M6）：IR 中文字的 `lines`（换行结果、行起点、基线）与各 op 的外框必须完全一致；位图像素差异 < 0.5%。
+- IR 中的小数（`font.sizeDots`、`letterSpacingDots`、`lineHeightDots`、`lines[].width`、`lines[].extraSpacing`）输出计算得到的双精度原值，**不做取整**；JSON 序列化用最短往返表示（Go `encoding/json` 与 JS `JSON.stringify` 结果相同）。
+- 一致性判定（M6）：按本文实现时，两端的 IR 应**完全相同**（op 顺序、外框、文字 lines 的换行结果 / 行起点 / 基线 / 行宽、条码 / 二维码参数含 `mask`、bitmap 数据），位图应逐像素相同。比较时省略值为 0 / false / 空串 / 空数组的字段视同缺省。验收门槛仍为：IR 外框与文字 lines 完全一致、位图像素差异 < 0.5%；超过 0 的差异都应当作缺陷排查。
+- 基准：`spec/fixtures/*/expected*.ir.json` / `expected*.png` 由 Go 端生成（`$now = 2026-10-21T10:00:00+08:00`，字体为 `fonts/manifest.json` 中的字体文件），供 TS 端比对；见 `spec/README.md`。
 
 ## 附：规则与样例对照
 | 规则 | 样例 |
@@ -172,3 +213,5 @@
 | §5 一维条码、§6 QR | `barcodes-60x40`、`order-60x40`、`product-60x40` |
 | §8 列表与分页 | `order-70x100`（2 / 7 / 20 条数据 → 1 / 1 / 3 张）、`order-60x40`（`data-multi.json` 截断提示） |
 | §9 图片三种二值化 | `elements-60x40`、`product-60x40` |
+| 边界情况：行末空格（clip / ellipsis）、长文本省略号、两端对齐 + 下划线、maxLines、行尾禁则前缀拆词、行首空格、合成斜体、缩字号失败、圆角上限、带 rotation 的线条、斜虚线、solid + dash、带 alpha 的图片（cover + invert + ordered、contain + FS 缩放） | `edge-60x40` |
+| 设计器测试包（`docs/test-bundle.md`） | `bundle/*.test-bundle.zip` |
