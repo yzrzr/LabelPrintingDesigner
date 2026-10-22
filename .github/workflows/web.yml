@@ -28,12 +28,12 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       # examples/host-backend builds against go/ (the Go SDK). Until go/ is on this branch, take it from
-      # #2 at dc785bc (Code128 102, mask, image limits, and the M7 host APIs).
+      # #2 at 4728a95 (Job.Labels returns an error; copy counts over MaxLabels are limit-labels).
       - name: Go SDK checkout (examples/host-backend)
         working-directory: .
         run: |
           if [ ! -f go/go.mod ]; then
-            git fetch --depth=1 origin dc785bc7c37108a9a9868d6501f6cf6aa96e723e
+            git fetch --depth=1 origin 4728a95db43b856d069f9944facbc7e4982b288d
             git checkout FETCH_HEAD -- go
           fi
       - uses: actions/setup-go@v5

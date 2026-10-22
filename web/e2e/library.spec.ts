@@ -1,5 +1,8 @@
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { openDesigner, template, trackErrors } from './helpers';
+
+const FIXTURES = path.resolve(import.meta.dirname, '../../spec/fixtures');
 
 const uniqueDb = () => `e2e-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -127,4 +130,38 @@ test('library hides templates that do not fit the printer when asked', async ({ 
   await lib.getByTestId('lib-hide-unfit').check();
   await expect(lib.getByTestId('lib-card-w100')).toHaveCount(0);
   await expect(lib.getByTestId('lib-card-order-60x40')).toBeVisible();
+});
+
+test('importing a saved template id asks to overwrite, save as new, or cancel', async ({ page }) => {
+  page.on('dialog', (d) => void d.accept());
+  await openDesigner(page, `fixture=order-60x40&db=${uniqueDb()}`);
+  const id = (await template(page)).meta!.id!;
+  await page.getByTestId('btn-save').click();
+  await expect(page.locator('#note')).toContainText('已保存到本地');
+
+  const file = path.join(FIXTURES, 'order-60x40/template.json');
+  const choose = async () => {
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByTestId('btn-import').click();
+    await (await chooser).setFiles(file);
+  };
+
+  await choose();
+  const dlg = page.getByTestId('dialog');
+  await expect(dlg).toContainText('模板已存在');
+  await page.getByTestId('dialog-cancel').click();
+  await expect(dlg).toHaveCount(0);
+  expect((await template(page)).meta!.id).toBe(id);
+
+  await choose();
+  await expect(page.getByTestId('dialog-overwrite')).toBeVisible();
+  await page.getByTestId('dialog-overwrite').click();
+  await expect(dlg).toContainText('保存后会覆盖');
+  expect((await template(page)).meta!.id).toBe(id);
+  await page.getByTestId('dialog-ok').click();
+
+  await choose();
+  await page.getByTestId('dialog-rename').click();
+  await expect(dlg).toContainText('新编号');
+  expect((await template(page)).meta!.id).not.toBe(id);
 });

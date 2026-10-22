@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadManifest, validateSchema, type FontManifest, type LabelTemplate, type VariableField } from '@labelkit/core';
 import { setEditorFonts } from '../src/editor/browser';
 import { Editor, loadRenderMode, RENDER_MODE_KEY } from '../src/editor/editor';
@@ -94,16 +94,53 @@ describe('template library', () => {
     expect(BUILTIN_CATALOG.templates[0].template!.meta!.id).toBe('tpl_order_60x40');
   });
 
-  it('checks the variable contract on import', () => {
+  it('checks the variable contract on import', async () => {
     const ed = editor({ variables: WMS });
     const imports: DesignerEvents['import'][] = [];
     ed.events.on('import', (e) => void imports.push(e));
-    expect(ed.importJson(JSON.stringify(order()))).toBe(true);
+    expect(await ed.importJson(JSON.stringify(order()))).toBe(true);
     expect(imports[0].missingVariables).toContain('order.orderNo');
     expect(ed.ui.dialog?.details?.some((d) => d.includes('order.orderNo'))).toBe(true);
     const ok = editor({ variables: order().variableSchema });
-    ok.importJson(JSON.stringify(order()));
+    await ok.importJson(JSON.stringify(order()));
     expect(ok.ui.dialog).toBeNull();
+  });
+
+  it('asks before replacing a saved template with the same id', async () => {
+    const stored = order();
+    stored.meta = { ...stored.meta!, id: 'tpl_same', name: '已保存' };
+    const store = {
+      list: async () => [],
+      get: async (id: string) => (id === 'tpl_same' ? stored : null),
+      save: async () => {},
+      remove: async () => {},
+    };
+    const ed = editor({ templateLibrary: { userTemplates: store } });
+    const before = ed.template.value.meta?.id;
+    const incoming = order();
+    incoming.meta = { ...incoming.meta!, id: 'tpl_same', name: '导入的' };
+
+    const cancelled = ed.importJson(JSON.stringify(incoming));
+    await vi.waitFor(() => expect(ed.ui.dialog?.title).toBe('模板已存在'));
+    ed.closeDialog('cancel');
+    expect(await cancelled).toBe(false);
+    expect(ed.template.value.meta?.id).toBe(before);
+    expect(ed.template.value.meta?.name).not.toBe('导入的');
+
+    const overwritten = ed.importJson(JSON.stringify(incoming));
+    await vi.waitFor(() => expect(ed.ui.dialog?.actions?.some((a) => a.id === 'overwrite')).toBe(true));
+    ed.closeDialog('overwrite');
+    expect(await overwritten).toBe(true);
+    expect(ed.template.value.meta).toMatchObject({ id: 'tpl_same', name: '导入的' });
+    expect(ed.ui.dialog?.details?.some((d) => d.includes('覆盖'))).toBe(true);
+
+    const renamed = ed.importJson(JSON.stringify(incoming));
+    await vi.waitFor(() => expect(ed.ui.dialog?.title).toBe('模板已存在'));
+    ed.closeDialog('rename');
+    expect(await renamed).toBe(true);
+    expect(ed.template.value.meta?.id).not.toBe('tpl_same');
+    expect(ed.template.value.meta?.id?.startsWith('tpl_')).toBe(true);
+    expect(ed.ui.dialog?.details?.some((d) => d.includes('新编号'))).toBe(true);
   });
 
   it('flags templates that do not fit the printer', async () => {

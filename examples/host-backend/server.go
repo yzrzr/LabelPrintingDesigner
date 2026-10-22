@@ -584,7 +584,12 @@ func (s *Server) print(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	job := res.Job("")
-	out.Labels = job.Labels()
+	labels, err := job.Labels()
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "labels: %v", err)
+		return
+	}
+	out.Labels = labels
 	tspl, encWarnings, err := printer.EncodeJob(s.cfg.Profile, job, printer.EncodeOptions{Registry: s.cfg.Registry})
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "encode: %v", err)

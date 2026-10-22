@@ -1,5 +1,5 @@
 // Template library catalogs (spec/schema/template-catalog-1.0.json, requirements 3.10).
-import { unzipSync } from 'fflate';
+import { Unzip, UnzipInflate, UnzipPassThrough } from 'fflate';
 import { bytesToBase64 } from '../render/ir';
 import validateCatalogGenerated from '../schema/validate-catalog.generated.js';
 import { schemaErrors, type SchemaError } from '../schema';
@@ -255,6 +255,57 @@ const MAX_PACK_BYTES = 16 * 1024 * 1024;
 const MAX_PACK_FILES = 500;
 const MAX_PACK_UNCOMPRESSED = 32 * 1024 * 1024;
 
+/**
+ * Inflate a zip in small pieces and stop as soon as the real output passes the cap.
+ * The local-header size is only a hint: a small or zero value is not trusted.
+ */
+function unzipBounded(input: Uint8Array): Record<string, Uint8Array> {
+  const files: Record<string, Uint8Array> = {};
+  let uncompressed = 0;
+  let count = 0;
+  const uz = new Unzip();
+  uz.register(UnzipInflate);
+  uz.register(UnzipPassThrough);
+  uz.onfile = (file) => {
+    count++;
+    if (count > MAX_PACK_FILES) throw new CatalogError('模板库包文件过多');
+    const declared = file.originalSize;
+    if (typeof declared === 'number' && declared > MAX_PACK_UNCOMPRESSED - uncompressed) {
+      throw new CatalogError('模板库包解压后超过 32 MB');
+    }
+    const chunks: Uint8Array[] = [];
+    file.ondata = (err, data, final) => {
+      if (err) {
+        if (err instanceof CatalogError) throw err;
+        throw new CatalogError(err instanceof Error ? err.message : String(err));
+      }
+      if (data?.byteLength) {
+        if (uncompressed + data.byteLength > MAX_PACK_UNCOMPRESSED) throw new CatalogError('模板库包解压后超过 32 MB');
+        uncompressed += data.byteLength;
+        chunks.push(data);
+      }
+      if (final) {
+        let n = 0;
+        for (const c of chunks) n += c.byteLength;
+        const out = new Uint8Array(n);
+        let o = 0;
+        for (const c of chunks) {
+          out.set(c, o);
+          o += c.byteLength;
+        }
+        files[file.name] = out;
+      }
+    };
+    file.start();
+  };
+  const step = 8192;
+  for (let i = 0; i < input.length; i += step) {
+    const end = Math.min(input.length, i + step);
+    uz.push(input.subarray(i, end), end === input.length);
+  }
+  return files;
+}
+
 export function readLibraryPack(input: Uint8Array | string, parseTemplate: (raw: unknown) => LabelTemplate): TemplateCatalog {
   let files: Record<string, Uint8Array> | null = null;
   let catalogPath = '';
@@ -262,14 +313,7 @@ export function readLibraryPack(input: Uint8Array | string, parseTemplate: (raw:
   const dec = new TextDecoder();
   if (typeof input !== 'string' && input[0] === 0x50 && input[1] === 0x4b) {
     if (input.byteLength > MAX_PACK_BYTES) throw new CatalogError('模板库包超过 16 MB');
-    files = unzipSync(input);
-    const names = Object.keys(files);
-    if (names.length > MAX_PACK_FILES) throw new CatalogError('模板库包文件过多');
-    let uncompressed = 0;
-    for (const n of names) {
-      uncompressed += files[n].byteLength;
-      if (uncompressed > MAX_PACK_UNCOMPRESSED) throw new CatalogError('模板库包解压后超过 32 MB');
-    }
+    files = unzipBounded(input);
     catalogPath = Object.keys(files)
       .filter((n) => /(^|\/)catalog\.json$/.test(n))
       .sort((a, b) => a.length - b.length)[0];

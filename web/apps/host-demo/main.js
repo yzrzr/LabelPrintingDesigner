@@ -5,10 +5,21 @@ import { defineLabelDesignerElement } from '@labelkit/designer/element';
 const hostToken = import.meta.env.VITE_HOST_TOKEN || 'dev-token';
 
 // The designer fetches the font manifest, font files and library templates itself.
+// Attach the token only to this page's own /api calls. A substring check would
+// also match https://evil.example/api/x and ?r=/api/.
 const nativeFetch = window.fetch.bind(window);
+function sameOriginApi(input) {
+  const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  let url;
+  try {
+    url = new URL(raw, location.href);
+  } catch {
+    return false;
+  }
+  return url.origin === location.origin && url.pathname.startsWith('/api/');
+}
 window.fetch = (input, init) => {
-  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-  if (!url.includes('/api/')) return nativeFetch(input, init);
+  if (!sameOriginApi(input)) return nativeFetch(input, init);
   const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
   if (!headers.has('Authorization')) headers.set('Authorization', `Bearer ${hostToken}`);
   return nativeFetch(input, { ...init, headers });

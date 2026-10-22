@@ -15,6 +15,7 @@ import {
   History,
   embeddedImageIsJpeg,
   importTemplate,
+  newId,
   JPEG_PREVIEW_NOTE,
   parsePathString,
   referencedVariables,
@@ -96,7 +97,13 @@ export interface UiState {
   printerId: string;
   menu: { x: number; y: number; items: ContextMenuItem[] } | null;
   toast: { message: string; kind: 'info' | 'error'; at: number } | null;
-  dialog: { title: string; message: string; details?: string[] } | null;
+  dialog: { title: string; message: string; details?: string[]; actions?: DialogAction[] } | null;
+}
+
+export interface DialogAction {
+  id: string;
+  label: string;
+  primary?: boolean;
 }
 
 export type DataSource = 'sample' | 'host' | 'manual';
@@ -358,6 +365,7 @@ export class Editor {
   private fitPending = false;
   /** Imported JPEG preview is approximate; say so once per designer. */
   private jpegPreviewNoted = false;
+  private dialogWait: ((id: string) => void) | null = null;
   fitSoon() {
     if (this.fitPending) return;
     this.fitPending = true;
@@ -1156,9 +1164,35 @@ export class Editor {
   // ---------------------------------------------------------------------------
   // Import / export / validation
 
-  importJson(text: string): boolean {
+  async importJson(text: string): Promise<boolean> {
     try {
       const { template, notes } = importTemplate(text);
+      const id = template.meta?.id;
+      const store = this.library.store;
+      if (store && id) {
+        let existing: LabelTemplate | null;
+        try {
+          existing = await store.get(id);
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          this.showDialog('导入失败', `无法确认「我的模板」里是否已有 ${id}：${message}`);
+          this.events.emit('error', { message, error: e });
+          return false;
+        }
+        if (existing) {
+          const choice = await this.chooseDialog('模板已存在', `「我的模板」里已经有编号 ${id} 的模板。要覆盖，还是另存为新编号？`, [
+            { id: 'cancel', label: '取消' },
+            { id: 'rename', label: '另存为新编号' },
+            { id: 'overwrite', label: '覆盖', primary: true },
+          ]);
+          if (choice !== 'overwrite' && choice !== 'rename') return false;
+          if (choice === 'rename') {
+            const next = newId('tpl');
+            template.meta = { ...template.meta, id: next };
+            notes.push(`已改用新编号 ${next}，避免覆盖已有模板`);
+          } else notes.push('保存后会覆盖「我的模板」里的同编号模板');
+        }
+      }
       this.setTemplate(template, { jpegNotice: false });
       const jpeg = this.noteJpegPreview(template);
       if (jpeg) notes.push(jpeg);
@@ -1371,7 +1405,24 @@ export class Editor {
   }
 
   showDialog(title: string, message: string, details?: string[]) {
+    this.closeDialog('ok');
     this.ui.dialog = { title, message, details };
+  }
+
+  /** Resolves with the chosen action id. Closing the backdrop resolves `cancel`. */
+  chooseDialog(title: string, message: string, actions: DialogAction[], details?: string[]): Promise<string> {
+    this.closeDialog('cancel');
+    return new Promise((resolve) => {
+      this.dialogWait = resolve;
+      this.ui.dialog = { title, message, details, actions };
+    });
+  }
+
+  closeDialog(id = 'ok') {
+    const wait = this.dialogWait;
+    this.dialogWait = null;
+    this.ui.dialog = null;
+    wait?.(id);
   }
 
   setMode(mode: DesignerMode) {

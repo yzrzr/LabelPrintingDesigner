@@ -56,12 +56,11 @@ func main() {
 	labelprint := flag.String("labelprint", "", "send jobs with this labelprint binary (`labelprint raw`) instead of the in-process SDK")
 	flag.Parse()
 
-	token := *tokenFlag
-	if token == "" {
-		token = os.Getenv("HOST_TOKEN")
+	token, err := resolveToken(*tokenFlag, os.Getenv("HOST_TOKEN"), *addr)
+	if err != nil {
+		log.Fatal(err)
 	}
-	if token == "" {
-		token = "dev-token"
+	if *tokenFlag == "" && os.Getenv("HOST_TOKEN") == "" {
 		log.Printf("host-backend: example token %q — set -token or HOST_TOKEN before exposing this process", token)
 	}
 
@@ -113,6 +112,35 @@ func main() {
 		IdleTimeout:       2 * time.Minute,
 	}
 	log.Fatal(srv.ListenAndServe())
+}
+
+// resolveToken returns the bearer token. An explicit flag or HOST_TOKEN is used as-is,
+// including the example value dev-token. The example default is only for a loopback listen
+// address; any other address must set a token or the process refuses to start.
+func resolveToken(flagValue, envValue, addr string) (string, error) {
+	if flagValue != "" {
+		return flagValue, nil
+	}
+	if envValue != "" {
+		return envValue, nil
+	}
+	if loopbackListen(addr) {
+		return "dev-token", nil
+	}
+	return "", errors.New("listening on a non-loopback address requires -token or HOST_TOKEN")
+}
+
+func loopbackListen(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	host = strings.Trim(host, "[]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func allowedHosts(addr string, extra []string) []string {

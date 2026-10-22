@@ -332,7 +332,7 @@ const pageInfo = computed(() => `${ed.template.value.page.width} × ${ed.templat
     <LibraryDialog v-if="ed.ui.libraryOpen" />
     <FontDialog v-if="ed.ui.fontsOpen" />
 
-    <div v-if="ed.ui.dialog" class="ld-modal-backdrop" @click.self="ed.ui.dialog = null">
+    <div v-if="ed.ui.dialog" class="ld-modal-backdrop" @click.self="ed.closeDialog(ed.ui.dialog.actions?.length ? 'cancel' : 'ok')">
       <div class="ld-modal ld-dialog" role="alertdialog" data-testid="dialog">
         <header class="ld-modal-head"><strong>{{ ed.ui.dialog.title }}</strong></header>
         <div class="ld-dialog-body">
@@ -341,7 +341,12 @@ const pageInfo = computed(() => `${ed.template.value.page.width} × ${ed.templat
             <li v-for="(d, i) in ed.ui.dialog.details" :key="i">{{ d }}</li>
           </ul>
         </div>
-        <footer class="ld-modal-foot"><button type="button" class="ld-btn ld-primary" @click="ed.ui.dialog = null">知道了</button></footer>
+        <footer class="ld-modal-foot">
+          <template v-if="ed.ui.dialog.actions?.length">
+            <button v-for="a in ed.ui.dialog.actions" :key="a.id" type="button" class="ld-btn" :class="{ 'ld-primary': a.primary }" :data-testid="'dialog-' + a.id" @click="ed.closeDialog(a.id)">{{ a.label }}</button>
+          </template>
+          <button v-else type="button" class="ld-btn ld-primary" data-testid="dialog-ok" @click="ed.closeDialog()">知道了</button>
+        </footer>
       </div>
     </div>
 

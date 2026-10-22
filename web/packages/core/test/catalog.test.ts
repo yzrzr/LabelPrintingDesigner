@@ -86,6 +86,25 @@ describe('catalog', () => {
   });
 });
 
+/** Rewrite one local-header uncompressed size so a header check cannot be the only guard. */
+function patchLocalUncompressed(zip: Uint8Array, name: string, size: number) {
+  const enc = new TextEncoder().encode(name);
+  for (let i = 0; i + 30 + enc.length <= zip.length; i++) {
+    if (zip[i] !== 0x50 || zip[i + 1] !== 0x4b || zip[i + 2] !== 0x03 || zip[i + 3] !== 0x04) continue;
+    const fnl = zip[i + 26] | (zip[i + 27] << 8);
+    if (fnl !== enc.length) continue;
+    let match = true;
+    for (let j = 0; j < enc.length; j++) if (zip[i + 30 + j] !== enc[j]) match = false;
+    if (!match) continue;
+    zip[i + 22] = size & 0xff;
+    zip[i + 23] = (size >>> 8) & 0xff;
+    zip[i + 24] = (size >>> 16) & 0xff;
+    zip[i + 25] = (size >>> 24) & 0xff;
+    return;
+  }
+  throw new Error(`local header for ${name} not found`);
+}
+
 describe('library pack', () => {
   const parse = (raw: unknown) => importTemplate(raw).template;
 
@@ -112,6 +131,19 @@ describe('library pack', () => {
     big[0] = 0x50;
     big[1] = 0x4b;
     expect(() => readLibraryPack(big, parse)).toThrow(/16 MB/);
+  });
+
+  it('rejects a header that already claims more than 32 MB', () => {
+    const zip = zipSync({ 'catalog.json': strToU8(JSON.stringify({ libraryId: 'x', name: 'x', templates: [] })), 'a.txt': strToU8('hello hello hello') });
+    patchLocalUncompressed(zip, 'a.txt', 40 * 1024 * 1024);
+    expect(() => readLibraryPack(zip, parse)).toThrow(/32 MB/);
+  });
+
+  it('stops when the real output passes 32 MB even if the header size is 1', () => {
+    const zeros = new Uint8Array(32 * 1024 * 1024 + 64 * 1024);
+    const zip = zipSync({ 'bomb.bin': zeros, 'catalog.json': strToU8(JSON.stringify(catalog)) });
+    patchLocalUncompressed(zip, 'bomb.bin', 1);
+    expect(() => readLibraryPack(zip, parse)).toThrow(/32 MB/);
   });
 
   it('rejects packs with missing or invalid templates', () => {

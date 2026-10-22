@@ -34,7 +34,7 @@ async function doImport() {
     return;
   }
   if (!confirmDiscard()) return;
-  ed.importJson(await f.text());
+  await ed.importJson(await f.text());
 }
 
 function exportJson() {
