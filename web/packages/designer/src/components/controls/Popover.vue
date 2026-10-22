@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, watch, type CSSProperties } from 'vue';
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
 import { FLOAT_LAYER_KEY } from '../context';
 
 const props = defineProps<{ open: boolean; align?: 'left' | 'right'; up?: boolean; portal?: boolean; testid?: string }>();
@@ -8,18 +8,49 @@ const el = ref<HTMLElement | null>(null);
 const marker = ref<HTMLElement | null>(null);
 const floatLayer = inject(FLOAT_LAYER_KEY, null);
 const portalTarget = computed(() => (props.portal ? (floatLayer?.value ?? null) : null));
-const floatStyle = ref<CSSProperties>();
+const floatStyle = ref<{ top: string; left: string; right: string; bottom: string; maxHeight: string; visibility: 'visible' }>();
 
 function anchorEl(): HTMLElement | null {
   if (props.portal) return marker.value?.parentElement ?? null;
   return el.value?.parentElement ?? null;
 }
 
+function opener(): HTMLElement | null {
+  return anchorEl()?.querySelector('button') ?? null;
+}
+
+function activeEl(): Element | null {
+  const root = el.value?.getRootNode();
+  if (root instanceof ShadowRoot) return root.activeElement;
+  return document.activeElement;
+}
+
+function focusIsInside(): boolean {
+  const pop = el.value;
+  const active = activeEl();
+  return !!pop && !!active && (active === pop || pop.contains(active));
+}
+
+let returnFocus = false;
+let restoreTo: HTMLElement | null = null;
+
 function onDown(e: PointerEvent) {
   const path = e.composedPath();
-  if (el.value && path.includes(el.value)) return;
+  if (el.value && path.includes(el.value)) {
+    // Selecting an item moves focus to the designer root before the click closes us.
+    returnFocus = true;
+    return;
+  }
   const anchor = anchorEl();
   if (anchor && path.includes(anchor)) return;
+  emit('close');
+}
+
+function onKey(e: KeyboardEvent) {
+  if (!props.open || e.key !== 'Escape') return;
+  e.preventDefault();
+  e.stopPropagation();
+  returnFocus = true;
   emit('close');
 }
 
@@ -39,6 +70,7 @@ function chainFrom(start: HTMLElement): HTMLElement[] {
 }
 
 let outsideTimer: ReturnType<typeof setTimeout> | null = null;
+let focusTimer: ReturnType<typeof setTimeout> | null = null;
 let resizeObs: ResizeObserver | null = null;
 let scrollTargets: HTMLElement[] = [];
 
@@ -60,17 +92,21 @@ function place() {
 
   const width = pop.offsetWidth;
   const height = pop.offsetHeight;
-  // Follow the anchor exactly so a sideways toolbar scroll does not detach the panel.
-  const left = props.align === 'right' ? anchorRect.right - layerRect.left - width : anchorRect.left - layerRect.left;
+  // Stay with the button, but keep the panel inside .ld-root. That root is
+  // overflow:hidden, so a toolbar scroll that follows the button off-screen
+  // would clip the panel the same way the toolbar used to.
+  let left = props.align === 'right' ? anchorRect.right - layerRect.left - width : anchorRect.left - layerRect.left;
+  const maxLeft = layerRect.width - width - margin;
+  left = maxLeft < margin ? margin : Math.min(Math.max(left, margin), maxLeft);
   const top = props.up ? anchorRect.top - layerRect.top - height - gap : anchorRect.bottom - layerRect.top + gap;
 
-  const next: CSSProperties = {
+  const next = {
     top: `${Math.round(top)}px`,
     left: `${Math.round(left)}px`,
     right: 'auto',
     bottom: 'auto',
     maxHeight: `${maxH}px`,
-    visibility: 'visible',
+    visibility: 'visible' as const,
   };
   const prev = floatStyle.value;
   if (
@@ -111,6 +147,29 @@ function stopTracking() {
   window.removeEventListener('scroll', place, true);
 }
 
+function focusInside() {
+  if (focusTimer) clearTimeout(focusTimer);
+  // After the opening keyup, so Enter does not activate the first menu item.
+  focusTimer = setTimeout(() => {
+    focusTimer = null;
+    if (!props.open) return;
+    const pop = el.value;
+    if (!pop) return;
+    pop.focus({ preventScroll: true });
+  });
+}
+
+// Capture whether to restore focus before the panel is removed from the DOM.
+watch(
+  () => props.open,
+  (o) => {
+    if (o || !props.portal) return;
+    restoreTo = returnFocus || focusIsInside() ? opener() : null;
+    returnFocus = false;
+  },
+  { flush: 'pre' },
+);
+
 watch(
   () => props.open,
   (o) => {
@@ -118,24 +177,40 @@ watch(
       clearTimeout(outsideTimer);
       outsideTimer = null;
     }
+    if (focusTimer) {
+      clearTimeout(focusTimer);
+      focusTimer = null;
+    }
     if (o) {
+      returnFocus = false;
       // Defer so the opening pointerdown does not immediately close the popover.
       outsideTimer = setTimeout(() => {
         outsideTimer = null;
         window.addEventListener('pointerdown', onDown, true);
       });
-      if (props.portal) startTracking();
+      if (props.portal) {
+        window.addEventListener('keydown', onKey, true);
+        startTracking();
+        focusInside();
+      }
     } else {
       window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
       stopTracking();
       floatStyle.value = undefined;
+      const back = restoreTo;
+      restoreTo = null;
+      if (back?.isConnected) back.focus({ preventScroll: true });
     }
   },
   { flush: 'post', immediate: true },
 );
+
 onBeforeUnmount(() => {
   if (outsideTimer) clearTimeout(outsideTimer);
+  if (focusTimer) clearTimeout(focusTimer);
   window.removeEventListener('pointerdown', onDown, true);
+  window.removeEventListener('keydown', onKey, true);
   stopTracking();
 });
 </script>
@@ -149,6 +224,7 @@ onBeforeUnmount(() => {
       class="ld-popover"
       :class="[align === 'right' ? 'is-right' : 'is-left', up ? 'is-up' : '', portalTarget ? 'is-floating' : '']"
       :style="portalTarget ? floatStyle : undefined"
+      :tabindex="portalTarget ? -1 : undefined"
       :data-testid="testid"
       @keydown.esc="emit('close')"
     >

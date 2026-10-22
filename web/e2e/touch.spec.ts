@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { centerOf, element, openDesigner, selection, toClient, zoom } from './helpers';
+import { centerOf, element, expectPopoverReallyVisible, openDesigner, selection, toClient, zoom } from './helpers';
 
 // Real touch input through CDP so the designer sees pointerType "touch" (Windows touch all-in-one + Chrome).
 type Pt = { x: number; y: number };
@@ -97,6 +97,18 @@ test('double tap on text opens the inline editor', async ({ page }) => {
   await page.waitForTimeout(80);
   await touch.tap(p);
   await expect(page.getByTestId('inline-editor')).toBeVisible();
+});
+
+test('新建 popover is fully visible', async ({ page }) => {
+  const touch = await Touch.on(page);
+  const b = (await page.getByTestId('btn-new').boundingBox())!;
+  await touch.tap({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  const pop = page.getByTestId('pop-new');
+  await expect(pop).toContainText('标签尺寸');
+  await expectPopoverReallyVisible(page, 'pop-new');
+  const box = (await pop.boundingBox())!;
+  expect(box.y).toBeGreaterThan(b.y + b.height + 2);
+  expect(Math.abs(box.x - b.x)).toBeLessThan(4);
 });
 
 test('touch resize handle has a 44px hit area', async ({ page }) => {
