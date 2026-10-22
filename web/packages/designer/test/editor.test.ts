@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { importTemplate, validateSchema, type LabelTemplate, type ListElement, type TextElement, type VariableField } from '@labelkit/core';
+import { readImageAsset } from '../src/editor/browser';
 import { Editor, EXT_KEY } from '../src/editor/editor';
 import { flattenVariables } from '../src/editor/variables';
 
@@ -309,6 +310,28 @@ describe('import / export', () => {
       expect(ed.importJson(fs.readFileSync(file, 'utf8')), name).toBe(true);
       expect(validateSchema(ed.exportTemplate()), name).toEqual([]);
     }
+  });
+
+  it('warns once when a template still embeds a JPEG', () => {
+    const t = order();
+    t.assets = { logo: { type: 'image', mime: 'image/jpeg', data: 'data:image/jpeg;base64,/9j/xx' } };
+    const opened = editor(t);
+    expect(opened.ui.dialog?.title).toBe('图片预览');
+    expect(opened.ui.dialog?.message).toContain('近似');
+    const ed = editor();
+    expect(ed.importJson(JSON.stringify(t))).toBe(true);
+    expect(ed.ui.dialog?.message).toContain('JPEG');
+    const seen = ed.ui.dialog;
+    expect(ed.importJson(JSON.stringify(t))).toBe(true);
+    expect(ed.ui.dialog).toBe(seen);
+  });
+
+  it('stores an uploaded JPEG as a PNG asset', async () => {
+    const jpg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRQBAwQEBQQFCQUFCRQNCw0UFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFP/AABEIAAIAAgMBEQACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AP1ToA//2Q==', 'base64');
+    const asset = await readImageAsset(new File([jpg], 'photo.jpg', { type: 'image/jpeg' }));
+    expect(asset.mime).toBe('image/png');
+    expect(asset.name).toBe('photo.png');
+    expect(asset.data.startsWith('data:image/png;base64,')).toBe(true);
   });
 
   it('reports import errors in a dialog instead of throwing', () => {

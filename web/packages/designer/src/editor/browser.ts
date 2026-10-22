@@ -1,4 +1,4 @@
-import { decodeImage, ImageDecodeError, loadManifest, MAX_IMAGE_BYTES, sniffImage, type FontDescriptor, type FontManifest, type GrayImage, type ImageMime, type PageMask } from '@labelkit/core';
+import { decodeImage, ImageDecodeError, loadManifest, MAX_DATA_URL_CHARS, MAX_IMAGE_BYTES, sniffImage, transcodeJpegToPng, type FontDescriptor, type FontManifest, type GrayImage, type ImageMime, type PageMask } from '@labelkit/core';
 import type { DesignerOptions } from '../types';
 import type { Editor } from './editor';
 
@@ -24,6 +24,13 @@ export async function readImageAsset(file: File): Promise<{ mime: ImageMime; dat
   const bytes = new Uint8Array(await file.arrayBuffer());
   const mime = sniffImage(bytes);
   if (!mime) throw new ImageDecodeError('只支持 PNG、JPEG、GIF、WebP 图片');
+  if (mime === 'image/jpeg') {
+    const png = transcodeJpegToPng(bytes);
+    const data = `data:image/png;base64,${bytesToBase64(png.bytes)}`;
+    if (data.length > MAX_DATA_URL_CHARS) throw new ImageDecodeError(`图片 data URL 超过 ${MAX_DATA_URL_CHARS} 个字符`, 'image-too-large');
+    const stem = file.name.replace(/\.jpe?g$/i, '') || 'image';
+    return { mime: 'image/png', data, name: stem.toLowerCase().endsWith('.png') ? stem : `${stem}.png`, width: png.width, height: png.height };
+  }
   const img = await decodeImage(bytes);
   return { mime, data: `data:${mime};base64,${bytesToBase64(bytes)}`, name: file.name, width: img.width, height: img.height };
 }

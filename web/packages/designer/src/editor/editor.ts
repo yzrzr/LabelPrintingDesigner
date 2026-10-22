@@ -13,7 +13,9 @@ import {
   FontRegistry,
   GENERATOR,
   History,
+  embeddedImageIsJpeg,
   importTemplate,
+  JPEG_PREVIEW_NOTE,
   parsePathString,
   referencedVariables,
   resolvePath,
@@ -204,6 +206,8 @@ export class Editor {
     this.history = new History<LabelTemplate>(initial, { limit: 200 });
     this.template.value = initial;
     this.history.onChange((e) => this.onHistoryChange(e));
+    const jpegNote = this.noteJpegPreview(initial);
+    if (jpegNote) this.showDialog('图片预览', jpegNote);
 
     this.container = computed(() => containerInfo(this.template.value, this.scope.value));
     this.selectedElements = computed(() => {
@@ -252,7 +256,7 @@ export class Editor {
     return deepClone(t);
   }
 
-  setTemplate(t: LabelTemplate, opts: { markSaved?: boolean } = {}) {
+  setTemplate(t: LabelTemplate, opts: { markSaved?: boolean; jpegNotice?: boolean } = {}) {
     this.exitTextEdit();
     this.scope.value = null;
     this.selection.value = [];
@@ -260,6 +264,19 @@ export class Editor {
     if (opts.markSaved === false) this.history.markUnsaved();
     this.syncFlags();
     this.fitSoon();
+    if (opts.jpegNotice !== false) {
+      const note = this.noteJpegPreview(t);
+      if (note) this.showDialog('图片预览', note);
+    }
+  }
+
+  /** One notice when a loaded template still embeds a JPEG. Uploaded JPEGs are stored as PNG. */
+  private noteJpegPreview(t: LabelTemplate): string | null {
+    if (this.jpegPreviewNoted) return null;
+    const jpeg = Object.values(t.assets ?? {}).some((a) => embeddedImageIsJpeg(a));
+    if (!jpeg) return null;
+    this.jpegPreviewNoted = true;
+    return JPEG_PREVIEW_NOTE;
   }
 
   newTemplate(preset: SizePreset | { width: number; height: number } | null) {
@@ -270,6 +287,8 @@ export class Editor {
   }
 
   private fitPending = false;
+  /** Imported JPEG preview is approximate; say so once per designer. */
+  private jpegPreviewNoted = false;
   fitSoon() {
     if (this.fitPending) return;
     this.fitPending = true;
@@ -1071,9 +1090,11 @@ export class Editor {
   importJson(text: string): boolean {
     try {
       const { template, notes } = importTemplate(text);
-      this.setTemplate(template);
+      this.setTemplate(template, { jpegNotice: false });
+      const jpeg = this.noteJpegPreview(template);
+      if (jpeg) notes.push(jpeg);
       this.events.emit('import', { template, notes });
-      if (notes.length) this.showDialog('导入完成', '模板已导入，并做了以下处理：', notes);
+      if (notes.length) this.showDialog('导入完成', jpeg && notes.length === 1 ? jpeg : '模板已导入，并做了以下处理：', jpeg && notes.length === 1 ? undefined : notes);
       else this.toast('模板已导入');
       return true;
     } catch (e) {

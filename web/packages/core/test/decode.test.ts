@@ -1,5 +1,6 @@
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
+import { zlibSync } from 'fflate';
 import { encode as encodeJpeg } from 'jpeg-js';
 import { GifWriter } from 'omggif';
 import {
@@ -11,6 +12,7 @@ import {
   scaleBilinear,
   sniffImage,
   stripPngColorChunks,
+  transcodeJpegToPng,
   type ImageProvider,
   type LabelTemplate,
 } from '../src';
@@ -56,6 +58,53 @@ function memImages(src: string, width: number, height: number, gray: Uint8Array)
     },
     load: async (s) => (s === src ? img : null),
   };
+}
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const body = Buffer.concat([Buffer.from(type), Buffer.from(data)]);
+  const out = Buffer.alloc(12 + data.length);
+  out.writeUInt32BE(data.length, 0);
+  body.copy(out, 4);
+  out.writeUInt32BE(crc32(body), 8 + data.length);
+  return out;
+}
+
+function packBits(width: number, height: number, depth: number, samples: number[]): Uint8Array {
+  const rowBytes = Math.ceil((width * depth) / 8);
+  const raw = new Uint8Array(height * (1 + rowBytes));
+  const mask = (1 << depth) - 1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const bit = x * depth;
+      raw[y * (1 + rowBytes) + 1 + (bit >> 3)] |= (samples[y * width + x] & mask) << (8 - depth - (bit & 7));
+    }
+  }
+  return raw;
+}
+
+function buildPng(opts: { width: number; height: number; depth: number; colorType: number; samples: number[]; palette?: number[][]; trns?: Uint8Array }): Uint8Array {
+  const ihdr = new Uint8Array(13);
+  const view = new DataView(ihdr.buffer);
+  view.setUint32(0, opts.width);
+  view.setUint32(4, opts.height);
+  ihdr[8] = opts.depth;
+  ihdr[9] = opts.colorType;
+  const parts: Uint8Array[] = [Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk('IHDR', ihdr)];
+  if (opts.palette) {
+    const plte = new Uint8Array(opts.palette.length * 3);
+    opts.palette.forEach((rgb, i) => plte.set(rgb.slice(0, 3), i * 3));
+    parts.push(pngChunk('PLTE', plte));
+  }
+  if (opts.trns) parts.push(pngChunk('tRNS', opts.trns));
+  parts.push(pngChunk('IDAT', zlibSync(packBits(opts.width, opts.height, opts.depth, opts.samples))));
+  parts.push(pngChunk('IEND', new Uint8Array()));
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
 }
 
 describe('image decode', () => {
@@ -104,6 +153,57 @@ describe('image decode', () => {
     expect(gifGray.width).toBe(2);
     expect(gifGray.gray[0]).toBe(rgbaToGray(Uint8Array.from([255, 0, 0, 255]), 1, 1).gray[0]);
     expect(gifGray.gray[1]).toBe(0);
+  });
+
+  it('expands 1/2/4-bit grayscale and palette PNGs the way Go does', () => {
+    const gray = (depth: number, samples: number[], trns?: number) =>
+      decodeImageBytes(buildPng({ width: samples.length, height: 1, depth, colorType: 0, samples, trns: trns === undefined ? undefined : Uint8Array.from([0, trns]) })).gray;
+    expect([...gray(1, [0, 1, 1, 0])]).toEqual([0, 255, 255, 0]);
+    expect([...gray(2, [0, 1, 2, 3])]).toEqual([0, 85, 170, 255]);
+    expect([...gray(4, [0, 15])]).toEqual([0, 255]);
+    expect([...gray(2, [0, 1, 2, 3], 1)]).toEqual([0, 255, 170, 255]);
+
+    const redBlack = decodeImageBytes(buildPng({ width: 2, height: 1, depth: 1, colorType: 3, samples: [0, 1], palette: [[255, 0, 0], [0, 0, 0]] }));
+    expect([...redBlack.gray]).toEqual([rgbaToGray(Uint8Array.from([255, 0, 0, 255]), 1, 1).gray[0], 0]);
+    const keyed = decodeImageBytes(buildPng({ width: 2, height: 1, depth: 4, colorType: 3, samples: [0, 1], palette: [[255, 0, 0], [0, 0, 255]], trns: Uint8Array.from([0]) }));
+    expect(keyed.gray[0]).toBe(255);
+    expect(keyed.gray[1]).toBe(rgbaToGray(Uint8Array.from([0, 0, 255, 255]), 1, 1).gray[0]);
+  });
+
+  it('rejects a cyclic GIF code table and a file with too many frames', () => {
+    const cyclic = Uint8Array.from([
+      0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x86, 0x01, 0, 0x3b,
+    ]);
+    const started = Date.now();
+    expect(() => decodeImageBytes(cyclic)).toThrow(/GIF/);
+    expect(Date.now() - started).toBeLessThan(1000);
+
+    const buf = new Uint8Array(64);
+    const writer = new GifWriter(buf, 1, 1, { palette: [0, 0xffffff] });
+    writer.addFrame(0, 0, 1, 1, [0]);
+    const once = buf.subarray(0, writer.end());
+    const imgAt = once.indexOf(0x2c);
+    const frame = once.subarray(imgAt, once.length - 1);
+    const many = new Uint8Array(imgAt + frame.length * 257 + 1);
+    many.set(once.subarray(0, imgAt));
+    for (let i = 0; i < 257; i++) many.set(frame, imgAt + i * frame.length);
+    many[many.length - 1] = 0x3b;
+    expect(() => decodeImageBytes(many)).toThrow(/帧数超出上限/);
+  });
+
+  it('stores an uploaded JPEG as a PNG with the same pixels', () => {
+    const rgba = new Uint8Array(8 * 8 * 4);
+    for (let i = 0; i < rgba.length; i += 4) {
+      rgba[i] = 20;
+      rgba[i + 1] = 40;
+      rgba[i + 2] = 200;
+      rgba[i + 3] = 255;
+    }
+    const jpg = encodeJpeg({ data: rgba, width: 8, height: 8 }, 90);
+    const png = transcodeJpegToPng(jpg.data);
+    expect(sniffImage(png.bytes)).toBe('image/png');
+    expect(Buffer.from(png.bytes).includes(Buffer.from('gAMA'))).toBe(false);
+    expect(decodeImageBytes(png.bytes)).toEqual(decodeImageBytes(jpg.data));
   });
 
   it('scales only the requested region and matches a full-buffer crop', () => {

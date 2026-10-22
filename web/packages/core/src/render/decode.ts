@@ -3,10 +3,11 @@
 // gamma and ICC are never applied. This matches Go's image/png, which ignores
 // those chunks. JPEG is decoded by jpeg-js (no ICC). Nothing here uses canvas,
 // so premultiplied-alpha rounding and browser colour management cannot change
-// the gray pixels the designer previews.
-import { convertIndexedToRgb, decode as decodePng, type DecodedPng } from 'fast-png';
+// the gray pixels the designer previews. An uploaded JPEG is transcoded to PNG
+// before it is stored, so preview and print decode the same PNG. A template that
+// already contains a JPEG is still decoded here; that preview is only approximate.
+import { convertIndexedToRgb, decode as decodePng, encode as encodePng, type DecodedPng } from 'fast-png';
 import { decode as decodeJpeg } from 'jpeg-js';
-import { GifReader } from 'omggif';
 import { rgbaToGray, type GrayImage } from './image';
 import { exceedsPixels, ImageDecodeError, MAX_DATA_URL_CHARS, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from './limits';
 
@@ -96,6 +97,7 @@ function pngToRgba(png: DecodedPng): Uint8Array {
   }
   const depth = png.depth;
   const ch = png.channels;
+  if (depth === 1 || depth === 2 || depth === 4) return expandLowGray(png);
   if (depth !== 8 && depth !== 16) throw new ImageDecodeError(`暂不支持 ${depth} 位 PNG`);
   const data = png.data;
   const expected = n * ch;
@@ -131,6 +133,34 @@ function pngToRgba(png: DecodedPng): Uint8Array {
   return rgba;
 }
 
+/** 1/2/4-bit grayscale, scaled the same way as Go's image/png (`sample * 255 / (2^d-1)`). tRNS matches the scaled sample. */
+function expandLowGray(png: DecodedPng): Uint8Array {
+  const depth = png.depth;
+  if (png.channels !== 1 || (depth !== 1 && depth !== 2 && depth !== 4)) throw new ImageDecodeError('不支持的 PNG 颜色类型');
+  const scale = depth === 1 ? 0xff : depth === 2 ? 0x55 : 0x11;
+  const mask = (1 << depth) - 1;
+  const w = png.width;
+  const h = png.height;
+  const rowBytes = Math.ceil((w * depth) / 8);
+  const packed = png.data as Uint8Array;
+  if (packed.length !== rowBytes * h) throw new ImageDecodeError('PNG 像素数据长度不正确');
+  const rawKey = png.transparency && png.transparency.length >= 1 ? png.transparency[0] & mask : -1;
+  const key = rawKey < 0 ? -1 : rawKey * scale;
+  const rgba = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const row = y * rowBytes;
+    for (let x = 0; x < w; x++) {
+      const bit = x * depth;
+      const sample = (packed[row + (bit >> 3)] >> (8 - depth - (bit & 7))) & mask;
+      const ycol = sample * scale;
+      const o = (y * w + x) * 4;
+      rgba[o] = rgba[o + 1] = rgba[o + 2] = ycol;
+      rgba[o + 3] = ycol === key ? 0 : 255;
+    }
+  }
+  return rgba;
+}
+
 function assertPngHeader(bytes: Uint8Array) {
   if (bytes.length < 24) return;
   const type = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
@@ -151,7 +181,7 @@ function decodePngBytes(bytes: Uint8Array): GrayImage {
   return rgbaToGray(pngToRgba(png), png.width, png.height);
 }
 
-function decodeJpegBytes(bytes: Uint8Array): GrayImage {
+function decodeJpegRgba(bytes: Uint8Array): { width: number; height: number; data: Uint8Array } {
   let raw: { width: number; height: number; data: Uint8Array | Buffer };
   try {
     raw = decodeJpeg(bytes, {
@@ -161,28 +191,251 @@ function decodeJpegBytes(bytes: Uint8Array): GrayImage {
       maxMemoryUsageInMB: 128,
     });
   } catch (e) {
+    if (e instanceof ImageDecodeError) throw e;
     throw new ImageDecodeError(e instanceof Error ? `JPEG 解码失败：${e.message}` : 'JPEG 解码失败');
   }
   rejectPixels(raw.width, raw.height);
   const data = raw.data instanceof Uint8Array ? raw.data : new Uint8Array(raw.data);
-  return rgbaToGray(data, raw.width, raw.height);
+  return { width: raw.width, height: raw.height, data };
+}
+
+function decodeJpegBytes(bytes: Uint8Array): GrayImage {
+  const raw = decodeJpegRgba(bytes);
+  return rgbaToGray(raw.data, raw.width, raw.height);
+}
+
+const MAX_GIF_FRAMES = 256;
+const MAX_GIF_STEPS = 1_000_000;
+
+function gifError(message = 'GIF 解码失败'): never {
+  throw new ImageDecodeError(message);
+}
+
+function readGifU16(bytes: Uint8Array, p: number): number {
+  if (p + 2 > bytes.length) gifError('GIF 数据不完整');
+  return bytes[p] | (bytes[p + 1] << 8);
+}
+
+interface GifFrame {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  paletteOffset: number;
+  transparent: number | null;
+  interlaced: boolean;
+  minCodeSize: number;
+  lzwOffset: number;
+  lzwEnd: number;
+}
+
+function skipGifSubBlocks(bytes: Uint8Array, p: number, steps: { n: number }): number {
+  while (true) {
+    if (++steps.n > MAX_GIF_STEPS) gifError('GIF 块数量超出上限');
+    if (p >= bytes.length) gifError('GIF 数据不完整');
+    const size = bytes[p++];
+    if (size === 0) return p;
+    p += size;
+    if (p > bytes.length) gifError('GIF 数据不完整');
+  }
+}
+
+/** Parse until the trailer, keeping the first frame. Frame count, block walks and pixel size are capped. */
+function parseGif(bytes: Uint8Array): { width: number; height: number; frame: GifFrame } {
+  if (bytes.length < 13 || sniffImage(bytes) !== 'image/gif') gifError();
+  const width = readGifU16(bytes, 6);
+  const height = readGifU16(bytes, 8);
+  rejectPixels(width, height);
+  const packed = bytes[10];
+  let p = 13;
+  const paletteOffset = p;
+  if (packed >> 7) {
+    p += (1 << ((packed & 7) + 1)) * 3;
+    if (p > bytes.length) gifError('GIF 数据不完整');
+  }
+  const steps = { n: 0 };
+  let transparent: number | null = null;
+  let frames = 0;
+  let frame: GifFrame | null = null;
+  while (p < bytes.length) {
+    if (++steps.n > MAX_GIF_STEPS) gifError('GIF 块数量超出上限');
+    const block = bytes[p++];
+    if (block === 0x3b) break;
+    if (block === 0x21) {
+      if (p >= bytes.length) gifError('GIF 数据不完整');
+      const label = bytes[p++];
+      if (label === 0xf9) {
+        if (p + 6 > bytes.length || bytes[p] !== 4) gifError('GIF 图形控制块无效');
+        const flags = bytes[p + 1];
+        transparent = flags & 1 ? bytes[p + 4] : null;
+        p += 6;
+      } else p = skipGifSubBlocks(bytes, p, steps);
+      continue;
+    }
+    if (block !== 0x2c) gifError('GIF 块无法识别');
+    if (++frames > MAX_GIF_FRAMES) gifError('GIF 帧数超出上限');
+    const x = readGifU16(bytes, p);
+    const y = readGifU16(bytes, p + 2);
+    const w = readGifU16(bytes, p + 4);
+    const h = readGifU16(bytes, p + 6);
+    p += 8;
+    if (p >= bytes.length) gifError('GIF 数据不完整');
+    const pf = bytes[p++];
+    let pal = paletteOffset;
+    if (pf >> 7) {
+      const n = 1 << ((pf & 7) + 1);
+      pal = p;
+      p += n * 3;
+      if (p > bytes.length) gifError('GIF 数据不完整');
+    }
+    if (p >= bytes.length) gifError('GIF 数据不完整');
+    const minCodeSize = bytes[p++];
+    const lzwOffset = p;
+    p = skipGifSubBlocks(bytes, p, steps);
+    if (!frame) {
+      rejectPixels(w, h);
+      if (w === 0 || h === 0 || x + w > width || y + h > height) gifError('GIF 帧超出画布');
+      frame = { x, y, width: w, height: h, paletteOffset: pal, transparent, interlaced: ((pf >> 6) & 1) === 1, minCodeSize, lzwOffset, lzwEnd: p };
+    }
+  }
+  if (!frame) gifError('GIF 没有图像帧');
+  return { width, height, frame };
+}
+
+/** LZW with a hard cap on codes read and on dictionary chase length, so a cyclic code table cannot spin. */
+function gifLzw(bytes: Uint8Array, offset: number, end: number, minCodeSize: number, outputLength: number): Uint8Array {
+  if (minCodeSize < 2 || minCodeSize > 8) gifError('GIF 码长无效');
+  const output = new Uint8Array(outputLength);
+  if (outputLength === 0) return output;
+  const clearCode = 1 << minCodeSize;
+  const eoiCode = clearCode + 1;
+  let nextCode = eoiCode + 1;
+  let codeSize = minCodeSize + 1;
+  let codeMask = (1 << codeSize) - 1;
+  let cur = 0;
+  let curShift = 0;
+  let p = offset;
+  if (p >= end) gifError('GIF 数据不完整');
+  let subSize = bytes[p++];
+  const table = new Int32Array(4096);
+  let prev: number | null = null;
+  let op = 0;
+  const maxCodes = Math.max(8, (end - offset) * 8);
+  for (let iter = 0; iter < maxCodes; iter++) {
+    while (curShift < codeSize) {
+      if (subSize === 0 || p >= end) {
+        if (op !== outputLength) gifError('GIF 图像数据不完整');
+        return output;
+      }
+      cur |= bytes[p++] << curShift;
+      curShift += 8;
+      if (subSize === 1) {
+        if (p >= end) gifError('GIF 数据不完整');
+        subSize = bytes[p++];
+      } else subSize--;
+    }
+    const code = cur & codeMask;
+    cur >>= codeSize;
+    curShift -= codeSize;
+    if (code === clearCode) {
+      nextCode = eoiCode + 1;
+      codeSize = minCodeSize + 1;
+      codeMask = (1 << codeSize) - 1;
+      prev = null;
+      continue;
+    }
+    if (code === eoiCode) {
+      if (op !== outputLength) gifError('GIF 图像数据不完整');
+      return output;
+    }
+    const chaseCode = code < nextCode ? code : prev;
+    if (chaseCode === null) gifError('GIF 码表无效');
+    let chaseLen = 0;
+    let chase = chaseCode;
+    while (chase > clearCode) {
+      if (++chaseLen > 4096) gifError('GIF 码表无效');
+      const prefix = table[chase] >> 8;
+      if (prefix === chase) gifError('GIF 码表无效');
+      chase = prefix;
+    }
+    const k = chase & 0xff;
+    const extra = chaseCode !== code ? 1 : 0;
+    if (op + chaseLen + 1 + extra > outputLength) gifError('GIF 图像数据过长');
+    output[op++] = k;
+    op += chaseLen;
+    let b = op;
+    if (extra) output[op++] = k;
+    chase = chaseCode;
+    let left = chaseLen;
+    while (left--) {
+      chase = table[chase];
+      output[--b] = chase & 0xff;
+      chase >>= 8;
+    }
+    if (prev !== null && nextCode < 4096) {
+      table[nextCode++] = (prev << 8) | k;
+      if (nextCode >= codeMask + 1 && codeSize < 12) {
+        codeSize++;
+        codeMask = (codeMask << 1) | 1;
+      }
+    }
+    prev = code;
+  }
+  gifError('GIF 解码超出迭代上限');
 }
 
 function decodeGifBytes(bytes: Uint8Array): GrayImage {
-  let reader: GifReader;
-  try {
-    reader = new GifReader(bytes);
-  } catch (e) {
-    throw new ImageDecodeError(e instanceof Error ? `GIF 解码失败：${e.message}` : 'GIF 解码失败');
+  const parsed = parseGif(bytes);
+  const { width, height, frame } = parsed;
+  const indices = gifLzw(bytes, frame.lzwOffset, frame.lzwEnd, frame.minCodeSize, frame.width * frame.height);
+  const rgba = new Uint8Array(width * height * 4);
+  const trans = frame.transparent === null ? 256 : frame.transparent;
+  const frameWidth = frame.width;
+  const frameStride = width - frameWidth;
+  let xLeft = frameWidth;
+  const opBeg = (frame.y * width + frame.x) * 4;
+  const opEnd = ((frame.y + frame.height) * width + frame.x) * 4;
+  let op = opBeg;
+  let scanStride = frameStride * 4;
+  if (frame.interlaced) scanStride += width * 4 * 7;
+  let interlaceSkip = 8;
+  for (let i = 0; i < indices.length; i++) {
+    const index = indices[i];
+    if (xLeft === 0) {
+      op += scanStride;
+      xLeft = frameWidth;
+      if (op >= opEnd) {
+        scanStride = frameStride * 4 + width * 4 * (interlaceSkip - 1);
+        op = opBeg + (frameWidth + frameStride) * (interlaceSkip << 1);
+        interlaceSkip >>= 1;
+      }
+    }
+    if (index === trans) op += 4;
+    else {
+      const pal = frame.paletteOffset + index * 3;
+      if (pal + 2 >= bytes.length) gifError('GIF 调色板无效');
+      rgba[op++] = bytes[pal];
+      rgba[op++] = bytes[pal + 1];
+      rgba[op++] = bytes[pal + 2];
+      rgba[op++] = 255;
+    }
+    xLeft--;
   }
-  rejectPixels(reader.width, reader.height);
-  const rgba = new Uint8Array(reader.width * reader.height * 4);
-  try {
-    reader.decodeAndBlitFrameRGBA(0, rgba);
-  } catch (e) {
-    throw new ImageDecodeError(e instanceof Error ? `GIF 解码失败：${e.message}` : 'GIF 解码失败');
-  }
-  return rgbaToGray(rgba, reader.width, reader.height);
+  return rgbaToGray(rgba, width, height);
+}
+
+/** Decode a JPEG and store it as an 8-bit RGBA PNG with no colour-management chunks. */
+export function transcodeJpegToPng(bytes: Uint8Array): { bytes: Uint8Array; width: number; height: number } {
+  const raw = decodeJpegRgba(bytes);
+  const png = encodePng({ width: raw.width, height: raw.height, data: raw.data, channels: 4, depth: 8 });
+  return { bytes: png, width: raw.width, height: raw.height };
+}
+
+export const JPEG_PREVIEW_NOTE = '此模板含有 JPEG 图片。预览按设计器的 JPEG 解码显示，只是近似，可能与打印有少量像素差异。重新上传这些图片后会转成 PNG 存入模板，预览与打印就会一致。';
+
+export function embeddedImageIsJpeg(asset: { mime?: string; data?: string }): boolean {
+  if (asset.mime === 'image/jpeg') return true;
+  return /^data:image\/jpe?g\b/i.test(asset.data ?? '');
 }
 
 async function nodeWebpModule(): Promise<WebAssembly.Module | undefined> {
