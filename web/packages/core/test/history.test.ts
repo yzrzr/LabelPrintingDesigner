@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTemplate, History, importTemplate, repairIds, sampleDataFromVariables, TemplateImportError, validateTemplate, type LabelTemplate } from '../src';
+import { createElement, createTemplate, History, importTemplate, repairIds, sampleDataFromVariables, TemplateImportError, validateTemplate, type LabelTemplate, type ListElement } from '../src';
 import { fixture } from './helpers';
 
 describe('History (ED-01)', () => {
@@ -84,6 +84,16 @@ describe('import / validate (IO-03)', () => {
     const t = { ...fixture('order-60x40'), schemaVersion: '1.3', futureField: { a: 1 } };
     const r = importTemplate(JSON.stringify(t));
     expect(r.template.futureField).toEqual({ a: 1 });
+  });
+
+  it('renames a list child that reuses an id from outside the list', () => {
+    const text = createElement('text', { x: 0, y: 0 }, new Set());
+    const list = createElement('list', { x: 0, y: 6 }, new Set([text.id])) as ListElement;
+    list.props.row.elements[0]!.id = text.id;
+    const notes = repairIds([text, list]);
+    expect(notes).toHaveLength(1);
+    const ids = [text.id, list.id, list.props.row.elements[0]!.id];
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('renames duplicate ids', () => {

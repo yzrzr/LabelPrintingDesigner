@@ -152,6 +152,25 @@ describe('primitives', () => {
     expect(countBlack(bits)).toBe(160 * 80);
   });
 
+  it('a broken text element becomes a render error instead of failing the page', () => {
+    const el = createElement('text', { x: 1, y: 1 }, new Set());
+    if (el.type !== 'text') throw new Error();
+    el.props.maxLines = 0;
+    el.props.content = '会换行的文字';
+    const out = single(el);
+    expect(out.pages).toHaveLength(1);
+    expect(out.warnings.some((w) => w.code === 'render-error')).toBe(true);
+    expect(out.errors.length).toBeGreaterThan(0);
+  });
+
+  it('a rotated list warns that rotation is unsupported', () => {
+    const el = createElement('list', { x: 1, y: 1 }, new Set());
+    if (el.type !== 'list') throw new Error();
+    el.rotation = 90;
+    const out = single(el, 60, 40);
+    expect(out.warnings.some((w) => w.code === 'feature-unsupported')).toBe(true);
+  });
+
   it('invalid barcode content is reported, not thrown', () => {
     const el = createElement('barcode', { x: 1, y: 1 }, new Set());
     if (el.type !== 'barcode') throw new Error();

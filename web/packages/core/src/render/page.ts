@@ -94,6 +94,7 @@ export interface PageState {
 
 /** Render a list element (header, rows, separators, truncate indicator, footer) for one page. */
 export function renderList(el: ListElement, origin: { x: number; y: number }, ctx: RenderContext, st: PageState): ElementResult[] {
+  if (el.rotation) ctx.warn({ code: 'feature-unsupported', elementId: el.id, message: '列表不支持旋转', });
   const p = el.props;
   const plan = listPlan(el, ctx.scope, ctx.warn);
   if (!plan) return [];
@@ -160,6 +161,9 @@ export function renderList(el: ListElement, origin: { x: number; y: number }, ct
       const text = renderTemplate(ti.content, ic.scope);
       const layout = layoutTextBox({ text, font: ti.font, w, h, align: ti.align ?? 'left', vAlign: 'middle', overflow: 'ellipsis' }, ic);
       if (layout) {
+        if (layout.primary.face.fingerprintMismatch) {
+          ic.warn({ code: 'font-fingerprint-mismatch', message: `字体 ${layout.primary.family} 的文件指纹与清单不一致`, elementId: el.id });
+        }
         const local = new LocalMask(w, h);
         local.ink = drawTextLayout(layout, w, h, ctx.fonts);
         results.push({

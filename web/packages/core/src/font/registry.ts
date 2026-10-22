@@ -38,6 +38,8 @@ export interface LoadedFace {
   weight: number;
   italic: boolean;
   sha256?: string;
+  /** Set when `sha256` is the file hash and it differs from the manifest. */
+  fingerprintMismatch?: boolean;
   unitsPerEm: number;
   /** hhea ascender (font units). */
   ascender: number;
@@ -64,6 +66,7 @@ class OpentypeFace implements LoadedFace {
     public italic: boolean,
     private font: opentype.Font,
     public sha256?: string,
+    public fingerprintMismatch = false,
   ) {
     this.unitsPerEm = font.unitsPerEm;
     const hhea = font.tables.hhea as unknown as { ascender: number; descender: number };
@@ -109,9 +112,10 @@ export function parseFontData(
   weight: number,
   italic: boolean,
   sha256?: string,
+  fingerprintMismatch = false,
 ): LoadedFace {
   const font = opentype.parse(data);
-  return new OpentypeFace(family, weight, italic, font, sha256);
+  return new OpentypeFace(family, weight, italic, font, sha256, fingerprintMismatch);
 }
 
 export interface ResolvedFace {
@@ -253,11 +257,17 @@ export async function loadManifest(
           const r: FontLoadResult = { family: font.family, weight: face.weight, style: face.style ?? 'normal', ok: false };
           try {
             const data = await fetchFace(face, font);
+            let sha = face.sha256;
+            let mismatch = false;
             if (options.verifySha256 !== false && face.sha256 && typeof crypto !== 'undefined' && crypto.subtle) {
               const actual = await sha256Hex(data);
-              if (actual !== face.sha256) r.sha256Mismatch = true;
+              if (actual !== face.sha256) {
+                r.sha256Mismatch = true;
+                mismatch = true;
+                sha = actual;
+              }
             }
-            registry.addFace(parseFontData(data, font.family, face.weight, face.style === 'italic', face.sha256));
+            registry.addFace(parseFontData(data, font.family, face.weight, face.style === 'italic', sha, mismatch));
             r.ok = true;
           } catch (e) {
             r.error = e instanceof Error ? e.message : String(e);

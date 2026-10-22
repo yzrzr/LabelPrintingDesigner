@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SizePreset } from '@labelkit/core';
+import { MAX_TEMPLATE_BYTES, type SizePreset } from '@labelkit/core';
 import { computed, ref } from 'vue';
 import { downloadBlob, pickFile, safeFileName } from '../editor/browser';
 import { MAX_ZOOM, MIN_ZOOM } from '../editor/editor';
@@ -29,6 +29,10 @@ function newFrom(p: SizePreset | { width: number; height: number }) {
 async function doImport() {
   const f = await pickFile('.json,.label.json,application/json');
   if (!f) return;
+  if (f.size > MAX_TEMPLATE_BYTES) {
+    ed.toast('模板文件超过 16 MB 上限', 'error');
+    return;
+  }
   if (!confirmDiscard()) return;
   ed.importJson(await f.text());
 }

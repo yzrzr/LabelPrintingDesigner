@@ -1,0 +1,156 @@
+import { PNG } from 'pngjs';
+import { describe, expect, it } from 'vitest';
+import { encode as encodeJpeg } from 'jpeg-js';
+import { GifWriter } from 'omggif';
+import {
+  createElement,
+  createTemplate,
+  decodeImageBytes,
+  renderLabelSync,
+  rgbaToGray,
+  scaleBilinear,
+  sniffImage,
+  stripPngColorChunks,
+  type ImageProvider,
+  type LabelTemplate,
+} from '../src';
+import { FontRegistry } from '../src/font/registry';
+
+function pngBytes(width: number, height: number, paint: (data: Buffer) => void, gamma?: number): Uint8Array {
+  const png = new PNG({ width, height });
+  paint(png.data);
+  const raw = PNG.sync.write(png);
+  if (gamma === undefined) return raw;
+  return insertChunk(raw, 'gAMA', uint32(Math.round(gamma * 100000)));
+}
+
+function uint32(n: number): Buffer {
+  const b = Buffer.alloc(4);
+  b.writeUInt32BE(n);
+  return b;
+}
+
+function crc32(buf: Buffer): number {
+  // PNG CRC matches zlib.crc32.
+  let c = ~0;
+  for (const byte of buf) {
+    c ^= byte;
+    for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  }
+  return ~c >>> 0;
+}
+
+function insertChunk(png: Buffer, type: string, data: Buffer): Uint8Array {
+  const body = Buffer.concat([Buffer.from(type), data]);
+  const chunk = Buffer.concat([uint32(data.length), body, uint32(crc32(body))]);
+  const idat = png.indexOf(Buffer.from('IDAT'));
+  if (idat < 4) throw new Error('no IDAT');
+  return Buffer.concat([png.subarray(0, idat - 4), chunk, png.subarray(idat - 4)]);
+}
+
+function memImages(src: string, width: number, height: number, gray: Uint8Array): ImageProvider {
+  const img = { width, height, gray };
+  return {
+    get(s) {
+      return s === src ? img : null;
+    },
+    load: async (s) => (s === src ? img : null),
+  };
+}
+
+describe('image decode', () => {
+  it('composites a semi-transparent PNG onto white and ignores gAMA', () => {
+    const paint = (data: Buffer) => {
+      data[0] = 255;
+      data[1] = 0;
+      data[2] = 0;
+      data[3] = 128;
+    };
+    const plain = pngBytes(1, 1, paint);
+    const gama = pngBytes(1, 1, paint, 0.45455);
+    expect(stripPngColorChunks(gama).includes).toBeTypeOf('function');
+    expect(Buffer.from(stripPngColorChunks(gama)).includes(Buffer.from('gAMA'))).toBe(false);
+    const expected = rgbaToGray(Uint8Array.from([255, 0, 0, 128]), 1, 1);
+    expect(decodeImageBytes(plain)).toEqual(expected);
+    expect(decodeImageBytes(gama)).toEqual(expected);
+  });
+
+  it('rejects a non-image and a PNG whose header exceeds the pixel cap', () => {
+    expect(() => decodeImageBytes(Uint8Array.from([0x42, 0x4d, 0, 0, 0, 0]))).toThrow(/只支持 PNG/);
+    const hdr = new Uint8Array(24);
+    hdr.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13], 0);
+    hdr.set([0x49, 0x48, 0x44, 0x52], 12);
+    hdr[16] = 0x05;
+    hdr[17] = 0xf5;
+    hdr[18] = 0xe1;
+    hdr[19] = 0x00;
+    hdr[23] = 1;
+    expect(sniffImage(hdr)).toBe('image/png');
+    expect(() => decodeImageBytes(hdr)).toThrow(/像素数超出/);
+  });
+
+  it('decodes JPEG and GIF without canvas', () => {
+    const rgba = Buffer.alloc(16 * 16 * 4, 255);
+    const jpg = encodeJpeg({ data: rgba, width: 16, height: 16 }, 95);
+    const jpegGray = decodeImageBytes(jpg.data);
+    expect(jpegGray).toMatchObject({ width: 16, height: 16 });
+    expect(jpegGray.gray[0]).toBeGreaterThan(250);
+    expect(jpegGray.gray[16 * 16 - 1]).toBeGreaterThan(250);
+
+    const gif = new Uint8Array(256);
+    const writer = new GifWriter(gif, 2, 1, { palette: [0xff0000, 0x000000] });
+    writer.addFrame(0, 0, 2, 1, [0, 1]);
+    const gifGray = decodeImageBytes(gif.subarray(0, writer.end()));
+    expect(gifGray.width).toBe(2);
+    expect(gifGray.gray[0]).toBe(rgbaToGray(Uint8Array.from([255, 0, 0, 255]), 1, 1).gray[0]);
+    expect(gifGray.gray[1]).toBe(0);
+  });
+
+  it('scales only the requested region and matches a full-buffer crop', () => {
+    const gray = Uint8Array.from({ length: 16 }, (_, i) => i * 15);
+    const img = { width: 4, height: 4, gray };
+    const full = scaleBilinear(img, 8, 8);
+    const region = scaleBilinear(img, 8, 8, { x: 2, y: 3, w: 4, h: 2 });
+    expect(region).toHaveLength(8);
+    expect(full).toHaveLength(64);
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) expect(region[j * 4 + i]).toBe(full[(3 + j) * 8 + 2 + i]);
+  });
+
+  it('refuses a cover scale whose full target exceeds the pixel cap', () => {
+    const t = createTemplate({ width: 60, height: 40 });
+    const el = createElement('image', { x: 0, y: 0 }, new Set());
+    el.width = 60;
+    el.height = 40;
+    el.props = { src: 'mem:thin', fit: 'cover', dither: 'none' };
+    t.elements = [el];
+    const gray = new Uint8Array(5000);
+    const out = renderLabelSync(t, {}, { fonts: new FontRegistry(), images: memImages('mem:thin', 1, 5000, gray), irPayloads: false });
+    expect(out.warnings.some((w) => w.code === 'image-load-failed')).toBe(true);
+    expect(out.errors.some((e) => e.message.includes('上限'))).toBe(true);
+    expect(out.pages[0]?.ops.filter((op) => op.op === 'bitmap')).toHaveLength(0);
+  });
+
+  it('treats an unknown fit as contain and crops cover to the element box', () => {
+    const t = (fit: string): LabelTemplate => {
+      const template = createTemplate({ width: 20, height: 10 });
+      const el = createElement('image', { x: 0, y: 0 }, new Set());
+      el.width = 20;
+      el.height = 10;
+      el.props = { src: 'mem:wide', fit: fit as 'contain', dither: 'none', threshold: 128 };
+      template.elements = [el];
+      return template;
+    };
+    const gray = Uint8Array.from({ length: 8 }, (_, i) => (i < 4 ? 0 : 255));
+    const provider = memImages('mem:wide', 8, 1, gray);
+    const opts = { fonts: new FontRegistry(), images: provider, irPayloads: true };
+    const contain = renderLabelSync(t('contain'), {}, opts);
+    const unknown = renderLabelSync(t('nope'), {}, opts);
+    const cover = renderLabelSync(t('cover'), {}, opts);
+    const bitmap = (template: ReturnType<typeof renderLabelSync>) => template.pages[0]?.ops.find((op) => op.op === 'bitmap');
+    expect(bitmap(unknown)).toEqual(bitmap(contain));
+    const coverOp = bitmap(cover);
+    const cw = Number(coverOp?.w);
+    const ch = Number(coverOp?.h);
+    expect(cw * ch).toBe(160 * 80);
+  });
+});

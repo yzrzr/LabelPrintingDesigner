@@ -1,9 +1,8 @@
 import type { LabelTemplate, VariableField } from '@labelkit/core';
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, shallowRef, watch, type PropType } from 'vue';
 import { LabelDesigner } from './api';
-import type { DesignerEventName, DesignerMode, DesignerOptions } from './types';
-
-const EVENTS: DesignerEventName[] = ['ready', 'change', 'dirtyChange', 'save', 'selectionChange', 'elementAdd', 'elementRemove', 'import', 'export', 'fontMissing', 'validate', 'error'];
+import { DESIGNER_DOM_EVENTS } from './events';
+import type { DesignerMode, DesignerOptions } from './types';
 
 /**
  * Vue 3 component wrapper. `v-model:template` receives the exported template on save.
@@ -18,7 +17,7 @@ export const LabelDesignerView = defineComponent({
     sampleData: { type: null as unknown as PropType<unknown>, default: undefined },
     mode: { type: String as PropType<DesignerMode>, default: undefined },
   },
-  emits: [...EVENTS, 'update:template'],
+  emits: [...DESIGNER_DOM_EVENTS, 'update:template'],
   setup(props, { emit, expose }) {
     const el = ref<HTMLDivElement | null>(null);
     const designer = shallowRef<LabelDesigner | null>(null);
@@ -31,7 +30,7 @@ export const LabelDesignerView = defineComponent({
         ...(props.sampleData !== undefined ? { sampleData: props.sampleData } : {}),
         ...(props.mode ? { mode: props.mode } : {}),
       });
-      for (const name of EVENTS) d.on(name, (p) => emit(name, p));
+      for (const name of DESIGNER_DOM_EVENTS) d.on(name, (p) => emit(name, p));
       d.on('save', ({ template }) => {
         lastEmitted = template;
         emit('update:template', template);

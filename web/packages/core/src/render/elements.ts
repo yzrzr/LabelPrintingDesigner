@@ -18,6 +18,7 @@ import type {
 } from '../model/types';
 import { mmToDots, mmToDotsMin1, ptToDots, roundHalfAway } from '../units';
 import { binarize, scaleBilinear, type ImageProvider } from './image';
+import { exceedsPixels, MAX_SCALED_PIXELS } from './limits';
 import { LocalMask, placeMask, type PageMask } from './mask';
 import { CoverageRasterizer, fillPolygon } from './rasterizer';
 import type { IrOp } from './ir';
@@ -89,7 +90,9 @@ export function renderElement(el: LabelElement, origin: { x: number; y: number }
       warn({ code: e instanceof ExprError ? 'expression-error' : 'barcode-invalid', message: e.message });
       return { mask: null, ops: [], error: e.message };
     }
-    throw e;
+    const message = e instanceof Error ? e.message : String(e);
+    warn({ code: 'render-error', message });
+    return { mask: null, ops: [], error: message };
   }
 }
 
@@ -259,6 +262,11 @@ function drawGlyph(
   }
 }
 
+function warnFingerprint(layout: TextLayout, ctx: RenderContext) {
+  if (!layout.primary.face.fingerprintMismatch) return;
+  ctx.warn({ code: 'font-fingerprint-mismatch', message: `字体 ${layout.primary.family} 的文件指纹与清单不一致` });
+}
+
 function textOp(
   layout: TextLayout,
   box: { x: number; y: number; w: number; h: number },
@@ -294,6 +302,7 @@ function renderText(el: TextElement, origin: { x: number; y: number }, ctx: Rend
   const text = bind(p.content, ctx);
   const layout = layoutTextBox({ ...p, text, w: box.w, h: box.h }, ctx);
   if (!layout) return { mask: null, ops: [], error: '没有可用字体' };
+  warnFingerprint(layout, ctx);
   const glyphs = drawTextLayout(layout, box.w, box.h, ctx.fonts, p);
   const local = new LocalMask(box.w, box.h, 0, 0, !!p.reverse);
   if (p.reverse) {
@@ -373,6 +382,7 @@ function renderBarcode(el: BarcodeElement, origin: { x: number; y: number }, ctx
       ctx,
     );
     if (layout) {
+      warnFingerprint(layout, ctx);
       const glyphs = drawTextLayout(layout, W, hriH, ctx.fonts);
       for (let j = 0; j < hriH; j++)
         for (let i = 0; i < W; i++) if (glyphs[j * W + i]) local.set(offX + i, textY + j);
@@ -617,8 +627,12 @@ function renderImage(el: ImageElement, origin: { x: number; y: number }, ctx: Re
   } else if (fit === 'none') {
     dw = iw;
     dh = ih;
+  } else if (fit === 'cover') {
+    const k = Math.max(box.w / iw, box.h / ih);
+    dw = Math.max(1, roundHalfAway(iw * k));
+    dh = Math.max(1, roundHalfAway(ih * k));
   } else {
-    const k = fit === 'contain' ? Math.min(box.w / iw, box.h / ih) : Math.max(box.w / iw, box.h / ih);
+    const k = Math.min(box.w / iw, box.h / ih);
     dw = Math.max(1, roundHalfAway(iw * k));
     dh = Math.max(1, roundHalfAway(ih * k));
   }
@@ -631,12 +645,13 @@ function renderImage(el: ImageElement, origin: { x: number; y: number }, ctx: Re
   const vw = Math.max(0, vx1 - vx0);
   const vh = Math.max(0, vy1 - vy0);
   if (!vw || !vh) return { mask: null, ops: [] };
-  const scaled = scaleBilinear({ width: iw, height: ih, gray }, dw, dh);
-  const crop = new Uint8Array(vw * vh);
-  for (let j = 0; j < vh; j++)
-    for (let i = 0; i < vw; i++) crop[j * vw + i] = scaled[(vy0 - offY + j) * dw + (vx0 - offX + i)];
+  if (exceedsPixels(iw, ih) || exceedsPixels(dw, dh, MAX_SCALED_PIXELS)) {
+    ctx.warn({ code: 'image-load-failed', message: '图片尺寸超出上限' });
+    return { mask: null, ops: [], error: '图片尺寸超出上限' };
+  }
+  const scaled = scaleBilinear({ width: iw, height: ih, gray }, dw, dh, { x: vx0 - offX, y: vy0 - offY, w: vw, h: vh });
   const threshold = p.threshold ?? ctx.template.printProfile?.threshold ?? 128;
-  const bits = binarize(crop, vw, vh, p.dither ?? 'floyd-steinberg', threshold);
+  const bits = binarize(scaled, vw, vh, p.dither ?? 'floyd-steinberg', threshold);
   const local = new LocalMask(vw, vh, vx0, vy0, true);
   local.ink = bits;
   local.cover!.fill(1);

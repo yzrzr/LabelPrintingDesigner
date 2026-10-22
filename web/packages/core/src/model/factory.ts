@@ -91,8 +91,24 @@ export function uniqueId(base: string, taken: Set<string>): string {
 }
 
 export function collectIds(elements: LabelElement[], out = new Set<string>()): Set<string> {
-  for (const el of elements) out.add(el.id);
+  for (const el of elements) {
+    out.add(el.id);
+    if (el.type === 'list') {
+      for (const sec of [el.props.header, el.props.row, el.props.footer]) collectIds(sec?.elements ?? [], out);
+    }
+  }
   return out;
+}
+
+/** Rewrite `el.id` and every nested list-child id so the whole tree is unique in `taken`. */
+export function assignUniqueIds(el: LabelElement, taken: Set<string>): void {
+  el.id = uniqueId(el.id, taken);
+  taken.add(el.id);
+  if (el.type === 'list') {
+    for (const sec of [el.props.header, el.props.row, el.props.footer]) {
+      for (const child of sec?.elements ?? []) assignUniqueIds(child, taken);
+    }
+  }
 }
 
 const TYPE_PREFIX: Record<ElementType, string> = {

@@ -102,7 +102,7 @@ export class LabelDesigner {
   }
 
   updateElement(id: string, patch: Partial<LabelElement>) {
-    this.editor.editElements([id], (el) => Object.assign(el, structuredClone(patch)), { label: '修改元素' });
+    this.editor.updateElement(id, patch);
   }
 
   removeElement(id: string) {

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { importTemplate, validateSchema, type LabelTemplate, type ListElement, type VariableField } from '@labelkit/core';
+import { importTemplate, validateSchema, type LabelTemplate, type ListElement, type TextElement, type VariableField } from '@labelkit/core';
 import { Editor, EXT_KEY } from '../src/editor/editor';
 import { flattenVariables } from '../src/editor/variables';
 
@@ -327,6 +327,81 @@ describe('import / export', () => {
     expect(text).toContain('template.json');
     expect(text).toContain('data.json');
     expect(text).toContain('preview/page-1.png');
+  });
+
+  it('does not mark edits made during save as saved', async () => {
+    const ed = editor();
+    ed.addElement('text');
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    ed.events.on('save', () => gate.then(() => true));
+    const pending = ed.save();
+    ed.addElement('rect');
+    release();
+    expect(await pending).toBe(true);
+    expect(ed.dirty.value).toBe(true);
+  });
+
+  it('gives pasted list children new ids and rejects a non-image asset', () => {
+    const ed = editor();
+    const list = ed.addElement('list') as ListElement;
+    const child = list.props.row.elements[0]!.id;
+    ed.copy();
+    expect(ed.paste()).toBe(true);
+    const lists = ed.template.value.elements.filter((e) => e.type === 'list') as ListElement[];
+    expect(lists).toHaveLength(2);
+    const ids = lists.flatMap((l) => [l.id, ...l.props.row.elements.map((c) => c.id)]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(lists[1]!.props.row.elements[0]!.id).not.toBe(child);
+
+    const before = ed.template.value.elements.length;
+    ed.paste(JSON.stringify({ kind: 'labelkit/elements', version: '1.0', elements: [list], assets: { bad: { type: 'image', mime: 'image/bmp', data: 'data:image/bmp;base64,Qk0=' } } }));
+    expect(ed.template.value.assets?.bad).toBeUndefined();
+    expect(ed.template.value.elements.length).toBe(before + 1);
+    expect(ed.ui.toast?.kind).toBe('error');
+  });
+
+  it('keeps font entries that the template already declared', () => {
+    const ed = editor();
+    ed.addElement('text');
+    ed.edit((d) => {
+      d.fonts = [{ family: 'UnusedFamily', faces: [{ weight: 400, style: 'normal' }] }];
+    });
+    const out = ed.exportTemplate();
+    expect(out.fonts?.filter((f) => f.family === 'UnusedFamily')).toHaveLength(1);
+  });
+
+  it('refuses an element patch that changes type or fails the schema', () => {
+    const ed = editor();
+    const el = ed.addElement('text') as TextElement;
+    expect(ed.updateElement(el.id, { id: 'other', type: 'rect' } as unknown as Partial<TextElement>)).toBe(true);
+    expect(ed.template.value.elements[0]).toMatchObject({ id: el.id, type: 'text' });
+    const cur = ed.template.value.elements[0] as TextElement;
+    expect(ed.updateElement(el.id, { props: { ...cur.props, content: '改过' } })).toBe(true);
+    expect((ed.template.value.elements[0] as TextElement).props.content).toBe('改过');
+    expect(ed.updateElement(el.id, { props: { ...(ed.template.value.elements[0] as TextElement).props, maxLines: 0 } })).toBe(false);
+    expect((ed.template.value.elements[0] as TextElement).props.maxLines).toBeUndefined();
+  });
+
+  it('invalidates the render cache when the print profile or assets change', () => {
+    const ed = editor();
+    const v = ed.renderVersion.value;
+    ed.edit((d) => {
+      d.printProfile!.threshold = 90;
+    });
+    expect(ed.renderVersion.value).toBe(v + 1);
+    const v2 = ed.renderVersion.value;
+    ed.edit((d) => {
+      d.assets = { logo: { type: 'image', mime: 'image/png' } };
+    });
+    expect(ed.renderVersion.value).toBe(v2 + 1);
+    const v3 = ed.renderVersion.value;
+    ed.edit((d) => {
+      d.dataBinding = { ...d.dataBinding, copies: '2' };
+    });
+    expect(ed.renderVersion.value).toBe(v3 + 1);
   });
 
   it('awaits save handlers and keeps the template dirty when one rejects the save', async () => {

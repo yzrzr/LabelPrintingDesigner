@@ -105,7 +105,11 @@ function note(text: string) {
   noteEl.textContent = text;
 }
 
-fixtureSel.innerHTML = '<option value="">— 打开示例 —</option>' + fixtures.map((f) => `<option value="${f.name}">${f.template.meta?.name ?? f.name}（${f.name}）</option>`).join('');
+fillSelect(
+  fixtureSel,
+  '— 打开示例 —',
+  fixtures.map((f) => ({ value: f.name, label: `${f.template.meta?.name ?? f.name}（${f.name}）` })),
+);
 fixtureSel.addEventListener('change', () => {
   const f = fixtures.find((x) => x.name === fixtureSel.value);
   fixtureSel.value = '';
@@ -116,13 +120,27 @@ fixtureSel.addEventListener('change', () => {
   designer.setTemplate(f.template);
 });
 
+function fillSelect(sel: HTMLSelectElement, placeholder: string, options: { value: string; label: string; selected?: boolean }[]) {
+  sel.replaceChildren();
+  const head = document.createElement('option');
+  head.value = '';
+  head.textContent = placeholder;
+  sel.append(head);
+  for (const o of options) {
+    const opt = document.createElement('option');
+    opt.value = o.value;
+    opt.textContent = o.label;
+    if (o.selected) opt.selected = true;
+    sel.append(opt);
+  }
+}
+
 function renderDrafts(selected = '') {
   const lib = loadLibrary();
   const entries = Object.entries(lib).sort((a, b) => b[1].savedAt.localeCompare(a[1].savedAt));
-  draftSel.innerHTML =
-    `<option value="">— ${entries.length ? `${entries.length} 个本地模板` : '暂无'} —</option>` +
-    entries.map(([id, e]) => `<option value="${id}" ${id === selected ? 'selected' : ''}>${e.name}</option>`).join('') +
-    (entries.length ? '<option value="__delete">删除当前所选…</option>' : '');
+  const options = entries.map(([id, e]) => ({ value: id, label: e.name, selected: id === selected }));
+  if (entries.length) options.push({ value: '__delete', label: '删除当前所选…', selected: false });
+  fillSelect(draftSel, entries.length ? `— ${entries.length} 个本地模板 —` : '— 暂无 —', options);
 }
 
 let lastDraft = '';

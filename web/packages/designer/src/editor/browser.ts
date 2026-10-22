@@ -1,24 +1,31 @@
-import { loadManifest, rgbaToGray, type FontDescriptor, type FontManifest, type GrayImage, type PageMask } from '@labelkit/core';
+import { decodeImage, ImageDecodeError, loadManifest, MAX_IMAGE_BYTES, sniffImage, type FontDescriptor, type FontManifest, type GrayImage, type ImageMime, type PageMask } from '@labelkit/core';
 import type { DesignerOptions } from '../types';
 import type { Editor } from './editor';
 
 /** Decode an image URL (http, data:, blob:) into white-composited gray pixels. */
 export async function loadImageGray(src: string): Promise<GrayImage> {
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.decoding = 'async';
-  img.src = src;
-  await img.decode();
-  const w = img.naturalWidth;
-  const h = img.naturalHeight;
-  if (!w || !h) throw new Error('图片尺寸为 0');
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0);
-  const data = ctx.getImageData(0, 0, w, h, { colorSpace: 'srgb' }).data;
-  return rgbaToGray(data, w, h);
+  const res = await fetch(src);
+  if (!res.ok) throw new Error(`图片加载失败：HTTP ${res.status}`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.byteLength > MAX_IMAGE_BYTES) throw new ImageDecodeError(`图片超过 ${MAX_IMAGE_BYTES / (1024 * 1024)} MB 上限`);
+  return decodeImage(bytes);
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let s = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  return btoa(s);
+}
+
+/** Read an uploaded file, sniff the real type, and reject anything that is not a decodable image within the size cap. */
+export async function readImageAsset(file: File): Promise<{ mime: ImageMime; data: string; name: string; width: number; height: number }> {
+  if (file.size > MAX_IMAGE_BYTES) throw new ImageDecodeError(`图片超过 ${MAX_IMAGE_BYTES / (1024 * 1024)} MB 上限`);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const mime = sniffImage(bytes);
+  if (!mime) throw new ImageDecodeError('只支持 PNG、JPEG、GIF、WebP 图片');
+  const img = await decodeImage(bytes);
+  return { mime, data: `data:${mime};base64,${bytesToBase64(bytes)}`, name: file.name, width: img.width, height: img.height };
 }
 
 function manifestFrom(opt: NonNullable<DesignerOptions['fonts']>['manifest']): FontManifest | null {

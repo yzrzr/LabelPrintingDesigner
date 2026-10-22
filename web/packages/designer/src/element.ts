@@ -1,23 +1,17 @@
 import type { LabelTemplate, VariableField } from '@labelkit/core';
 import { LabelDesigner } from './api';
+import { DESIGNER_DOM_EVENTS } from './events';
 import { mountDesigner, type Mounted } from './mount';
-import type { DesignerEventName, DesignerMode, DesignerOptions } from './types';
+import type { DesignerMode, DesignerOptions } from './types';
 
-const EVENTS: DesignerEventName[] = [
-  'ready',
-  'change',
-  'dirtyChange',
-  'save',
-  'selectionChange',
-  'elementAdd',
-  'elementRemove',
-  'templateCreateFromPreset',
-  'import',
-  'export',
-  'fontMissing',
-  'validate',
-  'error',
-];
+const UPGRADED = ['options', 'template', 'variables', 'sampleData'] as const;
+
+function upgradeProperty(el: LabelDesignerElement, key: (typeof UPGRADED)[number]) {
+  if (!Object.prototype.hasOwnProperty.call(el, key)) return;
+  const value = (el as unknown as Record<string, unknown>)[key];
+  delete (el as unknown as Record<string, unknown>)[key];
+  (el as unknown as Record<string, unknown>)[key] = value;
+}
 
 /**
  * `<label-designer>`: Shadow DOM isolated designer usable from any framework.
@@ -29,6 +23,11 @@ const EVENTS: DesignerEventName[] = [
  */
 export class LabelDesignerElement extends HTMLElement {
   static observedAttributes = ['mode', 'unit', 'layout', 'fonts-manifest', 'fonts-base'];
+
+  constructor() {
+    super();
+    for (const key of UPGRADED) upgradeProperty(this, key);
+  }
 
   private mounted: Mounted | null = null;
   private api: LabelDesigner | null = null;
@@ -73,6 +72,14 @@ export class LabelDesignerElement extends HTMLElement {
     else this.pending.sampleData = d;
   }
 
+  get variables(): VariableField[] | undefined {
+    return this.api ? this.api.editor.variables.value : this.pending.variables;
+  }
+
+  get sampleData(): unknown {
+    return this.api ? this.api.editor.hostData.value : this.pending.sampleData;
+  }
+
   connectedCallback() {
     if (this.mounted || this.mountQueued) return;
     if (!this.style.display) this.style.display = 'block';
@@ -97,15 +104,15 @@ export class LabelDesignerElement extends HTMLElement {
     if (manifest || base) o.fonts = { ...o.fonts, ...(manifest ? { manifestUrl: manifest } : {}), ...(base ? { baseUrl: base } : {}) };
     this.mounted = mountDesigner(this, o, { shadow: true });
     this.api = LabelDesigner.fromMounted(this.mounted, this);
-    for (const name of EVENTS) {
+    for (const name of DESIGNER_DOM_EVENTS) {
       this.mounted.editor.events.on(name, (payload) => {
         if (name === 'save') {
           const waits: Promise<unknown>[] = [];
           const detail = { ...(payload as object), waitUntil: (p: Promise<unknown>) => waits.push(p) };
-          this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+          this.dispatchEvent(new CustomEvent(name, { detail }));
           return Promise.all(waits).then((r) => !r.includes(false));
         }
-        this.dispatchEvent(new CustomEvent(name, { detail: payload, bubbles: true, composed: true }));
+        this.dispatchEvent(new CustomEvent(name, { detail: payload }));
         return undefined;
       });
     }
@@ -115,6 +122,14 @@ export class LabelDesignerElement extends HTMLElement {
     // Moving the element within the DOM fires disconnect+connect; defer teardown.
     queueMicrotask(() => {
       if (this.isConnected || !this.mounted) return;
+      if (this.api) {
+        this.pending = {
+          ...this.pending,
+          template: this.api.getTemplate(),
+          variables: this.mounted.editor.variables.value,
+          sampleData: this.mounted.editor.hostData.value,
+        };
+      }
       this.mounted.editor.events.off();
       this.mounted.unmount();
       this.mounted = null;

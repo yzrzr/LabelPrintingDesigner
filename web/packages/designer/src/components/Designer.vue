@@ -214,6 +214,8 @@ onBeforeUnmount(() => {
   coarseMq?.removeEventListener('change', onMq);
   window.removeEventListener('pointerdown', onMenuDown, true);
   ro?.disconnect();
+  if (issueTimer) clearTimeout(issueTimer);
+  if (toastTimer) clearTimeout(toastTimer);
 });
 
 const selCount = computed(() => ed.selection.value.length);

@@ -275,6 +275,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   ro?.disconnect();
   if (raf) cancelAnimationFrame(raf);
+  if (warnTimer) clearTimeout(warnTimer);
   window.removeEventListener('keyup', onKeyUpSpace);
   vk?.removeEventListener('geometrychange', onGeometry);
 });

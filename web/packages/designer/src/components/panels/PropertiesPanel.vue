@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ELEMENT_LABELS, uniqueId, type LabelElement } from '@labelkit/core';
 import { computed, ref } from 'vue';
-import { pickFile, readFileDataUrl } from '../../editor/browser';
+import { pickFile, readImageAsset } from '../../editor/browser';
 import { useEditor } from '../context';
 import Check from '../controls/Check.vue';
 import NumField from '../controls/NumField.vue';
@@ -60,12 +60,12 @@ async function uploadImage() {
     if (ed.options.assets?.uploadImage) {
       s(['props', 'src'], await ed.options.assets.uploadImage(f), '更换图片');
     } else {
-      const data = await readFileDataUrl(f);
+      const asset = await readImageAsset(f);
       const key = uniqueId(f.name.replace(/\.[^.]+$/, '') || 'image', new Set(Object.keys(ed.template.value.assets ?? {})));
       ed.beginTransaction('更换图片');
       ed.edit((d) => {
         d.assets ??= {};
-        d.assets[key] = { type: 'image', mime: (f.type || 'image/png') as 'image/png', name: f.name, data };
+        d.assets[key] = { type: 'image', mime: asset.mime, name: asset.name, data: asset.data, width: asset.width, height: asset.height };
       });
       s(['props', 'src'], `asset:${key}`);
       ed.commitTransaction();

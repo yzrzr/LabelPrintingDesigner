@@ -21,6 +21,12 @@ describe('Code128 (layout-rules §5.1)', () => {
     expect(code128Values('ab')).toEqual([104, 65, 66]);
   });
 
+  it('AB uses 57 modules and code 102 stays 411131', () => {
+    expect(sum(code128('AB').elements)).toBe(57);
+    expect(CODE128_PATTERNS[102]).toBe('411131');
+    expect(sum([...CODE128_PATTERNS[106]].map(Number))).toBe(13);
+  });
+
   it('check symbol and total modules', () => {
     const enc = code128('SO202610210001');
     // 10 symbols + check (11 modules each) + stop (13)

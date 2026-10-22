@@ -1,4 +1,5 @@
 // Image binarization, layout-rules §9.
+import { exceedsPixels, ImageDecodeError, MAX_SCALED_PIXELS } from './limits';
 
 export interface GrayImage {
   width: number;
@@ -27,20 +28,43 @@ export function rgbaToGray(rgba: Uint8Array | Uint8ClampedArray, width: number, 
   return { width, height, gray };
 }
 
-/** Bilinear scale of a gray image to dw × dh (pixel-centre mapping). */
-export function scaleBilinear(img: GrayImage, dw: number, dh: number): Uint8Array {
+export interface ScaleRegion {
+  /** Origin inside the dw × dh target, in pixels. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Bilinear scale of a gray image to dw × dh (pixel-centre mapping).
+ * When `region` is set, only that window of the target is written. Sampling
+ * coordinates are identical to scaling the full target and then cropping.
+ */
+export function scaleBilinear(img: GrayImage, dw: number, dh: number, region?: ScaleRegion): Uint8Array {
   const { width: iw, height: ih, gray } = img;
-  const out = new Uint8Array(dw * dh);
+  if (exceedsPixels(iw, ih) || exceedsPixels(dw, dh, MAX_SCALED_PIXELS)) throw new ImageDecodeError('图片尺寸超出上限');
+  const rx = region?.x ?? 0;
+  const ry = region?.y ?? 0;
+  const rw = region?.w ?? dw;
+  const rh = region?.h ?? dh;
+  if (!Number.isInteger(rx) || !Number.isInteger(ry) || !Number.isInteger(rw) || !Number.isInteger(rh) || rx < 0 || ry < 0 || rw < 0 || rh < 0 || rx + rw > dw || ry + rh > dh) {
+    throw new ImageDecodeError('缩放区域超出目标尺寸');
+  }
+  const out = new Uint8Array(rw * rh);
+  if (!rw || !rh) return out;
   const sxScale = iw / dw;
   const syScale = ih / dh;
-  for (let y = 0; y < dh; y++) {
+  for (let j = 0; j < rh; j++) {
+    const y = ry + j;
     let sy = (y + 0.5) * syScale - 0.5;
     if (sy < 0) sy = 0;
     if (sy > ih - 1) sy = ih - 1;
     const y0 = Math.floor(sy);
     const y1 = Math.min(ih - 1, y0 + 1);
     const fy = sy - y0;
-    for (let x = 0; x < dw; x++) {
+    for (let i = 0; i < rw; i++) {
+      const x = rx + i;
       let sx = (x + 0.5) * sxScale - 0.5;
       if (sx < 0) sx = 0;
       if (sx > iw - 1) sx = iw - 1;
@@ -49,7 +73,7 @@ export function scaleBilinear(img: GrayImage, dw: number, dh: number): Uint8Arra
       const fx = sx - x0;
       const top = gray[y0 * iw + x0] * (1 - fx) + gray[y0 * iw + x1] * fx;
       const bot = gray[y1 * iw + x0] * (1 - fx) + gray[y1 * iw + x1] * fx;
-      out[y * dw + x] = Math.round(top * (1 - fy) + bot * fy);
+      out[j * rw + i] = Math.round(top * (1 - fy) + bot * fy);
     }
   }
   return out;

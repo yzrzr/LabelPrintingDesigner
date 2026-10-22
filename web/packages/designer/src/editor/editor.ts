@@ -1,4 +1,6 @@
 import {
+  assertImagePayload,
+  assignUniqueIds,
   buildTestBundle,
   createElement,
   createTemplate,
@@ -18,11 +20,13 @@ import {
   sampleDataFromVariables,
   toRfc3339,
   uniqueId,
+  validateSchema,
   validateTemplate,
   type ChangeEvent,
   type DisplayUnit,
   type ElementType,
   type EvalScope,
+  type Asset,
   type FontRef,
   type GrayImage,
   type Issue,
@@ -102,7 +106,7 @@ interface ClipboardPayload {
 }
 
 export interface EditorEnv {
-  /** Decode an image URL into gray pixels (browser: <img> + canvas). */
+  /** Decode an image URL into gray pixels (pure JS, not canvas). */
   loadImage?: (src: string) => Promise<GrayImage>;
   now?: () => Date;
 }
@@ -278,7 +282,11 @@ export class Editor {
   }
 
   private onHistoryChange(e: ChangeEvent<LabelTemplate>) {
+    const prev = this.template.value;
     this.template.value = e.state;
+    if (prev && prev !== e.state && (prev.printProfile !== e.state.printProfile || prev.assets !== e.state.assets || prev.dataBinding !== e.state.dataBinding)) {
+      this.renderVersion.value++;
+    }
     if (e.source !== 'edit') this.reconcileSelection();
     this.syncFlags();
     this.events.emit('change', { template: e.state, patches: e.patches, source: e.source });
@@ -320,6 +328,44 @@ export class Editor {
   markSaved() {
     this.history.markSaved();
     this.syncFlags();
+  }
+
+  /**
+   * Replace fields on one element. `id` and `type` cannot change.
+   * The merged element must pass the template schema, otherwise the edit is refused.
+   */
+  updateElement(id: string, patch: Partial<LabelElement>): boolean {
+    if (this.readonly) return false;
+    let current: LabelElement | undefined;
+    walkElements(this.template.value.elements, (el) => {
+      if (el.id === id) current = el;
+    });
+    if (!current) return false;
+    const target = current;
+    const src = deepClone(patch) as Partial<LabelElement>;
+    delete (src as { id?: unknown }).id;
+    delete (src as { type?: unknown }).type;
+    const next = deepClone(target);
+    Object.assign(next, src);
+    next.id = target.id;
+    next.type = target.type;
+    const probe = createTemplate({ width: this.template.value.page.width, height: this.template.value.page.height });
+    probe.elements = [next];
+    const errors = validateSchema(probe).filter((e) => e.path.startsWith('/elements'));
+    if (errors.length) {
+      this.toast(`元素未通过校验：${errors[0]!.message}`, 'error');
+      return false;
+    }
+    this.editElements(
+      [id],
+      (el) => {
+        Object.assign(el, src);
+        el.id = target.id;
+        el.type = target.type;
+      },
+      { label: '修改元素' },
+    );
+    return true;
   }
 
   // ---------------------------------------------------------------------------
@@ -416,8 +462,7 @@ export class Editor {
     for (const src of els) {
       if (c.list && src.type === 'list') continue;
       const el = deepClone(src);
-      el.id = uniqueId(el.id, taken);
-      taken.add(el.id);
+      assignUniqueIds(el, taken);
       added.push(el);
     }
     if (!added.length) return [];
@@ -681,11 +726,24 @@ export class Editor {
     const els = deepClone(p.elements).map((e) => ({ ...e, x: r2(e.x - c.origin.x + offset), y: r2(e.y - c.origin.y + offset), locked: undefined }));
     for (const e of els) delete (e as Partial<LabelElement>).locked;
     const missing = Object.entries(p.assets ?? {}).filter(([k]) => !this.template.value.assets?.[k]);
-    if (missing.length) {
+    const accepted: [string, Asset][] = [];
+    for (const [k, v] of missing) {
+      if (!v.data) {
+        accepted.push([k, v]);
+        continue;
+      }
+      try {
+        const { mime } = assertImagePayload(v.data);
+        accepted.push([k, { ...v, type: 'image', mime }]);
+      } catch (e) {
+        this.toast(`图片资源 ${k} 未粘贴：${e instanceof Error ? e.message : String(e)}`, 'error');
+      }
+    }
+    if (accepted.length) {
       this.history.begin('粘贴');
       this.edit((d) => {
         d.assets ??= {};
-        for (const [k, v] of missing) d.assets[k] = v;
+        for (const [k, v] of accepted) d.assets[k] = v;
       });
       this.insertElements(els);
       this.history.commit();
@@ -844,7 +902,7 @@ export class Editor {
     const rows = 3;
     const height = rowH * (rows + 1);
     const list: ListElement = {
-      id: 'list',
+      id: uniqueId('list', collectIds(this.template.value.elements)),
       type: 'list',
       name: group.label ?? group.key,
       x: m.left ?? 0,
@@ -1054,7 +1112,11 @@ export class Editor {
     const t = deepClone(this.template.value);
     t.meta = { ...(t.meta ?? {}), updatedAt: toRfc3339(this.now(), 0).replace('+00:00', 'Z'), generator: GENERATOR, requiredVariables: referencedVariables(t) };
     if (this.variables.value.length) t.variableSchema = deepClone(this.variables.value);
-    t.fonts = this.usedFontRefs(t);
+    const used = this.usedFontRefs(t);
+    const kept = [...(t.fonts ?? [])];
+    const have = new Set(kept.map((f) => f.family));
+    for (const f of used) if (!have.has(f.family)) kept.push(f);
+    t.fonts = kept;
     return t;
   }
 
@@ -1072,7 +1134,7 @@ export class Editor {
     });
     const seen = new Set(issues.map((i) => `${i.code}|${i.elementId ?? ''}|${i.message}`));
     for (const w of this.renderWarnings.value) {
-      const level: Issue['level'] = w.code === 'barcode-invalid' || w.code === 'expression-error' || w.code === 'image-failed' ? 'error' : 'warning';
+      const level: Issue['level'] = w.code === 'barcode-invalid' || w.code === 'expression-error' || w.code === 'image-load-failed' || w.code === 'render-error' ? 'error' : 'warning';
       const k = `${w.code}|${w.elementId ?? ''}|${w.message}`;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -1096,12 +1158,13 @@ export class Editor {
   async save(): Promise<boolean> {
     if (this.options.features?.save === false) return false;
     this.exitTextEdit();
+    const savedVersion = this.history.version;
     const template = this.exportTemplate();
     const results = this.events.emit('save', { template });
     try {
       const values = await Promise.all(results);
       if (values.some((v) => v === false)) return false;
-      this.markSaved();
+      if (this.history.version === savedVersion) this.markSaved();
       return true;
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);

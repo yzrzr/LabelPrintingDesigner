@@ -46,31 +46,24 @@ export function importTemplate(input: string | unknown): ImportResult {
   return { template, notes };
 }
 
-/** Rename duplicate ids (top level unique; list children unique within their list). */
+/** Rename duplicate ids so every id in the tree, including list children, is globally unique. */
 export function repairIds(elements: LabelElement[]): string[] {
   const notes: string[] = [];
   const taken = new Set<string>();
-  for (const el of elements) {
-    if (taken.has(el.id)) {
-      const old = el.id;
-      el.id = uniqueId(old, taken);
-      notes.push(`元素 ID 重复：${old} 已重命名为 ${el.id}`);
-    }
-    taken.add(el.id);
-    if (el.type === 'list') {
-      const inner = new Set<string>();
-      for (const sec of [el.props.header, el.props.row, el.props.footer]) {
-        for (const c of sec?.elements ?? []) {
-          if (inner.has(c.id)) {
-            const old = c.id;
-            c.id = uniqueId(old, inner);
-            notes.push(`列表 ${el.id} 内元素 ID 重复：${old} 已重命名为 ${c.id}`);
-          }
-          inner.add(c.id);
-        }
+  const walk = (els: LabelElement[], listId?: string) => {
+    for (const el of els) {
+      if (taken.has(el.id)) {
+        const old = el.id;
+        el.id = uniqueId(old, taken);
+        notes.push(listId ? `列表 ${listId} 内元素 ID 重复：${old} 已重命名为 ${el.id}` : `元素 ID 重复：${old} 已重命名为 ${el.id}`);
+      }
+      taken.add(el.id);
+      if (el.type === 'list') {
+        for (const sec of [el.props.header, el.props.row, el.props.footer]) walk(sec?.elements ?? [], el.id);
       }
     }
-  }
+  };
+  walk(elements);
   return notes;
 }
 

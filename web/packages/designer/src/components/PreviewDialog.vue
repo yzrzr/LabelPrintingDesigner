@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { renderLabel, type RenderOutput } from '@labelkit/core';
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { bitmapToCanvas, canvasToPng, downloadBlob, safeFileName } from '../editor/browser';
 import { useEditor } from './context';
 import Icon from './Icon.vue';
@@ -15,19 +15,32 @@ const thermal = ref(true);
 const host = ref<HTMLDivElement | null>(null);
 const view = ref<HTMLCanvasElement | null>(null);
 
+let seq = 0;
+let renderTimer: ReturnType<typeof setTimeout> | null = null;
+
 async function render() {
+  const mine = ++seq;
   loading.value = true;
   error.value = '';
   try {
-    out.value = await renderLabel(ed.template.value, ed.testData.value, { fonts: ed.fonts, images: ed.images, now: ed.now() });
-    if (index.value >= out.value.pages.length) index.value = 0;
+    const result = await renderLabel(ed.template.value, ed.testData.value, { fonts: ed.fonts, images: ed.images, now: ed.now() });
+    if (mine !== seq) return;
+    out.value = result;
+    if (index.value >= result.pages.length) index.value = 0;
   } catch (e) {
+    if (mine !== seq) return;
     error.value = e instanceof Error ? e.message : String(e);
   } finally {
+    if (mine !== seq) return;
     loading.value = false;
     await nextTick();
     paint();
   }
+}
+
+function scheduleRender() {
+  if (renderTimer) clearTimeout(renderTimer);
+  renderTimer = setTimeout(() => void render(), 200);
 }
 
 const page = computed(() => out.value?.pages[index.value]);
@@ -60,9 +73,13 @@ function paint() {
 watch([index, scaleMode, thermal], paint);
 watch(
   () => [ed.template.value, ed.testData.value, ed.renderVersion.value],
-  () => void render(),
+  () => scheduleRender(),
 );
 onMounted(() => void render());
+onBeforeUnmount(() => {
+  seq++;
+  if (renderTimer) clearTimeout(renderTimer);
+});
 
 async function exportPng() {
   const o = out.value;
