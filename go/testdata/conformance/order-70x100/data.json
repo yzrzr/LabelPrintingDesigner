@@ -1,0 +1,20 @@
+{
+  "order": {
+    "orderNo": "SO202610210001",
+    "createdAt": "2026-10-21T09:30:00+08:00",
+    "totalAmount": 300.5,
+    "isUrgent": true
+  },
+  "items": [
+    {
+      "name": "无线鼠标",
+      "qty": 1,
+      "price": 99.5
+    },
+    {
+      "name": "机械键盘",
+      "qty": 2,
+      "price": 100.5
+    }
+  ]
+}

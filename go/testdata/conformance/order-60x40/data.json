@@ -1,0 +1,16 @@
+{
+  "order": {
+    "orderNo": "SO202610210001",
+    "createdAt": "2026-10-21T09:30:00+08:00",
+    "totalAmount": 99.5,
+    "isUrgent": true,
+    "receiver": {
+      "name": "张三",
+      "phone": "13812345678",
+      "address": "上海市浦东新区张江高科技园区碧波路 690 号 3 号楼 502 室（工作日送货）"
+    }
+  },
+  "items": [
+    { "name": "无线鼠标", "spec": "黑色", "qty": 1, "price": 99.5 }
+  ]
+}
