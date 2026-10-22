@@ -181,7 +181,7 @@
 ## 9. 图片
 
 - 源：`asset:<id>`（取 `assets[id].data` 或 `.url`）、`data:` URL、http(s) URL（由打印端下载，受超时、大小与域名限制）。`data:` 只接受 `image/png`、`image/jpeg`、`image/webp`、`image/gif` 的 base64；SVG 与其他类型拒绝。加载失败给出 `image-load-failed` 告警并跳过该元素（严格模式下报错）。
-- **解码**：忽略 ICC、gAMA、sRGB、cHRM 等色彩管理块，按文件中的原始分量解码（不预乘、不做伽马）。PNG 必须与此逐像素一致。JPEG 以 Go `image/jpeg` 对基线 JPEG（SOF0）的解码为基准；浏览器 canvas 预览不是一致性路径，打印与 `expected*.png` 以该基准为准。
+- **解码**：忽略 ICC、gAMA、sRGB、cHRM 等色彩管理块，按文件中的原始分量解码（不预乘、不做伽马）。PNG 必须与此逐像素一致。JPEG 以 Go `image/jpeg` 对基线 JPEG（SOF0）的解码为权威实现。设计器在用户上传 JPEG 时先解码并转存为 PNG 资产，预览和打印都读这份 PNG，两端逐像素一致。外部导入的模板如果已经带有 JPEG，设计器预览只作近似；打印与 `expected*.png` 仍以 Go `image/jpeg` 为准。浏览器 canvas 不是一致性路径。
 - 解码后先合成到白底（非预乘 8 位分量 c 与 alpha a）：`c' = (c × a + 255 × (255 − a) + 127) / 255`（整除），再转灰度：`Y = (299 R' + 587 G' + 114 B' + 500) / 1000`（8 位整数，整除）。`invert = true` 时在**缩放之前**对源图做 `Y = 255 − Y`。
 - 源图像素数 `iw × ih` 用 64 位计算。超过 §11 的像素上限或单边超过 16384 时报错 `image-too-large`，不解码。缩放后的 `dw`、`dh` 也用 64 位计算；任一维度非有限或不小于 2³¹ 时报错 `image-too-large`。**只计算可见区域的像素**（公式按目标像素独立），不得按 `dw × dh` 分配缓冲区。
 - 适配（目标尺寸 dw×dh，在外框内居中，偏移 `floor((w − dw) / 2)`、`floor((h − dh) / 2)`）：
@@ -209,11 +209,11 @@
 
 ## 11. 限额与告警
 
-超限是**错误**（不渲染该作业），不是截断后继续。两端使用下表的默认值和告警码。Go 的错误变量是 `label.ErrLimitExceeded`（与 `printer.ErrLimitExceeded` 是同一个值），渲染层和打印层都用 `%w` 包装。
+超限是**错误**（不渲染该作业），不是截断后继续。`dataBinding.copies` 的数字串不先夹到 MaxLabels：大于上限，或超出 int64 而无法用 64 位整数表示，都是 `limit-labels`（见 expression.md §6）。两端使用下表的默认值和告警码。Go 的错误变量是 `label.ErrLimitExceeded`（与 `printer.ErrLimitExceeded` 是同一个值），渲染层和打印层都用 `%w` 包装。
 
 | 限制 | 默认 | 超过时 |
 |---|---|---|
-| 作业标签数 MaxLabels（含每页份数） | 500 | 错误 `limit-labels` |
+| 作业标签数 MaxLabels（含每页份数，份数不先夹取） | 500 | 错误 `limit-labels` |
 | 每个列表的行数 MaxRowsPerList | 200 | 错误 `limit-rows` |
 | 单张位图像素数 widthDots × heightDots | 16 777 216 | 错误 `limit-bitmap` |
 | 源图像素数 | 4 000 000，且单边 ≤ 16384 | 错误 `image-too-large` |

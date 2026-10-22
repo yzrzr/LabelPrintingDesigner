@@ -221,6 +221,23 @@ describe('primitives', () => {
     expect(out.errors[0]?.code).toBe('limit-labels');
   });
 
+  it('a digit string above MaxLabels is limit-labels, and a literal 1e300 stays one copy', () => {
+    const over = createTemplate();
+    over.dataBinding = { copies: '501' };
+    const overOut = renderLabelSync(over, {}, { fonts: reg, now: NOW });
+    expect(overOut.pages).toEqual([]);
+    expect(overOut.errors[0]?.code).toBe('limit-labels');
+    expect(overOut.warnings).toEqual([]);
+
+    const literal = createTemplate();
+    literal.dataBinding = { copies: '1e300' };
+    const litOut = renderLabelSync(literal, {}, { fonts: reg, now: NOW });
+    expect(litOut.errors).toEqual([]);
+    expect(litOut.pages).toHaveLength(1);
+    expect(litOut.pages[0].copies).toBe(1);
+    expect(litOut.warnings.map((w) => w.code)).toEqual(['copies-invalid']);
+  });
+
   it('a list with more than 200 rows fails the job', () => {
     const el = createElement('list', { x: 1, y: 1 }, new Set());
     const t = createTemplate();

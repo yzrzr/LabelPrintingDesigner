@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { createTemplate, FontRegistry, parseCopies, renderLabel, renderLabelSync, renderTemplate, type LabelTemplate, type Warning } from '../src';
+import { createTemplate, FontRegistry, renderLabel, renderLabelSync, renderTemplate, type LabelTemplate, type Warning } from '../src';
 import { FIXTURES, fixtureNames, fonts, images } from './helpers';
 
 const NOW = '2026-10-21T10:00:00+08:00';
@@ -72,6 +72,7 @@ describe('expression cases (spec/fixtures/expr-cases.json)', () => {
       output?: string;
       input?: string;
       copies?: number;
+      error?: string;
       items?: unknown;
       outputs?: string[];
       warnings: string[];
@@ -79,13 +80,22 @@ describe('expression cases (spec/fixtures/expr-cases.json)', () => {
   };
 
   for (const c of doc.cases) {
-    it(c.name, () => {
+    it(c.name, async () => {
       const warnings: string[] = [];
       const warn = (w: Warning) => warnings.push(w.code);
       if (c.kind === 'copies') {
-        const parsed = parseCopies(c.input ?? '');
-        expect(parsed.copies).toBe(c.copies);
-        expect(parsed.invalid ? ['copies-invalid'] : []).toEqual(c.warnings);
+        const t = createTemplate({ width: 20, height: 15 });
+        t.dataBinding = { copies: c.input ?? '' };
+        const out = await renderLabel(t, {}, { fonts: new FontRegistry(), now: NOW, tzOffsetMinutes: TZ });
+        expect(out.warnings.map((w) => w.code)).toEqual(c.warnings);
+        if (c.error) {
+          expect(out.pages).toEqual([]);
+          expect(out.errors.map((e) => e.code)).toEqual([c.error]);
+          return;
+        }
+        expect(out.errors).toEqual([]);
+        expect(out.pages).toHaveLength(1);
+        expect(out.pages[0].copies).toBe(c.copies);
         return;
       }
       if (c.kind === 'perItem') {

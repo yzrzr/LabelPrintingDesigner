@@ -33,24 +33,30 @@ export interface RenderError {
   code?: string;
 }
 
+/** int64 max. A pure digit string above this cannot be a copy count (expression.md §6). */
+const INT64_MAX = 9223372036854775807n;
+
 /**
  * `dataBinding.copies` after interpolation (expression.md §6).
  * Empty is 1. Anything other than a decimal integer ≥ 1 is invalid (caller warns `copies-invalid` and uses 1).
- * Values above `maxLabels` clamp to `maxLabels`.
+ * A pure digit string above `maxLabels`, or above int64, sets `overLimit`: the caller reports `limit-labels`
+ * and renders nothing. The value is never clamped.
  */
-export function parseCopies(input: string, maxLabels = MAX_LABELS): { copies: number; invalid: boolean } {
+export function parseCopies(input: string, maxLabels = MAX_LABELS): { copies: number; invalid: boolean; overLimit: boolean } {
   const s = input.trim();
-  if (s === '') return { copies: 1, invalid: false };
-  if (!/^[0-9]+$/.test(s)) return { copies: 1, invalid: true };
+  if (s === '') return { copies: 1, invalid: false, overLimit: false };
+  if (!/^[0-9]+$/.test(s)) return { copies: 1, invalid: true, overLimit: false };
   let n: bigint;
   try {
     n = BigInt(s);
   } catch {
-    return { copies: 1, invalid: true };
+    return { copies: 1, invalid: true, overLimit: false };
   }
-  if (n < 1n) return { copies: 1, invalid: true };
-  if (n > BigInt(maxLabels)) return { copies: maxLabels, invalid: false };
-  return { copies: Number(n), invalid: false };
+  if (n < 1n) return { copies: 1, invalid: true, overLimit: false };
+  let cap = INT64_MAX;
+  if (Number.isSafeInteger(maxLabels) && maxLabels >= 1) cap = BigInt(maxLabels);
+  if (n > INT64_MAX || n > cap) return { copies: 1, invalid: false, overLimit: true };
+  return { copies: Number(n), invalid: false, overLimit: false };
 }
 
 export interface RenderedPage {
@@ -383,6 +389,9 @@ function renderLabelBody(t: LabelTemplate, data: unknown, opts: RenderOptions, d
         s = '1';
       }
       const parsed = parseCopies(s, maxLabels);
+      if (parsed.overLimit) {
+        throw new RenderLimitError('limit-labels', `份数超过 ${maxLabels} 张上限`);
+      }
       if (parsed.invalid) warn({ code: 'copies-invalid', message: `份数「${s.trim()}」不是整数，已按 1` });
       if (jobCopies > 0 && parsed.copies > Math.floor(maxLabels / jobCopies)) {
         throw new RenderLimitError('limit-labels', `份数 ${parsed.copies} × ${jobCopies} 超过 ${maxLabels} 张上限`);
