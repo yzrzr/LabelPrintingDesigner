@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { PNG } from 'pngjs';
-import { CachedImageProvider, FontRegistry, loadManifest, rgbaToGray, type FontManifest, type LabelTemplate } from '../src';
+import { CachedImageProvider, decodeImage, FontRegistry, loadManifest, type FontManifest, type LabelTemplate } from '../src';
 
 export const REPO = path.resolve(__dirname, '../../../..');
 export const FIXTURES = path.join(REPO, 'spec/fixtures');
@@ -26,10 +25,10 @@ export function fonts(): Promise<FontRegistry> {
 
 export function images() {
   return new CachedImageProvider(async (src) => {
-    const m = /^data:image\/png;base64,(.*)$/.exec(src);
-    if (!m) throw new Error('only png data urls in tests');
-    const png = PNG.sync.read(Buffer.from(m[1], 'base64'));
-    return rgbaToGray(png.data, png.width, png.height);
+    const m = /^data:image\/(?:png|jpeg|webp|gif);base64,(.*)$/i.exec(src);
+    if (!m) throw new Error('only png/jpeg/webp/gif data urls in tests');
+    const bytes = Uint8Array.from(Buffer.from(m[1], 'base64'));
+    return decodeImage(bytes);
   });
 }
 

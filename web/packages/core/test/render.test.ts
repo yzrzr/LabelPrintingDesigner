@@ -30,9 +30,10 @@ describe('fixtures', () => {
       const out = await render(fixture(n), fixtureData(n));
       expect(out.errors, n).toEqual([]);
       expect(out.pages.length, n).toBeGreaterThan(0);
-      // 70 mm → round(559.45) = 559 dots (layout-rules §1 formula; its prose example says 560)
-      expect(out.widthDots).toBe(n === 'order-70x100' ? 559 : 480);
-      expect(countBlack(out.pages[0].bitmap), n).toBeGreaterThan(500);
+      // 70 mm → round(559.45) = 559 dots (layout-rules §1 formula; its prose example says 560).
+      // image-decode is a 30 mm strip of raw samples, not a 60 mm label.
+      expect(out.widthDots).toBe(n === 'order-70x100' ? 559 : n === 'image-decode' ? 240 : 480);
+      if (n !== 'image-decode') expect(countBlack(out.pages[0].bitmap), n).toBeGreaterThan(500);
     }
   });
 
@@ -191,5 +192,41 @@ describe('primitives', () => {
     }
     (t.elements[1] as { props: { src: string } }).props.src = 'https://example.com/a.png';
     expect(validateSchema(t)).toEqual([]);
+  });
+
+  it('a list source that is not an array fails the job', () => {
+    const el = createElement('list', { x: 1, y: 1 }, new Set());
+    const t = createTemplate();
+    t.elements = [el];
+    const out = renderLabelSync(t, { items: { a: 1 } }, { fonts: reg, now: NOW });
+    expect(out.pages).toEqual([]);
+    expect(out.errors[0]?.code).toBe('list-source');
+  });
+
+  it('perItem of a non-array warns list-source and prints nothing', () => {
+    const t = createTemplate();
+    t.dataBinding = { mode: 'perItem', source: 'items', itemAlias: 'item' };
+    const out = renderLabelSync(t, { items: { not: 'array' } }, { fonts: reg, now: NOW });
+    expect(out.pages).toEqual([]);
+    expect(out.warnings.map((w) => w.code)).toContain('list-source');
+    expect(out.errors).toEqual([]);
+  });
+
+  it('copies times printProfile.copies above MaxLabels is an error, not a truncated job', () => {
+    const t = createTemplate();
+    t.printProfile = { ...t.printProfile, copies: 200 };
+    t.dataBinding = { copies: '3' };
+    const out = renderLabelSync(t, {}, { fonts: reg, now: NOW });
+    expect(out.pages).toEqual([]);
+    expect(out.errors[0]?.code).toBe('limit-labels');
+  });
+
+  it('a list with more than 200 rows fails the job', () => {
+    const el = createElement('list', { x: 1, y: 1 }, new Set());
+    const t = createTemplate();
+    t.elements = [el];
+    const out = renderLabelSync(t, { items: Array.from({ length: 201 }, () => ({})) }, { fonts: reg, now: NOW });
+    expect(out.pages).toEqual([]);
+    expect(out.errors[0]?.code).toBe('limit-rows');
   });
 });

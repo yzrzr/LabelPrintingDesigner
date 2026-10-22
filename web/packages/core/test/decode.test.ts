@@ -116,7 +116,7 @@ describe('image decode', () => {
     for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) expect(region[j * 4 + i]).toBe(full[(3 + j) * 8 + 2 + i]);
   });
 
-  it('refuses a cover scale whose full target exceeds the pixel cap', () => {
+  it('cover of a thin image allocates only the visible box', () => {
     const t = createTemplate({ width: 60, height: 40 });
     const el = createElement('image', { x: 0, y: 0 }, new Set());
     el.width = 60;
@@ -125,9 +125,19 @@ describe('image decode', () => {
     t.elements = [el];
     const gray = new Uint8Array(5000);
     const out = renderLabelSync(t, {}, { fonts: new FontRegistry(), images: memImages('mem:thin', 1, 5000, gray), irPayloads: false });
-    expect(out.warnings.some((w) => w.code === 'image-load-failed')).toBe(true);
-    expect(out.errors.some((e) => e.message.includes('上限'))).toBe(true);
-    expect(out.pages[0]?.ops.filter((op) => op.op === 'bitmap')).toHaveLength(0);
+    expect(out.errors).toEqual([]);
+    const op = out.pages[0]?.ops.find((o) => o.op === 'bitmap');
+    expect(Number(op?.w) * Number(op?.h)).toBe(480 * 320);
+  });
+
+  it('rejects a source image past the edge cap as image-too-large', () => {
+    const t = createTemplate({ width: 60, height: 40 });
+    const el = createElement('image', { x: 0, y: 0 }, new Set());
+    el.props = { src: 'mem:wide', fit: 'contain', dither: 'none' };
+    t.elements = [el];
+    const out = renderLabelSync(t, {}, { fonts: new FontRegistry(), images: memImages('mem:wide', 16385, 1, new Uint8Array(16385)), irPayloads: false });
+    expect(out.pages).toEqual([]);
+    expect(out.errors[0]?.code).toBe('image-too-large');
   });
 
   it('treats an unknown fit as contain and crops cover to the element box', () => {

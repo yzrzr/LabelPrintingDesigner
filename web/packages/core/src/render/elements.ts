@@ -18,7 +18,7 @@ import type {
 } from '../model/types';
 import { mmToDots, mmToDotsMin1, ptToDots, roundHalfAway } from '../units';
 import { binarize, scaleBilinear, type ImageProvider } from './image';
-import { exceedsPixels, MAX_SCALED_PIXELS } from './limits';
+import { exceedsPixels, ImageDecodeError, RenderLimitError, scaledDimTooLarge } from './limits';
 import { LocalMask, placeMask, type PageMask } from './mask';
 import { CoverageRasterizer, fillPolygon } from './rasterizer';
 import type { IrOp } from './ir';
@@ -33,6 +33,8 @@ export interface RenderContext {
   warn: (w: Warning) => void;
   /** Include IR raster/bitmap payloads (base64). Default true. */
   irPayloads?: boolean;
+  /** List row cap (layout-rules §11). Default 200. */
+  maxRows?: number;
 }
 
 export interface ElementResult {
@@ -86,6 +88,7 @@ export function renderElement(el: LabelElement, origin: { x: number; y: number }
         return { mask: null, ops: [] };
     }
   } catch (e) {
+    if (e instanceof RenderLimitError) throw e;
     if (e instanceof ExprError || e instanceof BarcodeError) {
       warn({ code: e instanceof ExprError ? 'expression-error' : 'barcode-invalid', message: e.message });
       return { mask: null, ops: [], error: e.message };
@@ -611,6 +614,10 @@ function renderImage(el: ImageElement, origin: { x: number; y: number }, ctx: Re
   const img = ctx.images?.get(src);
   if (img === undefined) return { mask: null, ops: [], pending: true };
   if (img === null) {
+    const fail = ctx.images?.failure?.(src);
+    if (fail instanceof ImageDecodeError && fail.code === 'image-too-large') {
+      throw new RenderLimitError('image-too-large', fail.message, el.id);
+    }
     ctx.warn({ code: 'image-load-failed', message: '图片加载失败' });
     return { mask: null, ops: [], error: '图片加载失败' };
   }
@@ -644,10 +651,10 @@ function renderImage(el: ImageElement, origin: { x: number; y: number }, ctx: Re
   const vy1 = Math.min(box.h, offY + dh);
   const vw = Math.max(0, vx1 - vx0);
   const vh = Math.max(0, vy1 - vy0);
+  if (exceedsPixels(iw, ih)) throw new RenderLimitError('image-too-large', `图片尺寸超出上限（${iw}×${ih}）`, el.id);
   if (!vw || !vh) return { mask: null, ops: [] };
-  if (exceedsPixels(iw, ih) || exceedsPixels(dw, dh, MAX_SCALED_PIXELS)) {
-    ctx.warn({ code: 'image-load-failed', message: '图片尺寸超出上限' });
-    return { mask: null, ops: [], error: '图片尺寸超出上限' };
+  if (scaledDimTooLarge(dw) || scaledDimTooLarge(dh)) {
+    throw new RenderLimitError('image-too-large', `图片缩放尺寸超出上限（${dw}×${dh}）`, el.id);
   }
   const scaled = scaleBilinear({ width: iw, height: ih, gray }, dw, dh, { x: vx0 - offX, y: vy0 - offY, w: vw, h: vh });
   const threshold = p.threshold ?? ctx.template.printProfile?.threshold ?? 128;

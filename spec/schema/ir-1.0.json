@@ -45,7 +45,7 @@
       "required": ["code", "message"],
       "properties": {
         "code": {
-          "description": "font-fallback / font-missing-glyph / font-weight-fallback / font-style-unsupported / text-overflow / image-load-failed / barcode-overflow / variable-missing / feature-unsupported 等。",
+          "description": "见 layout-rules §11：font-fallback、font-missing-glyph、font-weight-fallback、font-style-unsupported、font-fingerprint-mismatch、text-overflow、image-load-failed、barcode-overflow、variable-missing、filter-type、filter-input、copies-invalid、list-source、feature-unsupported 等。",
           "type": "string"
         },
         "message": { "type": "string" },

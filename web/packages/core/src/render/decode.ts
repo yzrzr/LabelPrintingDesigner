@@ -8,7 +8,7 @@ import { convertIndexedToRgb, decode as decodePng, type DecodedPng } from 'fast-
 import { decode as decodeJpeg } from 'jpeg-js';
 import { GifReader } from 'omggif';
 import { rgbaToGray, type GrayImage } from './image';
-import { exceedsPixels, ImageDecodeError, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from './limits';
+import { exceedsPixels, ImageDecodeError, MAX_DATA_URL_CHARS, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from './limits';
 
 export type ImageMime = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
 
@@ -63,6 +63,10 @@ function pixelLimitMessage(): string {
   return `图片像素数超出 ${MAX_IMAGE_PIXELS} 的上限`;
 }
 
+function rejectPixels(w: number, h: number) {
+  if (exceedsPixels(w, h)) throw new ImageDecodeError(pixelLimitMessage(), 'image-too-large');
+}
+
 function assertByteLength(bytes: Uint8Array) {
   if (bytes.byteLength > MAX_IMAGE_BYTES) throw new ImageDecodeError(byteLimitMessage());
 }
@@ -76,7 +80,7 @@ function sampleAt(data: DecodedPng['data'], depth: number, index: number): numbe
 function pngToRgba(png: DecodedPng): Uint8Array {
   const w = png.width;
   const h = png.height;
-  if (exceedsPixels(w, h)) throw new ImageDecodeError(pixelLimitMessage());
+  rejectPixels(w, h);
   const n = w * h;
   if (png.palette) {
     const expanded = convertIndexedToRgb(png);
@@ -133,7 +137,7 @@ function assertPngHeader(bytes: Uint8Array) {
   if (type !== 'IHDR') return;
   const w = readU32(bytes, 16);
   const h = readU32(bytes, 20);
-  if (exceedsPixels(w, h)) throw new ImageDecodeError(pixelLimitMessage());
+  rejectPixels(w, h);
 }
 
 function decodePngBytes(bytes: Uint8Array): GrayImage {
@@ -159,7 +163,7 @@ function decodeJpegBytes(bytes: Uint8Array): GrayImage {
   } catch (e) {
     throw new ImageDecodeError(e instanceof Error ? `JPEG 解码失败：${e.message}` : 'JPEG 解码失败');
   }
-  if (exceedsPixels(raw.width, raw.height)) throw new ImageDecodeError(pixelLimitMessage());
+  rejectPixels(raw.width, raw.height);
   const data = raw.data instanceof Uint8Array ? raw.data : new Uint8Array(raw.data);
   return rgbaToGray(data, raw.width, raw.height);
 }
@@ -171,7 +175,7 @@ function decodeGifBytes(bytes: Uint8Array): GrayImage {
   } catch (e) {
     throw new ImageDecodeError(e instanceof Error ? `GIF 解码失败：${e.message}` : 'GIF 解码失败');
   }
-  if (exceedsPixels(reader.width, reader.height)) throw new ImageDecodeError(pixelLimitMessage());
+  rejectPixels(reader.width, reader.height);
   const rgba = new Uint8Array(reader.width * reader.height * 4);
   try {
     reader.decodeAndBlitFrameRGBA(0, rgba);
@@ -199,7 +203,7 @@ async function decodeWebpBytes(bytes: Uint8Array): Promise<GrayImage> {
     const decode = mod.default;
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     const image = await decode(buffer);
-    if (exceedsPixels(image.width, image.height)) throw new ImageDecodeError(pixelLimitMessage());
+    rejectPixels(image.width, image.height);
     return rgbaToGray(image.data, image.width, image.height);
   } catch (e) {
     if (e instanceof ImageDecodeError) throw e;
@@ -254,7 +258,7 @@ export function dataUrlToBytes(url: string): Uint8Array {
  * WebP is sniffed here and decoded by `decodeImage` (upload and preview).
  */
 export function assertImagePayload(dataUrl: string): { mime: ImageMime; bytes: Uint8Array } {
-  if (dataUrl.length > MAX_IMAGE_BYTES * 2) throw new ImageDecodeError(byteLimitMessage());
+  if (dataUrl.length > MAX_DATA_URL_CHARS) throw new ImageDecodeError(`图片 data URL 超过 ${MAX_DATA_URL_CHARS} 个字符`, 'image-too-large');
   const bytes = dataUrlToBytes(dataUrl);
   assertByteLength(bytes);
   const mime = sniffImage(bytes);

@@ -354,10 +354,71 @@ export function collectPaths(src: string | undefined): string[] {
 
 type FilterFn = (v: unknown, args: Literal[], scope: EvalScope, raw: string) => unknown;
 
-function toNumber(v: unknown): number | null {
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  if (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) return Number(v);
+const MAX_FILTER_INT = 2_147_483_647;
+
+/** Finite number, or a string Go's ParseFloat accepts. Empty, NaN and Inf are rejected. */
+function toFloat(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (s === '' || /x/i.test(s)) return null;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  }
   return null;
+}
+
+function numberWarnCode(v: unknown): 'filter-input' | 'filter-type' {
+  return typeof v === 'string' || typeof v === 'number' ? 'filter-input' : 'filter-type';
+}
+
+/** Integer filter argument. Missing → def. Wrong type → filter-type. Out of int32 → filter-input. */
+function argInt(args: Literal[], i: number, def: number, scope: EvalScope): { n: number; ok: boolean } {
+  if (i >= args.length || args[i] == null) return { n: def, ok: false };
+  const v = args[i];
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v) || v > MAX_FILTER_INT || v < -MAX_FILTER_INT) {
+      scope.warn?.({ code: 'filter-input', message: '整数参数超出范围' });
+      return { n: def, ok: false };
+    }
+    return { n: Math.trunc(v), ok: true };
+  }
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (!/^-?[0-9]+$/.test(s)) {
+      scope.warn?.({ code: 'filter-input', message: `整数参数无效：${s}` });
+      return { n: def, ok: false };
+    }
+    const n = Number(s);
+    if (!Number.isSafeInteger(n) || n > MAX_FILTER_INT || n < -MAX_FILTER_INT) {
+      scope.warn?.({ code: 'filter-input', message: `整数参数无效：${s}` });
+      return { n: def, ok: false };
+    }
+    return { n, ok: true };
+  }
+  scope.warn?.({ code: 'filter-type', message: '整数参数类型不对' });
+  return { n: def, ok: false };
+}
+
+function decimals(args: Literal[], i: number, def: number, scope: EvalScope): number {
+  const { n } = argInt(args, i, def, scope);
+  if (n < 0) {
+    scope.warn?.({ code: 'filter-input', message: `小数位 ${n} 已夹到 0` });
+    return 0;
+  }
+  if (n > 20) {
+    scope.warn?.({ code: 'filter-input', message: `小数位 ${n} 已夹到 20` });
+    return 20;
+  }
+  return n;
+}
+
+/** Empty fill uses def; more than one code point keeps the first. */
+function fillChar(args: Literal[], i: number, def: string): string {
+  if (i >= args.length || args[i] == null) return def;
+  const s = String(args[i]);
+  if (s === '') return def;
+  return Array.from(s)[0] || def;
 }
 
 function str(v: unknown): string {
@@ -405,31 +466,31 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function numericFilter(name: string, fn: (n: number, args: Literal[]) => string): FilterFn {
-  return (v, args, scope) => {
-    const n = toNumber(v);
+export const FILTERS: Record<string, FilterFn> = {
+  number: (v, args, scope) => {
+    const n = toFloat(v);
     if (n === null) {
-      if (v !== null && v !== undefined && v !== '')
-        scope.warn?.({ code: 'filter-type', message: `${name} 需要数字：${str(v)}` });
+      if (v !== null && v !== undefined) scope.warn?.({ code: numberWarnCode(v), message: `number 需要数字：${str(v)}` });
       return v;
     }
-    return fn(n, args);
-  };
-}
-
-export const FILTERS: Record<string, FilterFn> = {
-  number: numericFilter('number', (n, a) => formatFixed(n, Number(a[0] ?? 0), a[1] == null ? '' : String(a[1]))),
-  currency: numericFilter('currency', (n, a) => {
-    const symbol = a[0] == null ? '¥' : String(a[0]);
-    const body = formatFixed(Math.abs(n), Number(a[1] ?? 2));
+    return formatFixed(n, decimals(args, 0, 0, scope), args[1] == null ? '' : String(args[1]));
+  },
+  currency: (v, args, scope) => {
+    const n = toFloat(v);
+    if (n === null) {
+      if (v !== null && v !== undefined) scope.warn?.({ code: numberWarnCode(v), message: `currency 需要数字：${str(v)}` });
+      return v;
+    }
+    const symbol = args[0] == null ? '¥' : String(args[0]);
+    const body = formatFixed(Math.abs(n), decimals(args, 1, 2, scope));
     const neg = n < 0 && !/^[0.]*$/.test(body);
     return (neg ? '-' : '') + symbol + body;
-  }),
+  },
   date: (v, a, scope) => {
+    if (v === null || v === undefined || v === '') return v === '' ? '' : v;
     const d = parseDate(v, scope);
     if (!d) {
-      if (v !== null && v !== undefined && v !== '')
-        scope.warn?.({ code: 'filter-type', message: `date 无法解析：${str(v)}` });
+      scope.warn?.({ code: numberWarnCode(v), message: `date 无法解析：${str(v)}` });
       return v;
     }
     return formatDate(d, a[0] == null ? 'YYYY-MM-DD HH:mm:ss' : String(a[0]));
@@ -438,29 +499,42 @@ export const FILTERS: Record<string, FilterFn> = {
   upper: (v) => str(v).toUpperCase(),
   lower: (v) => str(v).toLowerCase(),
   trim: (v) => str(v).trim(),
-  substr: (v, a) => {
+  substr: (v, a, scope) => {
     const cps = codePoints(str(v));
-    const start = Math.max(0, Math.trunc(Number(a[0] ?? 0)));
-    const len = a[1] == null ? undefined : Math.max(0, Math.trunc(Number(a[1])));
-    return cps.slice(start, len === undefined ? undefined : start + len).join('');
+    let start = argInt(a, 0, 0, scope).n;
+    if (start < 0) start = 0;
+    if (start > cps.length) return '';
+    const len = argInt(a, 1, 0, scope);
+    let end = cps.length;
+    if (len.ok) {
+      const n = len.n < 0 ? 0 : len.n;
+      end = start + n;
+      if (end > cps.length) end = cps.length;
+    }
+    return cps.slice(start, end).join('');
   },
-  pad: (v, a) => {
+  pad: (v, a, scope) => {
     const s = str(v);
-    const len = Math.trunc(Number(a[0] ?? 0));
-    const ch = a[1] == null ? '0' : String(a[1]);
+    let n = argInt(a, 0, 0, scope).n;
+    if (n < 0) n = 0;
+    if (n > 1000) {
+      scope.warn?.({ code: 'filter-input', message: `pad 长度 ${n} 已夹到 1000` });
+      n = 1000;
+    }
+    const ch = fillChar(a, 1, '0');
     const cps = codePoints(s);
-    if (cps.length >= len || ch === '') return s;
-    const padCps = codePoints(ch);
-    const need = len - cps.length;
-    let out = '';
-    for (let i = 0; i < need; i++) out += padCps[i % padCps.length];
-    return out + s;
+    if (cps.length >= n) return s;
+    return ch.repeat(n - cps.length) + s;
   },
-  mask: (v, a) => {
+  mask: (v, a, scope) => {
     const cps = codePoints(str(v));
-    const ks = Math.max(0, Math.trunc(Number(a[0] ?? 0)));
-    const ke = Math.max(0, Math.trunc(Number(a[1] ?? 0)));
-    const ch = a[2] == null ? '*' : String(a[2]);
+    let ks = argInt(a, 0, 3, scope).n;
+    let ke = argInt(a, 1, 4, scope).n;
+    if (ks < 0) ks = 0;
+    if (ke < 0) ke = 0;
+    if (ks > cps.length) ks = cps.length;
+    if (ke > cps.length) ke = cps.length;
+    const ch = fillChar(a, 2, '*');
     if (cps.length <= ks + ke) return cps.join('');
     return cps.slice(0, ks).join('') + ch.repeat(cps.length - ks - ke) + cps.slice(cps.length - ke).join('');
   },
@@ -488,7 +562,7 @@ export function parseDate(v: unknown, scope: Pick<EvalScope, 'tzOffsetMinutes'> 
   if (typeof v === 'number' && Number.isFinite(v)) return fromEpoch(v, scope.tzOffsetMinutes);
   if (typeof v !== 'string') return null;
   const s = v.trim();
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(s);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/i.exec(s);
   if (!m) return null;
   const wall: WallTime = {
     year: +m[1],
@@ -498,10 +572,15 @@ export function parseDate(v: unknown, scope: Pick<EvalScope, 'tzOffsetMinutes'> 
     minute: m[5] ? +m[5] : 0,
     second: m[6] ? +m[6] : 0,
   };
-  if (wall.month < 1 || wall.month > 12 || wall.day < 1 || wall.day > 31 || wall.hour > 23 || wall.minute > 59 || wall.second > 60)
-    return null;
+  if (wall.hour > 23 || wall.minute > 59 || wall.second > 60 || !calendarDate(wall.year, wall.month, wall.day)) return null;
   // With an explicit zone the wall time in that zone is used as-is; without one it is local wall time.
   return wall;
+}
+
+function calendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1) return false;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
 
 function fromEpoch(ms: number, tz?: number): WallTime {

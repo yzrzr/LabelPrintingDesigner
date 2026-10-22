@@ -1,5 +1,5 @@
 // Image binarization, layout-rules §9.
-import { exceedsPixels, ImageDecodeError, MAX_SCALED_PIXELS } from './limits';
+import { exceedsPixels, ImageDecodeError, MAX_BITMAP_PIXELS, scaledDimTooLarge } from './limits';
 
 export interface GrayImage {
   width: number;
@@ -12,6 +12,8 @@ export interface ImageProvider {
   /** undefined: not loaded yet; null: failed. */
   get(src: string): GrayImage | null | undefined;
   load(src: string): Promise<GrayImage | null>;
+  /** Why `get` is null, when the loader reported a reason. */
+  failure?(src: string): unknown;
 }
 
 /** RGBA (non-premultiplied) → white-composited 8-bit gray, Y = (299R + 587G + 114B + 500) / 1000. */
@@ -43,7 +45,7 @@ export interface ScaleRegion {
  */
 export function scaleBilinear(img: GrayImage, dw: number, dh: number, region?: ScaleRegion): Uint8Array {
   const { width: iw, height: ih, gray } = img;
-  if (exceedsPixels(iw, ih) || exceedsPixels(dw, dh, MAX_SCALED_PIXELS)) throw new ImageDecodeError('图片尺寸超出上限');
+  if (exceedsPixels(iw, ih) || scaledDimTooLarge(dw) || scaledDimTooLarge(dh)) throw new ImageDecodeError('图片尺寸超出上限', 'image-too-large');
   const rx = region?.x ?? 0;
   const ry = region?.y ?? 0;
   const rw = region?.w ?? dw;
@@ -51,6 +53,7 @@ export function scaleBilinear(img: GrayImage, dw: number, dh: number, region?: S
   if (!Number.isInteger(rx) || !Number.isInteger(ry) || !Number.isInteger(rw) || !Number.isInteger(rh) || rx < 0 || ry < 0 || rw < 0 || rh < 0 || rx + rw > dw || ry + rh > dh) {
     throw new ImageDecodeError('缩放区域超出目标尺寸');
   }
+  if (rw > 0 && rh > Math.floor(MAX_BITMAP_PIXELS / rw)) throw new ImageDecodeError('图片尺寸超出上限', 'image-too-large');
   const out = new Uint8Array(rw * rh);
   if (!rw || !rh) return out;
   const sxScale = iw / dw;
@@ -128,6 +131,7 @@ export function binarize(
 /** Simple in-memory provider backed by an async loader. */
 export class CachedImageProvider implements ImageProvider {
   private cache = new Map<string, GrayImage | null>();
+  private failures = new Map<string, unknown>();
   private pending = new Map<string, Promise<GrayImage | null>>();
 
   constructor(private loader: (src: string) => Promise<GrayImage>, private onLoaded?: (src: string) => void) {}
@@ -138,13 +142,23 @@ export class CachedImageProvider implements ImageProvider {
     return undefined;
   }
 
+  failure(src: string): unknown {
+    return this.failures.get(src);
+  }
+
   load(src: string): Promise<GrayImage | null> {
     if (this.cache.has(src)) return Promise.resolve(this.cache.get(src)!);
     let p = this.pending.get(src);
     if (!p) {
       p = this.loader(src).then(
-        (img) => img,
-        () => null,
+        (img) => {
+          this.failures.delete(src);
+          return img;
+        },
+        (err) => {
+          this.failures.set(src, err);
+          return null;
+        },
       );
       p.then((img) => {
         this.cache.set(src, img);

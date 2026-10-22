@@ -31,7 +31,7 @@
               "file": { "type": "string", "description": "Go 端文件名。" },
               "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
               "format": { "enum": ["truetype", "opentype"] },
-              "collectionIndex": { "type": "integer", "minimum": 0 }
+              "collectionIndex": { "type": "integer", "minimum": 0, "maximum": 0, "description": "1.0 不支持 TTC。缺省或 0；字体文件不得是 ttcf，读取端必须拒绝。" }
             },
             "anyOf": [{ "required": ["url"] }, { "required": ["file"] }]
           }

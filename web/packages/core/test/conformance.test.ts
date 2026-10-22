@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { renderLabel, type LabelTemplate } from '../src';
+import { createTemplate, FontRegistry, parseCopies, renderLabel, renderLabelSync, renderTemplate, type LabelTemplate, type Warning } from '../src';
 import { FIXTURES, fixtureNames, fonts, images } from './helpers';
 
 const NOW = '2026-10-21T10:00:00+08:00';
@@ -61,6 +61,62 @@ function readPng(file: string): { w: number; h: number; bits: Uint8Array } {
   for (let i = 0; i < bits.length; i++) bits[i] = png.data[i * 4] < 128 ? 1 : 0;
   return { w: png.width, h: png.height, bits };
 }
+
+describe('expression cases (spec/fixtures/expr-cases.json)', () => {
+  const doc = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'expr-cases.json'), 'utf8')) as {
+    cases: Array<{
+      name: string;
+      kind?: string;
+      template?: string;
+      data?: unknown;
+      output?: string;
+      input?: string;
+      copies?: number;
+      items?: unknown;
+      outputs?: string[];
+      warnings: string[];
+    }>;
+  };
+
+  for (const c of doc.cases) {
+    it(c.name, () => {
+      const warnings: string[] = [];
+      const warn = (w: Warning) => warnings.push(w.code);
+      if (c.kind === 'copies') {
+        const parsed = parseCopies(c.input ?? '');
+        expect(parsed.copies).toBe(c.copies);
+        expect(parsed.invalid ? ['copies-invalid'] : []).toEqual(c.warnings);
+        return;
+      }
+      if (c.kind === 'perItem') {
+        const items = c.items;
+        if (!Array.isArray(items)) {
+          const t = createTemplate({ width: 40, height: 30 });
+          t.dataBinding = { mode: 'perItem', source: 'items', itemAlias: 'item' };
+          const out = renderLabelSync(t, { items }, { fonts: new FontRegistry(), now: NOW, tzOffsetMinutes: TZ });
+          expect(out.pages).toHaveLength(0);
+          expect(out.warnings.map((w) => w.code)).toEqual(c.warnings);
+          return;
+        }
+        const outputs = items.map((item, i) =>
+          renderTemplate(c.template ?? '', {
+            data: {},
+            locals: { item },
+            system: { $now: NOW, $index: i + 1, $count: items.length },
+            tzOffsetMinutes: TZ,
+            warn,
+          }),
+        );
+        expect(outputs).toEqual(c.outputs);
+        expect(warnings).toEqual(c.warnings);
+        return;
+      }
+      const output = renderTemplate(c.template ?? '', { data: c.data ?? {}, system: { $now: NOW }, tzOffsetMinutes: TZ, warn });
+      expect(output).toBe(c.output);
+      expect(warnings).toEqual(c.warnings);
+    });
+  }
+});
 
 describe('M6 consistency with Go baselines', () => {
   const all = cases();
