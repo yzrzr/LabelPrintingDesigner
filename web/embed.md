@@ -73,7 +73,7 @@ import { defineLabelDesignerElement } from '@labelkit/designer/element';
 defineLabelDesignerElement();
 ```
 
-`el.designer` 要等元素连上文档之后的下一个微任务才有。在 `define` / import 之后、这个微任务之前设置 `el.options` 有效：`connectedCallback` 把挂载放进微任务，同一轮同步代码里写入的 `options` 会进首次挂载。`host-demo` 就是这个顺序。
+`el.designer` 要等元素连上文档之后的下一个微任务才有。在 `define` / import 之后、这个微任务之前设置 `el.options` 有效：`connectedCallback` 把挂载放进微任务，同一轮同步代码里写入的 `options` 会进首次挂载。`host-demo` 就是这个顺序。这之前一旦 `await`，微任务会先跑完；`features`、`presets`、`assets`、`layout` 就进不了首次挂载（见「挂载之后」）。
 
 HTML 属性只有：`mode`（`design` / `preview` / `readonly`）、`unit`（`mm` / `inch` / `dot`）、`layout`（`auto` / `desktop` / `touch`）、`fonts-manifest`、`fonts-base`。变量、模板、模板库用 JS 属性 `options` / `template` / `variables` / `sampleData`，不能写成 HTML attribute。
 
@@ -121,7 +121,7 @@ props：`options`、`template`、`variables`、`sampleData`（模板里写 `samp
 
 `options` 只在挂载时展开一次。之后组件会跟着更新的只有 `template`、`variables`、`sampleData`、`mode`。`features`、`presets`、`assets`、`layout`、`fonts`、`templateLibrary` 要写在初次传入的 `options` 里；挂载后再改这份对象不会进设计器。
 
-**Vue 的 `@save` 不能表示保存成败。** [`vue.ts`](packages/designer/src/vue.ts) 里是 `d.on(name, (p) => emit(name, p))`。Vue 3 的 `emit` 不返回监听函数的返回值，所以 `editor.save()` 等到的是 `undefined`，接着就会 `markSaved()`。`@save` 里 `return false`、返回被拒绝的 Promise、或者抛错，设计器都会把模板标成已保存。`v-model:template` 也会在这时更新，那只说明设计器导出了当前模板，不说明宿主已经写完后端。
+**Vue 的 `@save` 不能表示保存成败。** 回调参数就是 `{ template }`，不是 `CustomEvent`，没有 `detail`，也没有 `waitUntil`。从 Web Component 示例抄 `e.detail.template` 会得到 `undefined`。[`vue.ts`](packages/designer/src/vue.ts) 里是 `d.on(name, (p) => emit(name, p))`。Vue 3 的 `emit` 不返回监听函数的返回值，所以 `editor.save()` 等到的是 `undefined`，接着就会 `markSaved()`。`@save` 里 `return false`、返回被拒绝的 Promise、或者抛错，设计器都会把模板标成已保存。`v-model:template` 也会在这时更新，那只说明设计器导出了当前模板，不说明宿主已经写完后端。
 
 保存可能失败时，用 Web Component 的 `waitUntil`，或在自己的页面里用 JS API 的 `on('save')`。
 
@@ -218,7 +218,7 @@ async function saveTemplate(t) {
 | 没人调用 `waitUntil` | 把当前版本标成已保存 |
 | Promise 的结果里有 `false` | 保持未保存。不弹失败提示，宿主自己提示。`host-demo` 走这条 |
 | Promise 拒绝 | 保持未保存，toast「保存失败：」加上错误信息，并发送 `error` 事件 |
-| 监听函数本身同步抛错 | 异常被记到控制台，这次保存仍会标成已保存。已经调用过的 `waitUntil` 也不会被等待 |
+| 监听函数同步抛错 | 不会取消已经调用的 `waitUntil`。浏览器把异常报到控制台，`dispatchEvent` 不会再把异常抛出来，设计器的事件分发器接不住。已经收进数组的 Promise 仍会被等：结果里有 `false` 就保持未保存，拒绝就 toast「保存失败：」并发 `error`。还没调用 `waitUntil` 就抛、数组仍是空的，这次才会被标成已保存 |
 
 `fetch` 在 HTTP 4xx/5xx 时仍然 resolve。只把 `fetch(...)` 交给 `waitUntil`、不看 `res.ok`，失败也会被标成已保存。要设计器弹出「保存失败」，在 Promise 里 `throw`，而不是 `return false`。
 
@@ -273,7 +273,7 @@ remove(id: string): Promise<void>
 
 `templateLibrary.saveShared(template) => Promise<void>`：提供了这个函数，界面才有「保存为共享模板」。
 
-公开方法里没有「刷新我的模板列表」。对话框每次打开都会重新 `list()`。`host-demo` 在保存成功后调用了 `el.designer.editor.library.refreshUser()`，这样对话框正开着时列表也会更新。这不在实例方法列表里，接入时不要依赖。关掉再打开对话框就会重新拉取。
+公开方法里没有「刷新我的模板列表」。对话框每次打开都会重新 `list()`，只拉「我的模板」，不重新请求目录。`host-demo` 在保存成功后调用了 `el.designer.editor.library.refreshUser()`，这样对话框正开着时列表也会更新。这不在实例方法列表里，接入时不要依赖。关掉再打开对话框会重新 `list()`。
 
 导入模板库包需要 `catalogStore`（`listCatalogs` / `saveCatalog` / `removeCatalog`）。不传则不能导入。`host-demo` 没有传。独立页面用 `createIndexedDbStore()` 同时充当 `userTemplates` 和 `catalogStore`。
 
@@ -303,7 +303,10 @@ const pngs = await d.renderLocal(data, { format: 'png' });
 // pngs: 每页一个 PNG Blob
 
 const bitmaps = await d.renderLocal(data, { format: 'bitmap' });
-// bitmaps: { width, height, dpi, data }，data 为 1-bit，1 表示黑
+// bitmaps: { width, height, dpi, data }
+// data 是 Uint8Array，长度 width × height，行优先。
+// 每个像素一个字节，值为 0 或 1，1 为黑。
+// 不是 Go 那种按行打包、高位在左的位图。
 ```
 
 不传 `data` 时用设计器当前的测试数据。
@@ -317,7 +320,7 @@ const bitmaps = await d.renderLocal(data, { format: 'bitmap' });
 | 字段 | 作用 |
 | --- | --- |
 | `catalogs` | 直接传入的目录数组 |
-| `loadCatalogs()` | 打开库或刷新时再拉，与 `catalogs` 合并。返回值必须是目录对象数组 |
+| `loadCatalogs()` | 第一次打开库时调用，与 `catalogs` 合并。返回值必须是目录对象数组。再次打开不再请求，只重拉「我的模板」。要更新目录就调用 `setTemplateLibrary` |
 | `loadTemplate(ref)` | 条目没有内联 `template` 时由宿主加载。不提供则 `fetch(ref.url)`。`ref.url` 是解析后的绝对地址 |
 | `showBuiltin` | 是否显示内置示例库，默认 `true`。业务系统设 `false` |
 | `userTemplates` | 「我的模板」。不传则没有这一栏 |
@@ -342,7 +345,11 @@ templateLibrary: {
 
 `host-demo` 没有设 `showBuiltin: false`，所以内置示例库和这份仓储目录会一起出现。业务系统要藏内置库时加上 `showBuiltin: false`。
 
-从预设新建会复制模板并写入 `meta.origin`（`libraryId`、`templateId`、`version`），同时发 `templateCreateFromPreset`。事件里的 `source.missingVariables` 是当前宿主没有的变量路径。
+对话框用 `v-if` 挂上。第一次打开时 `loaded` 还是 false，才会 `refresh()`：这时调用 `loadCatalogs`，并读入 `catalogs`、内置库和 `catalogStore`。之后每次打开只 `refreshUser()`，也就是「我的模板」的 `list()`。界面上没有刷新目录的按钮。第一次请求失败也会把 `loaded` 设为 true，重开对话框不会自动再拉目录。
+
+要重新拉目录，调用 `setTemplateLibrary`（它会把 `loaded` 清掉）。对话框关着，下次打开再拉；正开着则马上 `refresh()`。
+
+从库里「从此模板新建」会复制模板并写入 `meta.origin`（`libraryId`、`templateId`、`version`），同时发 `templateCreateFromPreset`，带 `source`。`source.missingVariables` 是当前宿主没有的变量路径。工具栏按尺寸「新建」也发这个事件，只有 `preset`，没有 `source`，也不写 `meta.origin`。读 `source` 之前先判断有没有。
 
 ## 10. 字体
 
@@ -352,7 +359,7 @@ Go 侧用同一份字体。[`go/README.md`](../go/README.md) 里是 `fontreg` �
 
 示例后端默认加载仓库根 `fonts/`；若存在 `examples/host-backend/fonts/manifest.json` 再追加（其中有 JetBrains Mono）。对外的 `/api/fonts/manifest.json` 只包含实际加载成功的 face。
 
-挂载之后换字体调用 `setFonts`，不要改 `fonts-manifest` 属性（见下一节）。`whenFontsReady()` 等到加载结束或失败。`getFontStatus()` 返回每个 face 的状态和当前模板的字体问题。`openFontManager()` 打开字体面板。
+挂载之后换字体调用 `setFonts`，不要改 `fonts-manifest` 属性（见下一节）。`setFonts` 会先清掉已经生效的 `manifest` 和 `manifestUrl`，再套上这次传入的字段。只传 `baseUrl` 或 `verify` 时清单被清掉，界面变成「未配置字体清单」。调用时要带上 `manifest` 或 `manifestUrl`，例如 `setFonts({ manifestUrl, baseUrl })`。`whenFontsReady()` 等到加载结束或失败。`getFontStatus()` 返回每个 face 的状态和当前模板的字体问题。`openFontManager()` 打开字体面板。
 
 ## 11. 打印
 
@@ -363,16 +370,12 @@ Go 侧用同一份字体。[`go/README.md`](../go/README.md) 里是 `fontreg` �
 示例后端 `POST /api/print`。body：
 
 ```json
-{
-  "template": {},
-  "data": {},
-  "copies": 1,
-  "send": false,
-  "printer": ""
-}
+{ "template": {}, "send": false }
 ```
 
-`template` 与 `templateId` 至少给一个。`template` 是未保存的整份 JSON，`host-demo` 传的是当前画布。`templateId` 读已保存的模板。`data` 省略时用内置的 [`library/records.json`](../examples/host-backend/library/records.json)（三条仓储记录）。`send: false` 只返回结果；`send: true` 才送到打印机。
+这是 `host-demo` 实际发送的形状（`template` 换成当前画布）。`template` 与 `templateId` 至少给一个。`template` 是未保存的整份 JSON。`templateId` 读已保存的模板。`send: false` 只返回结果；`send: true` 才送到打印机。
+
+`data` 省略时用内置的 [`library/records.json`](../examples/host-backend/library/records.json)（三条仓储记录）。body 里写上 `"data": {}` 时长度不为 0，不会用这三条，而是当成一条空记录。`copies` 省略或为 `0` 时沿用模板的 `printProfile.copies`；大于 0 会盖掉它。模板若还有 `dataBinding.copies`，会再乘上这个份数。`host-demo` 这两个字段都不传。可选的 `printer` 见下文白名单。
 
 成功时响应：
 
@@ -430,21 +433,23 @@ el.options = {
 
 元素已经挂上时，`options` 的 setter 只处理 `template`、`variables`、`sampleData`、`mode`、`templateLibrary`、`fonts`。
 
-`features`、`presets`、`assets`、`layout` 要在挂载前给：`define` / import 之后、微任务挂载之前写入 `options`，或作为 `LabelDesigner.create` 的参数、Vue 组件第一次的 props。
+`features`、`presets`、`assets`、`layout` 要在挂载前给：`define` / import 之后、微任务挂载之前用同步代码写入 `options`，或作为 `LabelDesigner.create` 的参数、Vue 组件第一次的 props。自定义元素在 `define` / import 时就把挂载放进微任务。这之前只要有 `await`，微任务会先执行，这四项就进不去。`fonts` 和 `templateLibrary` 还可以在挂载后用 `setFonts`、`setTemplateLibrary` 补。
 
-属性变化只处理 `mode` 和 `unit`。改 `layout`、`fonts-manifest`、`fonts-base` 属性不会重新加载。换字体用 `setFonts`。换模板库用 `setTemplateLibrary`。
+属性变化只处理 `mode` 和 `unit`。改 `layout`、`fonts-manifest`、`fonts-base` 属性不会重新加载。换字体用 `setFonts`，并且要带上 `manifest` 或 `manifestUrl`（只传 `baseUrl` 或 `verify` 会清掉原清单，见「字体」）。换模板库用 `setTemplateLibrary`。
 
 对应的实例方法在挂载后可用：`setTemplate`、`setVariables`、`setSampleData`、`setMode`、`setTemplateLibrary`、`setFonts`。
 
 ## 15. 事件和实例方法
 
-事件（Web Component 上是 `CustomEvent`，`detail` 为载荷；`save` 的 detail 多一个 `waitUntil`）：
+事件：`ready`、`change`、`dirtyChange`、`save`、`selectionChange`、`elementAdd`、`elementRemove`、`templateCreateFromPreset`、`import`、`export`、`fontMissing`、`validate`、`error`。
 
-`ready`、`change`、`dirtyChange`、`save`、`selectionChange`、`elementAdd`、`elementRemove`、`templateCreateFromPreset`、`import`、`export`、`fontMissing`、`validate`、`error`。
+Web Component 上是 `CustomEvent`，`detail` 为载荷；`save` 的 detail 多一个 `waitUntil`。Vue 组件的回调参数是载荷本身（`save` 就是 `{ template }`），不是 `CustomEvent`。JS API 的 `on` 也是载荷本身。
 
 实例方法：
 
 `getTemplate`、`setTemplate`、`setVariables`、`setSampleData`、`setTemplateLibrary`、`openLibrary('library' | 'mine')`、`closeLibrary`、`setFonts`、`openFontManager`、`getFontStatus`、`validate`、`undo`、`redo`、`canUndo`、`canRedo`、`isDirty`、`markSaved`、`addElement`、`updateElement`、`removeElement`、`select`、`getSelection`、`renderLocal`、`exportTemplate`、`exportTestBundle`、`importTemplate`、`setMode`、`getMode`、`whenFontsReady`、`on`、`off`、`destroy`。
+
+`getTemplate()` 返回模板对象，不发事件。保存和打印用它，或用 `save` 事件里的 `template`。`exportTemplate()` 返回已经格式化的 JSON 字符串，并发送 `export` 事件；再 `JSON.stringify` 一次会套两层。
 
 `openLibrary('mine')` 打开「我的模板」。`host-demo` 页头按钮就是这样调的。
 
