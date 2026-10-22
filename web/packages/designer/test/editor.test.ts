@@ -332,6 +332,9 @@ describe('import / export', () => {
     expect(asset.mime).toBe('image/png');
     expect(asset.name).toBe('photo.png');
     expect(asset.data.startsWith('data:image/png;base64,')).toBe(true);
+    const stored = Buffer.from(asset.data.slice(asset.data.indexOf(',') + 1), 'base64');
+    expect(stored[24]).toBe(8);
+    expect(stored[25]).toBe(0);
   });
 
   it('reports import errors in a dialog instead of throwing', async () => {

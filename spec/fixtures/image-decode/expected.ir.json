@@ -47,6 +47,51 @@
           "w": 8,
           "x": 40,
           "y": 8
+        },
+        {
+          "data": "qoBVAKqAVQCqgFUAqoA=",
+          "elementId": "adam7g1",
+          "h": 7,
+          "op": "bitmap",
+          "w": 9,
+          "x": 52,
+          "y": 8
+        },
+        {
+          "data": "iEQiEIg=",
+          "elementId": "adam7g2",
+          "h": 5,
+          "op": "bitmap",
+          "w": 7,
+          "x": 63,
+          "y": 8
+        },
+        {
+          "data": "/OAA",
+          "elementId": "adam7g4",
+          "h": 3,
+          "op": "bitmap",
+          "w": 6,
+          "x": 72,
+          "y": 8
+        },
+        {
+          "data": "IIggiA==",
+          "elementId": "adam7pal",
+          "h": 4,
+          "op": "bitmap",
+          "w": 5,
+          "x": 80,
+          "y": 8
+        },
+        {
+          "data": "4uLi4uLi4uI=",
+          "elementId": "gray8",
+          "h": 8,
+          "op": "bitmap",
+          "w": 8,
+          "x": 87,
+          "y": 8
         }
       ]
     }

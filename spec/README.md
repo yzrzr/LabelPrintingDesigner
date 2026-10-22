@@ -14,7 +14,7 @@
 
 ## 样例（fixtures）
 
-每个目录含 `template.json` 与 `data.json`（部分有多组数据）。`expr-cases.json` 不是模板，是表达式边界表（见 `docs/expression.md` §8）。`image-decode` 覆盖 alpha、gAMA 与 JPEG 的解码基准。Go 端渲染出的 `expected*.ir.json` / `expected*.png`（多张时为 `-p1.png`、`-p2.png`…）由 Go 一致性测试生成并经人工确认后提交（`$now` 固定为 `2026-10-21T10:00:00+08:00`）：在 `go/` 下运行 `go test ./internal/conformance -update`，会同时写入 `spec/fixtures/` 与 `go/testdata/conformance/`。修改 `spec/` 或 `printers/` 后运行 `scripts/sync-go-assets` 把副本同步进 `go/`（`go test ./internal/assets` 会检查是否一致）。
+每个目录含 `template.json` 与 `data.json`（部分有多组数据）。`expr-cases.json` 不是模板，是表达式边界表（见 `docs/expression.md` §8）。`image-decode` 覆盖 alpha、gAMA、JPEG、隔行 1/2/4 位 PNG 与 8 位灰度 PNG 的解码基准。Go 端渲染出的 `expected*.ir.json` / `expected*.png`（多张时为 `-p1.png`、`-p2.png`…）由 Go 一致性测试生成并经人工确认后提交（`$now` 固定为 `2026-10-21T10:00:00+08:00`）：在 `go/` 下运行 `go test ./internal/conformance -update`，会同时写入 `spec/fixtures/` 与 `go/testdata/conformance/`。修改 `spec/` 或 `printers/` 后运行 `scripts/sync-go-assets` 把副本同步进 `go/`（`go test ./internal/assets` 会检查是否一致）。
 
 `text-60x40` 中 `wrapCn` / `wrapMixed` 两个文本框故意放不下，用来覆盖 `text-overflow` 告警。
 

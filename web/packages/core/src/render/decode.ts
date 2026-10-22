@@ -3,9 +3,11 @@
 // gamma and ICC are never applied. This matches Go's image/png, which ignores
 // those chunks. JPEG is decoded by jpeg-js (no ICC). Nothing here uses canvas,
 // so premultiplied-alpha rounding and browser colour management cannot change
-// the gray pixels the designer previews. An uploaded JPEG is transcoded to PNG
-// before it is stored, so preview and print decode the same PNG. A template that
-// already contains a JPEG is still decoded here; that preview is only approximate.
+// the gray pixels the designer previews. An uploaded JPEG is transcoded to an
+// 8-bit grayscale PNG before it is stored, so preview and print decode the same
+// PNG. A template that already contains a JPEG is still decoded here; that
+// preview is only approximate.
+import { unzlibSync } from 'fflate';
 import { convertIndexedToRgb, decode as decodePng, encode as encodePng, type DecodedPng } from 'fast-png';
 import { decode as decodeJpeg } from 'jpeg-js';
 import { rgbaToGray, type GrayImage } from './image';
@@ -161,6 +163,198 @@ function expandLowGray(png: DecodedPng): Uint8Array {
   return rgba;
 }
 
+/** Adam7 pass origin and step. https://www.w3.org/TR/PNG/#8Interlace */
+const ADAM7: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0, 0, 8, 8],
+  [4, 0, 8, 8],
+  [0, 4, 4, 8],
+  [2, 0, 4, 4],
+  [0, 2, 2, 4],
+  [1, 0, 2, 2],
+  [0, 1, 1, 2],
+];
+
+function pngFail(message: string): never {
+  throw new ImageDecodeError(message.startsWith('PNG') ? message : `PNG 解码失败：${message}`);
+}
+
+function interlacedLowBit(bytes: Uint8Array): boolean {
+  if (bytes.length < 29 || sniffImage(bytes) !== 'image/png') return false;
+  if (String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]) !== 'IHDR') return false;
+  const depth = bytes[24];
+  return bytes[28] === 1 && (depth === 1 || depth === 2 || depth === 4);
+}
+
+function passSpan(full: number, offset: number, step: number): number {
+  return Math.floor((full - offset + step - 1) / step);
+}
+
+/** Paeth reconstruction, same column walk as Go's image/png filterPaeth. */
+function filterPaeth(row: Uint8Array, prev: Uint8Array, bpp: number) {
+  for (let i = 0; i < bpp; i++) {
+    let a = 0;
+    let c = 0;
+    for (let j = i; j < row.length; j += bpp) {
+      const b = prev[j];
+      let pa = b - c;
+      let pb = a - c;
+      const pc = Math.abs(pa + pb);
+      pa = Math.abs(pa);
+      pb = Math.abs(pb);
+      const pred = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      a = (pred + row[j]) & 0xff;
+      row[j] = a;
+      c = b;
+    }
+  }
+}
+
+function unfilterRow(filter: number, row: Uint8Array, prev: Uint8Array) {
+  const bpp = 1;
+  if (filter === 0) return;
+  if (filter === 1) {
+    for (let i = bpp; i < row.length; i++) row[i] = (row[i] + row[i - bpp]) & 0xff;
+    return;
+  }
+  if (filter === 2) {
+    for (let i = 0; i < row.length; i++) row[i] = (row[i] + prev[i]) & 0xff;
+    return;
+  }
+  if (filter === 3) {
+    for (let i = 0; i < bpp; i++) row[i] = (row[i] + (prev[i] >> 1)) & 0xff;
+    for (let i = bpp; i < row.length; i++) row[i] = (row[i] + ((row[i - bpp] + prev[i]) >> 1)) & 0xff;
+    return;
+  }
+  if (filter === 4) {
+    filterPaeth(row, prev, bpp);
+    return;
+  }
+  pngFail('PNG 扫描行过滤器无效');
+}
+
+function readSample(row: Uint8Array, x: number, depth: number): number {
+  const bit = x * depth;
+  return (row[bit >> 3] >> (8 - depth - (bit & 7))) & ((1 << depth) - 1);
+}
+
+/**
+ * Adam7 deinterlace for bit depth 1/2/4 (grayscale or indexed). fast-png 8
+ * reconstructs those passes with a fractional byte width and then reports
+ * `Unsupported filter`. Output is non-premultiplied 8-bit RGBA, scaled the
+ * same way as Go's image/png.
+ */
+function decodeAdam7LowBit(bytes: Uint8Array): GrayImage {
+  if (sniffImage(bytes) !== 'image/png') pngFail('PNG 解码失败');
+  let off = 8;
+  let width = 0;
+  let height = 0;
+  let depth = 0;
+  let colorType = -1;
+  let sawIhdr = false;
+  let palette: Uint8Array | undefined;
+  let trns: Uint8Array | undefined;
+  const idats: Uint8Array[] = [];
+  while (off + 8 <= bytes.length) {
+    const len = readU32(bytes, off);
+    const end = off + 12 + len;
+    if (end > bytes.length) pngFail('PNG 数据不完整');
+    const type = String.fromCharCode(bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]);
+    const data = bytes.subarray(off + 8, off + 8 + len);
+    if (type === 'IHDR') {
+      if (len !== 13 || data[10] !== 0 || data[11] !== 0 || data[12] !== 1) pngFail('PNG 的 IHDR 无效');
+      width = readU32(data, 0);
+      height = readU32(data, 4);
+      depth = data[8];
+      colorType = data[9];
+      sawIhdr = true;
+    } else if (type === 'PLTE') palette = Uint8Array.from(data);
+    else if (type === 'tRNS') trns = Uint8Array.from(data);
+    else if (type === 'IDAT') idats.push(data);
+    else if (type === 'IEND') break;
+    off = end;
+  }
+  if (!sawIhdr || (depth !== 1 && depth !== 2 && depth !== 4)) pngFail('PNG 的 IHDR 无效');
+  rejectPixels(width, height);
+  if (colorType !== 0 && colorType !== 3) pngFail('不支持的 PNG 颜色类型');
+  const np = palette ? palette.length / 3 : 0;
+  if (colorType === 3) {
+    if (!palette || palette.length % 3 !== 0 || np < 1 || np > 256 || np > 1 << depth) pngFail('PNG 调色板无效');
+  } else if (palette) pngFail('PNG 调色板无效');
+  if (colorType === 0 && trns && trns.length !== 2) pngFail('PNG 的 tRNS 长度不正确');
+  if (colorType === 3 && trns && trns.length > 256) pngFail('PNG 的 tRNS 长度不正确');
+  if (idats.length === 0) pngFail('PNG 数据不完整');
+  const idat = new Uint8Array(idats.reduce((n, p) => n + p.length, 0));
+  let wrote = 0;
+  for (const part of idats) {
+    idat.set(part, wrote);
+    wrote += part.length;
+  }
+  let inflated: Uint8Array;
+  try {
+    inflated = unzlibSync(idat);
+  } catch {
+    pngFail('PNG 数据不完整');
+  }
+  const rowCap = 1 + Math.ceil((width * depth) / 8);
+  if (inflated.length > 8 * height * rowCap) pngFail('PNG 像素数据过长');
+
+  const scale = depth === 1 ? 0xff : depth === 2 ? 0x55 : 0x11;
+  const grayKey = colorType === 0 && trns ? (trns[1] * scale) & 0xff : -1;
+  const rgba = new Uint8Array(width * height * 4);
+  let pos = 0;
+  const take = (n: number): Uint8Array => {
+    if (pos + n > inflated.length) pngFail('PNG 像素数据不完整');
+    const slice = inflated.subarray(pos, pos + n);
+    pos += n;
+    return slice;
+  };
+  let pixels = 0;
+  for (const [x0, y0, dx, dy] of ADAM7) {
+    const pw = passSpan(width, x0, dx);
+    const ph = passSpan(height, y0, dy);
+    if (pw <= 0 || ph <= 0) continue;
+    const rowBytes = Math.ceil((pw * depth) / 8);
+    const prev = new Uint8Array(rowBytes);
+    const row = new Uint8Array(rowBytes);
+    for (let y = 0; y < ph; y++) {
+      const filter = take(1)[0];
+      row.set(take(rowBytes));
+      unfilterRow(filter, row, prev);
+      const dy0 = y0 + y * dy;
+      for (let x = 0; x < pw; x++) {
+        const sample = readSample(row, x, depth);
+        const dx0 = x0 + x * dx;
+        const o = (dy0 * width + dx0) * 4;
+        if (colorType === 0) {
+          const ycol = sample * scale;
+          rgba[o] = rgba[o + 1] = rgba[o + 2] = ycol;
+          rgba[o + 3] = ycol === grayKey ? 0 : 255;
+        } else {
+          const tn = trns?.length ?? 0;
+          let r = 0;
+          let g = 0;
+          let b = 0;
+          let a = 255;
+          if (sample < np) {
+            r = palette![sample * 3];
+            g = palette![sample * 3 + 1];
+            b = palette![sample * 3 + 2];
+            if (sample < tn) a = trns![sample];
+          } else if (sample < tn) a = trns![sample];
+          rgba[o] = r;
+          rgba[o + 1] = g;
+          rgba[o + 2] = b;
+          rgba[o + 3] = a;
+        }
+      }
+      prev.set(row);
+      pixels += pw;
+    }
+  }
+  if (pixels !== width * height) pngFail('PNG 像素数据不完整');
+  return rgbaToGray(rgba, width, height);
+}
+
 function assertPngHeader(bytes: Uint8Array) {
   if (bytes.length < 24) return;
   const type = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
@@ -172,6 +366,7 @@ function assertPngHeader(bytes: Uint8Array) {
 
 function decodePngBytes(bytes: Uint8Array): GrayImage {
   assertPngHeader(bytes);
+  if (interlacedLowBit(bytes)) return decodeAdam7LowBit(bytes);
   let png: DecodedPng;
   try {
     png = decodePng(stripPngColorChunks(bytes));
@@ -424,14 +619,29 @@ function decodeGifBytes(bytes: Uint8Array): GrayImage {
   return rgbaToGray(rgba, width, height);
 }
 
-/** Decode a JPEG and store it as an 8-bit RGBA PNG with no colour-management chunks. */
+/**
+ * Decode a JPEG and store it as an 8-bit grayscale PNG with no colour-management
+ * chunks. The samples are the §9 gray values (JPEG has no alpha, so Y is
+ * unchanged when the PNG is decoded again). A one-channel photo is small enough
+ * that images inside the pixel cap stay under the data URL limit.
+ */
 export function transcodeJpegToPng(bytes: Uint8Array): { bytes: Uint8Array; width: number; height: number } {
   const raw = decodeJpegRgba(bytes);
-  const png = encodePng({ width: raw.width, height: raw.height, data: raw.data, channels: 4, depth: 8 });
+  const gray = rgbaToGray(raw.data, raw.width, raw.height).gray;
+  const png = encodePng({ width: raw.width, height: raw.height, data: gray, channels: 1, depth: 8 });
   return { bytes: png, width: raw.width, height: raw.height };
 }
 
-export const JPEG_PREVIEW_NOTE = '此模板含有 JPEG 图片。预览按设计器的 JPEG 解码显示，只是近似，可能与打印有少量像素差异。重新上传这些图片后会转成 PNG 存入模板，预览与打印就会一致。';
+/** Upload hint when the stored PNG still exceeds the data URL cap. 4 million pixels is the source-image cap, and an 8-bit gray PNG of that size fits. */
+export function jpegStoredTooLargeMessage(): string {
+  return `图片太大，请缩小到约 ${MAX_IMAGE_PIXELS / 10_000} 万像素以内`;
+}
+
+export function assertStoredImageDataUrl(data: string): void {
+  if (data.length > MAX_DATA_URL_CHARS) throw new ImageDecodeError(jpegStoredTooLargeMessage(), 'image-too-large');
+}
+
+export const JPEG_PREVIEW_NOTE = '此模板含有 JPEG 图片。预览按设计器的 JPEG 解码显示，只是近似，可能与打印有少量像素差异。重新上传这些图片后会转成灰度 PNG 存入模板，预览与打印就会一致。';
 
 export function embeddedImageIsJpeg(asset: { mime?: string; data?: string }): boolean {
   if (asset.mime === 'image/jpeg') return true;
