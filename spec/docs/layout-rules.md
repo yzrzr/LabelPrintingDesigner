@@ -180,8 +180,10 @@
 
 ## 9. 图片
 
-- 源：`asset:<id>`（取 `assets[id].data` 或 `.url`）、`data:` URL、http(s) URL（由打印端下载，受超时、大小与域名限制）。加载失败给出 `image-load-failed` 告警并跳过该元素（严格模式下报错）。
+- 源：`asset:<id>`（取 `assets[id].data` 或 `.url`）、`data:` URL、http(s) URL（由打印端下载，受超时、大小与域名限制）。`data:` 只接受 `image/png`、`image/jpeg`、`image/webp`、`image/gif` 的 base64；SVG 与其他类型拒绝。加载失败给出 `image-load-failed` 告警并跳过该元素（严格模式下报错）。
+- **解码**：忽略 ICC、gAMA、sRGB、cHRM 等色彩管理块，按文件中的原始分量解码（不预乘、不做伽马）。PNG 必须与此逐像素一致。JPEG 以 Go `image/jpeg` 对基线 JPEG（SOF0）的解码为基准；浏览器 canvas 预览不是一致性路径，打印与 `expected*.png` 以该基准为准。
 - 解码后先合成到白底（非预乘 8 位分量 c 与 alpha a）：`c' = (c × a + 255 × (255 − a) + 127) / 255`（整除），再转灰度：`Y = (299 R' + 587 G' + 114 B' + 500) / 1000`（8 位整数，整除）。`invert = true` 时在**缩放之前**对源图做 `Y = 255 − Y`。
+- 源图像素数 `iw × ih` 用 64 位计算。超过 §11 的像素上限或单边超过 16384 时报错 `image-too-large`，不解码。缩放后的 `dw`、`dh` 也用 64 位计算；任一维度非有限或不小于 2³¹ 时报错 `image-too-large`。**只计算可见区域的像素**（公式按目标像素独立），不得按 `dw × dh` 分配缓冲区。
 - 适配（目标尺寸 dw×dh，在外框内居中，偏移 `floor((w − dw) / 2)`、`floor((h − dh) / 2)`）：
   - contain：`k = min(w / iw, h / ih)`，`dw = max(1, round(iw × k))`，`dh = max(1, round(ih × k))`；
   - cover：`k = max(w / iw, h / ih)`，同上，再裁剪到外框；
@@ -205,6 +207,42 @@
 - 一致性判定（M6）：按本文实现时，两端的 IR 应**完全相同**（op 顺序、外框、文字 lines 的换行结果 / 行起点 / 基线 / 行宽、条码 / 二维码参数含 `mask`、bitmap 数据），位图应逐像素相同。比较时省略值为 0 / false / 空串 / 空数组的字段视同缺省。验收门槛仍为：IR 外框与文字 lines 完全一致、位图像素差异 < 0.5%；超过 0 的差异都应当作缺陷排查。
 - 基准：`spec/fixtures/*/expected*.ir.json` / `expected*.png` 由 Go 端生成（`$now = 2026-10-21T10:00:00+08:00`，字体为 `fonts/manifest.json` 中的字体文件），供 TS 端比对；见 `spec/README.md`。
 
+## 11. 限额与告警
+
+超限是**错误**（不渲染该作业），不是截断后继续。两端使用下表的默认值和告警码。Go 的错误变量是 `label.ErrLimitExceeded`（与 `printer.ErrLimitExceeded` 是同一个值），渲染层和打印层都用 `%w` 包装。
+
+| 限制 | 默认 | 超过时 |
+|---|---|---|
+| 作业标签数 MaxLabels（含每页份数） | 500 | 错误 `limit-labels` |
+| 每个列表的行数 MaxRowsPerList | 200 | 错误 `limit-rows` |
+| 单张位图像素数 widthDots × heightDots | 16 777 216 | 错误 `limit-bitmap` |
+| 源图像素数 | 4 000 000，且单边 ≤ 16384 | 错误 `image-too-large` |
+| data URL 字符数 | 6 000 000 | 错误 `image-too-large` |
+| 打印数据 JSON | 16 MiB | 错误 |
+| 图片缓存 | 32 MiB（按灰度字节 LRU） | 挤掉最旧的图，不报错 |
+| 测试包 | 1000 个条目、解压后 64 MiB、预览 PNG ≤ 20 张；条目名含 `..` 段或重复则拒绝整个包 | 错误 |
+
+告警码（warning，除非上表写明是错误）：
+
+| 码 | 何时 |
+|---|---|
+| `variable-missing` | 路径不存在；列表 `source` 缺失 |
+| `filter-type` | 过滤器的值或参数类型不对（布尔、对象、数组） |
+| `filter-input` | 字符串或数字无法按规则解析、非有限、或超出该参数的范围 |
+| `copies-invalid` | `dataBinding.copies` 不是十进制整数字符串 |
+| `list-source` | perItem 的 `source` 缺失或不是数组（0 张）。列表元素的 `source` 不是数组则是**错误** `list-source` |
+| `image-load-failed` | 图片加载或解码失败（严格模式上升为错误） |
+| `image-too-large` | 见上表（错误） |
+| `font-fallback` | 请求的字体缺失，已回退（`FontStrict` 时为错误） |
+| `font-fingerprint-mismatch` | 模板记录的 sha256 与实际文件不同（`FontStrict` 时为错误）。清单加载时的指纹不一致只记入字体注册表的 `fingerprint` 问题，不因此拒绝渲染 |
+| `font-missing-glyph` / `font-weight-fallback` / `font-style-unsupported` | 缺字、字重回退、不支持的样式 |
+| `text-overflow` | 文本被省略或截断 |
+| `barcode-overflow` | 条码超出外框 |
+| `feature-unsupported` | 1.0 未实现的写法（按已定义的回退继续） |
+| `limit-labels` / `limit-rows` / `limit-bitmap` | 见上表（错误） |
+
+模板 DPI 与打印机配置档 DPI 都非 0 且不相等时，编码阶段报错，不发送。位图只按模板 DPI 栅格化，不在编码时缩放。
+
 ## 附：规则与样例对照
 | 规则 | 样例 |
 |---|---|
@@ -215,3 +253,6 @@
 | §9 图片三种二值化 | `elements-60x40`、`product-60x40` |
 | 边界情况：行末空格（clip / ellipsis）、长文本省略号、两端对齐 + 下划线、maxLines、行尾禁则前缀拆词、行首空格、合成斜体、缩字号失败、圆角上限、带 rotation 的线条、斜虚线、solid + dash、带 alpha 的图片（cover + invert + ordered、contain + FS 缩放） | `edge-60x40` |
 | 设计器测试包（`docs/test-bundle.md`） | `bundle/*.test-bundle.zip` |
+| §9 图片解码（alpha、gAMA、JPEG） | `image-decode` |
+| Code128 校验符 102 | `barcodes-60x40` 的 `AB` |
+| 表达式边界 | `expr-cases.json`（不产生位图） |

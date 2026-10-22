@@ -43,10 +43,10 @@
         "printers": { "type": "array", "items": { "type": "string" }, "description": "适用打印机配置档 ID。" },
         "version": { "type": "string" },
         "changelog": { "type": "string" },
-        "thumbnail": { "type": "string" },
+        "thumbnail": { "type": "string", "description": "相对模板库根目录的路径、http(s) URL，或 data:image/(png|jpeg|webp|gif);base64,。不要用 file:。" },
         "requiredVariables": { "type": "array", "items": { "type": "string" } },
         "variantGroup": { "type": "string", "description": "尺寸变体分组（P1）。" },
-        "templateUrl": { "type": "string" },
+        "templateUrl": { "type": "string", "description": "相对模板库根目录的路径或 http(s) URL。不要用 file: 或 javascript:。" },
         "template": { "type": "object", "description": "内联模板（label-template）。" }
       },
       "anyOf": [{ "required": ["templateUrl"] }, { "required": ["template"] }]

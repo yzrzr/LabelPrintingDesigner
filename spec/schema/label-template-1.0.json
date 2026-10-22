@@ -8,7 +8,7 @@
   "properties": {
     "$schema": { "type": "string" },
     "schemaVersion": {
-      "description": "主.次。1.x 的读取方必须接受任意 1.y（y 更大时忽略未知字段）；主版本更高时必须报错。",
+      "description": "主.次。1.0 读取方忽略未知属性并原样保留，但元素 type 等 enum 必须是本版列出的值，未知枚举拒绝整份模板（不能跳过）。主版本更高时必须报错。",
       "type": "string",
       "pattern": "^1\\.[0-9]+$"
     },
@@ -44,6 +44,11 @@
     "identifier": {
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$"
+    },
+    "exprName": {
+      "description": "表达式路径的一段。不含 . 和 -，否则无法在模板字符串里引用。",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
     },
     "templateString": {
       "description": "模板字符串：不含 {{ }} 即固定值；{{ path | filter(args) }} 为插值；字面量 {{ 写作 \\{{。",
@@ -169,7 +174,7 @@
           "default": "single"
         },
         "source": { "type": "string", "description": "perItem 模式的列表路径，如 items。" },
-        "itemAlias": { "$ref": "#/$defs/identifier", "default": "item" },
+        "itemAlias": { "$ref": "#/$defs/exprName", "default": "item" },
         "copies": { "$ref": "#/$defs/templateString", "default": "1", "description": "每条记录的份数，可绑定变量，如 {{item.qty}}。" }
       }
     },
@@ -177,7 +182,7 @@
       "type": "object",
       "required": ["key", "type"],
       "properties": {
-        "key": { "$ref": "#/$defs/identifier" },
+        "key": { "$ref": "#/$defs/exprName" },
         "label": { "type": "string" },
         "type": { "enum": ["string", "number", "boolean", "date", "datetime", "image", "list", "object"] },
         "sample": {},
@@ -229,7 +234,7 @@
         "type": { "const": "image" },
         "mime": { "enum": ["image/png", "image/jpeg", "image/webp", "image/gif"] },
         "name": { "type": "string" },
-        "data": { "type": "string", "pattern": "^data:", "description": "Base64 data URL。" },
+        "data": { "type": "string", "maxLength": 6000000, "pattern": "^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$", "description": "PNG、JPEG、WebP 或 GIF 的 base64 data URL，最长约 4MiB 解码后。" },
         "url": { "type": "string", "description": "外部 URL（与 data 二选一）。" },
         "width": { "type": "integer", "minimum": 1, "description": "原始像素宽（可选，仅供参考）。" },
         "height": { "type": "integer", "minimum": 1 }
@@ -395,7 +400,7 @@
       "required": ["source", "rowHeight", "row"],
       "properties": {
         "source": { "type": "string", "minLength": 1, "description": "列表变量路径，如 items。" },
-        "itemAlias": { "$ref": "#/$defs/identifier", "default": "item" },
+        "itemAlias": { "$ref": "#/$defs/exprName", "default": "item" },
         "direction": { "const": "vertical", "default": "vertical" },
         "rowHeight": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
         "overflow": { "enum": ["truncate", "paginate"], "default": "truncate" },

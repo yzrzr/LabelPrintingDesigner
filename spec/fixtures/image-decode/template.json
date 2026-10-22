@@ -1,0 +1,93 @@
+{
+  "$schema": "../../schema/label-template-1.0.json",
+  "assets": {
+    "alpha": {
+      "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAKElEQVR4nGJiYGD4DwIMDAwN/xkY/oN4Df+RACNUFg6YGNAAIAAA///INBrs45YHKQAAAABJRU5ErkJggg==",
+      "height": 4,
+      "mime": "image/png",
+      "type": "image",
+      "width": 4
+    },
+    "gama": {
+      "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAABGdBTUEAAYagMeiWXwAAAB9JREFUeJxiSUlJYWBgqKioYGBgYGJAArg5gAAAAP//ehgCn7f75XAAAAAASUVORK5CYII=",
+      "height": 4,
+      "mime": "image/png",
+      "type": "image",
+      "width": 4
+    },
+    "photo": {
+      "data": "data:image/jpeg;base64,/9j/2wCEAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAf/AAAsIAAgACAEBEQD/xADSAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/aAAgBAQAAPwCP/gxj/wCcov8A3ZN/79xX/9k=",
+      "height": 8,
+      "mime": "image/jpeg",
+      "type": "image",
+      "width": 8
+    }
+  },
+  "elements": [
+    {
+      "height": 0.5,
+      "id": "alpha",
+      "props": {
+        "dither": "none",
+        "fit": "none",
+        "src": "asset:alpha",
+        "threshold": 128
+      },
+      "type": "image",
+      "width": 0.5,
+      "x": 1,
+      "y": 1
+    },
+    {
+      "height": 0.5,
+      "id": "gama",
+      "props": {
+        "dither": "none",
+        "fit": "none",
+        "src": "asset:gama",
+        "threshold": 128
+      },
+      "type": "image",
+      "width": 0.5,
+      "x": 3,
+      "y": 1
+    },
+    {
+      "height": 1,
+      "id": "photo",
+      "props": {
+        "dither": "none",
+        "fit": "none",
+        "src": "asset:photo",
+        "threshold": 128
+      },
+      "type": "image",
+      "width": 1,
+      "x": 5,
+      "y": 1
+    }
+  ],
+  "meta": {
+    "description": "alpha 合成、忽略 gAMA（gamma=1 的线性块，左半原始值 100 应保持黑色）、JPEG 以 Go image/jpeg 为准。dither=none，1 像素 = 1 点。",
+    "id": "fx_image_decode",
+    "name": "图片解码 30×12",
+    "tags": [
+      "fixture"
+    ],
+    "version": "1.0.0"
+  },
+  "page": {
+    "height": 12,
+    "media": {
+      "gap": 2,
+      "type": "gap"
+    },
+    "width": 30
+  },
+  "printProfile": {
+    "dpi": 203,
+    "threshold": 128
+  },
+  "schemaVersion": "1.0",
+  "unit": "mm"
+}
