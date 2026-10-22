@@ -7,7 +7,7 @@
 // 8-bit grayscale PNG before it is stored, so preview and print decode the same
 // PNG. A template that already contains a JPEG is still decoded here; that
 // preview is only approximate.
-import { unzlibSync } from 'fflate';
+import { Unzlib } from 'fflate';
 import { convertIndexedToRgb, decode as decodePng, encode as encodePng, type DecodedPng } from 'fast-png';
 import { decode as decodeJpeg } from 'jpeg-js';
 import { rgbaToGray, type GrayImage } from './image';
@@ -178,11 +178,169 @@ function pngFail(message: string): never {
   throw new ImageDecodeError(message.startsWith('PNG') ? message : `PNG 解码失败：${message}`);
 }
 
-function interlacedLowBit(bytes: Uint8Array): boolean {
-  if (bytes.length < 29 || sniffImage(bytes) !== 'image/png') return false;
-  if (String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]) !== 'IHDR') return false;
-  const depth = bytes[24];
-  return bytes[28] === 1 && (depth === 1 || depth === 2 || depth === 4);
+/** Same 8 KB push size as the zip guard in catalog.ts. One push is inflated before the callback runs. */
+const INFLATE_STEP = 8192;
+
+/** A non-interlaced image is one pass that covers every pixel. */
+const PASS_NONE: ReadonlyArray<readonly [number, number, number, number]> = [[0, 0, 1, 1]];
+
+const STAGE_START = 0;
+const STAGE_IHDR = 1;
+const STAGE_PLTE = 2;
+const STAGE_TRNS = 3;
+const STAGE_IDAT = 4;
+const STAGE_AFTER = 5;
+
+interface PngInfo {
+  width: number;
+  height: number;
+  depth: number;
+  colorType: number;
+  interlace: number;
+  channels: number;
+  palette?: Uint8Array;
+  trns?: Uint8Array;
+  idat: Uint8Array;
+}
+
+/** Channels for a PNG colour type, or null when the depth/type pair is not valid. */
+function pngChannels(depth: number, colorType: number): number | null {
+  const allowed: Record<number, readonly number[]> = {
+    0: [1, 2, 4, 8, 16],
+    2: [8, 16],
+    3: [1, 2, 4, 8],
+    4: [8, 16],
+    6: [8, 16],
+  };
+  const channels: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+  if (!allowed[colorType]?.includes(depth)) return null;
+  return channels[colorType] ?? null;
+}
+
+/** Uncompressed IDAT size: one filter byte plus the packed samples, for every non-empty pass. */
+function pngScanlineBytes(width: number, height: number, depth: number, channels: number, interlace: number): number {
+  const passes = interlace === 1 ? ADAM7 : PASS_NONE;
+  let total = 0;
+  const bits = depth * channels;
+  for (const [x0, y0, dx, dy] of passes) {
+    const pw = passSpan(width, x0, dx);
+    const ph = passSpan(height, y0, dy);
+    if (pw <= 0 || ph <= 0) continue;
+    total += ph * (1 + Math.ceil((pw * bits) / 8));
+  }
+  return total;
+}
+
+/**
+ * Inflate a zlib IDAT and stop once the output passes `expected`.
+ * `unzlibSync` (even with an `out` buffer) expands the whole stream first.
+ * A short result is incomplete pixel data; anything past `expected` is too long,
+ * which is Go's `too much pixel data`.
+ */
+function inflateIdatBounded(idat: Uint8Array, expected: number): Uint8Array {
+  if (!Number.isSafeInteger(expected) || expected < 0 || expected > 40 * 1024 * 1024) pngFail('PNG 像素数据过长');
+  const out = new Uint8Array(expected);
+  let got = 0;
+  let overflow = false;
+  const uz = new Unzlib((data) => {
+    if (overflow || data.length === 0) return;
+    if (got + data.length > expected) {
+      overflow = true;
+      return;
+    }
+    out.set(data, got);
+    got += data.length;
+  });
+  try {
+    if (idat.length === 0) uz.push(new Uint8Array(0), true);
+    else {
+      for (let i = 0; i < idat.length; i += INFLATE_STEP) {
+        const end = Math.min(idat.length, i + INFLATE_STEP);
+        uz.push(idat.subarray(i, end), end === idat.length);
+        if (overflow) break;
+      }
+    }
+  } catch {
+    pngFail('PNG 数据不完整');
+  }
+  if (overflow || got > expected) pngFail('PNG 像素数据过长');
+  if (got < expected) pngFail('PNG 像素数据不完整');
+  return out;
+}
+
+/**
+ * Walk PNG chunks the way Go's parseChunk does: IHDR once, PLTE and tRNS before IDAT,
+ * IDAT consecutive, IEND required. Later IDAT chunks after another chunk are ignored.
+ * CRC and adler32 are not checked here.
+ */
+function readPngInfo(bytes: Uint8Array): PngInfo {
+  if (sniffImage(bytes) !== 'image/png') pngFail('PNG 解码失败');
+  let off = 8;
+  let width = 0;
+  let height = 0;
+  let depth = 0;
+  let colorType = -1;
+  let interlace = 0;
+  let palette: Uint8Array | undefined;
+  let trns: Uint8Array | undefined;
+  const idats: Uint8Array[] = [];
+  let stage = STAGE_START;
+  let sawIend = false;
+  while (off + 8 <= bytes.length) {
+    const len = readU32(bytes, off);
+    const end = off + 12 + len;
+    if (end > bytes.length) pngFail('PNG 数据不完整');
+    const type = String.fromCharCode(bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]);
+    const data = bytes.subarray(off + 8, off + 8 + len);
+    if (type === 'IHDR') {
+      if (stage !== STAGE_START || len !== 13 || data[10] !== 0 || data[11] !== 0 || (data[12] !== 0 && data[12] !== 1)) pngFail(stage !== STAGE_START ? 'PNG 块顺序不正确' : 'PNG 的 IHDR 无效');
+      width = readU32(data, 0);
+      height = readU32(data, 4);
+      depth = data[8];
+      colorType = data[9];
+      interlace = data[12];
+      stage = STAGE_IHDR;
+    } else if (type === 'PLTE') {
+      if (stage !== STAGE_IHDR) pngFail('PNG 块顺序不正确');
+      if (colorType !== 2 && colorType !== 3 && colorType !== 6) pngFail('PNG 调色板无效');
+      palette = Uint8Array.from(data);
+      stage = STAGE_PLTE;
+    } else if (type === 'tRNS') {
+      if (colorType === 4 || colorType === 6) pngFail('PNG 的 tRNS 长度不正确');
+      if (colorType === 3) {
+        if (stage !== STAGE_PLTE) pngFail('PNG 块顺序不正确');
+      } else if (colorType === 2) {
+        if (stage !== STAGE_IHDR && stage !== STAGE_PLTE) pngFail('PNG 块顺序不正确');
+      } else if (stage !== STAGE_IHDR) pngFail('PNG 块顺序不正确');
+      trns = Uint8Array.from(data);
+      stage = STAGE_TRNS;
+    } else if (type === 'IDAT') {
+      if (stage === STAGE_AFTER) {
+        // Go ignores a trailing IDAT once a non-IDAT chunk has ended the run.
+      } else if (stage < STAGE_IHDR || (stage === STAGE_IHDR && colorType === 3)) pngFail('PNG 块顺序不正确');
+      else {
+        idats.push(data);
+        stage = STAGE_IDAT;
+      }
+    } else if (type === 'IEND') {
+      if (stage !== STAGE_IDAT && stage !== STAGE_AFTER) pngFail('PNG 数据不完整');
+      sawIend = true;
+      break;
+    } else if (stage === STAGE_IDAT) stage = STAGE_AFTER;
+    off = end;
+  }
+  if (!sawIend) pngFail('PNG 数据不完整');
+  const channels = pngChannels(depth, colorType);
+  if (channels == null) pngFail('不支持的 PNG 颜色类型');
+  rejectPixels(width, height);
+  if (idats.length === 0) pngFail('PNG 数据不完整');
+  const idat = new Uint8Array(idats.reduce((n, p) => n + p.length, 0));
+  let wrote = 0;
+  for (const part of idats) {
+    idat.set(part, wrote);
+    wrote += part.length;
+  }
+  return { width, height, depth, colorType, interlace, channels, palette, trns, idat };
 }
 
 function passSpan(full: number, offset: number, step: number): number {
@@ -238,43 +396,14 @@ function readSample(row: Uint8Array, x: number, depth: number): number {
 }
 
 /**
- * Adam7 deinterlace for bit depth 1/2/4 (grayscale or indexed). fast-png 8
- * reconstructs those passes with a fractional byte width and then reports
- * `Unsupported filter`. Output is non-premultiplied 8-bit RGBA, scaled the
- * same way as Go's image/png.
+ * 1/2/4-bit grayscale or indexed PNG. fast-png 8 reconstructs an Adam7 pass
+ * with a fractional byte width and then reports `Unsupported filter`, and its
+ * non-interlaced path disagrees with Go on out-of-range palette indexes.
+ * Interlace 0 is a single pass. Samples are scaled the same way as Go's image/png.
  */
-function decodeAdam7LowBit(bytes: Uint8Array): GrayImage {
-  if (sniffImage(bytes) !== 'image/png') pngFail('PNG 解码失败');
-  let off = 8;
-  let width = 0;
-  let height = 0;
-  let depth = 0;
-  let colorType = -1;
-  let sawIhdr = false;
-  let palette: Uint8Array | undefined;
-  let trns: Uint8Array | undefined;
-  const idats: Uint8Array[] = [];
-  while (off + 8 <= bytes.length) {
-    const len = readU32(bytes, off);
-    const end = off + 12 + len;
-    if (end > bytes.length) pngFail('PNG 数据不完整');
-    const type = String.fromCharCode(bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]);
-    const data = bytes.subarray(off + 8, off + 8 + len);
-    if (type === 'IHDR') {
-      if (len !== 13 || data[10] !== 0 || data[11] !== 0 || data[12] !== 1) pngFail('PNG 的 IHDR 无效');
-      width = readU32(data, 0);
-      height = readU32(data, 4);
-      depth = data[8];
-      colorType = data[9];
-      sawIhdr = true;
-    } else if (type === 'PLTE') palette = Uint8Array.from(data);
-    else if (type === 'tRNS') trns = Uint8Array.from(data);
-    else if (type === 'IDAT') idats.push(data);
-    else if (type === 'IEND') break;
-    off = end;
-  }
-  if (!sawIhdr || (depth !== 1 && depth !== 2 && depth !== 4)) pngFail('PNG 的 IHDR 无效');
-  rejectPixels(width, height);
+function decodeLowBit(info: PngInfo, inflated: Uint8Array): GrayImage {
+  const { width, height, depth, colorType, palette, trns } = info;
+  if (depth !== 1 && depth !== 2 && depth !== 4) pngFail('PNG 的 IHDR 无效');
   if (colorType !== 0 && colorType !== 3) pngFail('不支持的 PNG 颜色类型');
   const np = palette ? palette.length / 3 : 0;
   if (colorType === 3) {
@@ -282,21 +411,6 @@ function decodeAdam7LowBit(bytes: Uint8Array): GrayImage {
   } else if (palette) pngFail('PNG 调色板无效');
   if (colorType === 0 && trns && trns.length !== 2) pngFail('PNG 的 tRNS 长度不正确');
   if (colorType === 3 && trns && trns.length > 256) pngFail('PNG 的 tRNS 长度不正确');
-  if (idats.length === 0) pngFail('PNG 数据不完整');
-  const idat = new Uint8Array(idats.reduce((n, p) => n + p.length, 0));
-  let wrote = 0;
-  for (const part of idats) {
-    idat.set(part, wrote);
-    wrote += part.length;
-  }
-  let inflated: Uint8Array;
-  try {
-    inflated = unzlibSync(idat);
-  } catch {
-    pngFail('PNG 数据不完整');
-  }
-  const rowCap = 1 + Math.ceil((width * depth) / 8);
-  if (inflated.length > 8 * height * rowCap) pngFail('PNG 像素数据过长');
 
   const scale = depth === 1 ? 0xff : depth === 2 ? 0x55 : 0x11;
   const grayKey = colorType === 0 && trns ? (trns[1] * scale) & 0xff : -1;
@@ -308,8 +422,8 @@ function decodeAdam7LowBit(bytes: Uint8Array): GrayImage {
     pos += n;
     return slice;
   };
-  let pixels = 0;
-  for (const [x0, y0, dx, dy] of ADAM7) {
+  const passes = info.interlace === 1 ? ADAM7 : PASS_NONE;
+  for (const [x0, y0, dx, dy] of passes) {
     const pw = passSpan(width, x0, dx);
     const ph = passSpan(height, y0, dy);
     if (pw <= 0 || ph <= 0) continue;
@@ -348,10 +462,9 @@ function decodeAdam7LowBit(bytes: Uint8Array): GrayImage {
         }
       }
       prev.set(row);
-      pixels += pw;
     }
   }
-  if (pixels !== width * height) pngFail('PNG 像素数据不完整');
+  if (pos !== inflated.length) pngFail('PNG 像素数据过长');
   return rgbaToGray(rgba, width, height);
 }
 
@@ -366,7 +479,9 @@ function assertPngHeader(bytes: Uint8Array) {
 
 function decodePngBytes(bytes: Uint8Array): GrayImage {
   assertPngHeader(bytes);
-  if (interlacedLowBit(bytes)) return decodeAdam7LowBit(bytes);
+  const info = readPngInfo(bytes);
+  const inflated = inflateIdatBounded(info.idat, pngScanlineBytes(info.width, info.height, info.depth, info.channels, info.interlace));
+  if (info.depth < 8) return decodeLowBit(info, inflated);
   let png: DecodedPng;
   try {
     png = decodePng(stripPngColorChunks(bytes));
@@ -376,7 +491,33 @@ function decodePngBytes(bytes: Uint8Array): GrayImage {
   return rgbaToGray(pngToRgba(png), png.width, png.height);
 }
 
+/** SOF0–SOF15 except DHT, JPG and DAC. Height and width are big-endian, after the sample precision. */
+function jpegDimensions(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let p = 2;
+  while (p + 1 < bytes.length) {
+    if (bytes[p] !== 0xff) return null;
+    while (p < bytes.length && bytes[p] === 0xff) p++;
+    if (p >= bytes.length) return null;
+    const marker = bytes[p++];
+    if (marker === 0xd9 || marker === 0xda) return null;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (p + 2 > bytes.length) return null;
+    const len = (bytes[p] << 8) | bytes[p + 1];
+    if (len < 2 || p + len > bytes.length) return null;
+    const sof = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+    if (sof) {
+      if (len < 7) return null;
+      return { height: (bytes[p + 3] << 8) | bytes[p + 4], width: (bytes[p + 5] << 8) | bytes[p + 6] };
+    }
+    p += len;
+  }
+  return null;
+}
+
 function decodeJpegRgba(bytes: Uint8Array): { width: number; height: number; data: Uint8Array } {
+  const size = jpegDimensions(bytes);
+  if (size && exceedsPixels(size.width, size.height)) throw new ImageDecodeError(jpegStoredTooLargeMessage(), 'image-too-large');
   let raw: { width: number; height: number; data: Uint8Array | Buffer };
   try {
     raw = decodeJpeg(bytes, {
@@ -632,7 +773,7 @@ export function transcodeJpegToPng(bytes: Uint8Array): { bytes: Uint8Array; widt
   return { bytes: png, width: raw.width, height: raw.height };
 }
 
-/** Upload hint when the stored PNG still exceeds the data URL cap. 4 million pixels is the source-image cap, and an 8-bit gray PNG of that size fits. */
+/** Shown when the source image is over about 4 million pixels. Checked from the JPEG SOF before jpeg-js runs. */
 export function jpegStoredTooLargeMessage(): string {
   return `图片太大，请缩小到约 ${MAX_IMAGE_PIXELS / 10_000} 万像素以内`;
 }

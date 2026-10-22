@@ -1,0 +1,13 @@
+{
+  "g1-w1.png": "ff",
+  "g1-w17.png": "00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff",
+  "g1-w9.png": "ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff",
+  "g2-hibyte.png": "00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaa",
+  "g2-oob.png": "0055aaff0055aaff",
+  "g2-trns.png": "00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaaff00ffaa",
+  "g4-w7.png": "1133557799bbdd",
+  "g8-adam7.png": "0011223344556677880d1e2f4051627384951a2b3c4d5e6f8091a22738495a6b7c8d9eaf3445566778899aabbc415263748596a7b8c94e5f708192a3b4c5d6",
+  "g8.png": "0001407f80c8feff01407f80c8feff00407f80c8feff00017f80c8feff00014080c8feff0001407fc8feff0001407f80feff0001407f80c8ff0001407f80c8fe",
+  "pal-oob-plain.png": "ff1dff00bf7fffff001dbfff7f00ff1dffbf007f",
+  "pal-oob.png": "ff1dff00bf7fffff001dbfff7f00ff1dffbf007f"
+}

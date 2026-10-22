@@ -11,6 +11,7 @@ import {
   createElement,
   createTemplate,
   decodeImageBytes,
+  ImageDecodeError,
   jpegStoredTooLargeMessage,
   MAX_DATA_URL_CHARS,
   renderLabelSync,
@@ -24,7 +25,7 @@ import {
 } from '../src';
 import { FontRegistry } from '../src/font/registry';
 import { FIXTURES } from './helpers';
-import { buildLowBitPng, crossEndPngs } from './lowbit-png';
+import { crossEndPngs } from './lowbit-png';
 
 function pngBytes(width: number, height: number, paint: (data: Buffer) => void, gamma?: number): Uint8Array {
   const png = new PNG({ width, height });
@@ -178,64 +179,13 @@ describe('image decode', () => {
     expect(keyed.gray[1]).toBe(rgbaToGray(Uint8Array.from([0, 0, 255, 255]), 1, 1).gray[0]);
   });
 
-  it('decodes Adam7 1/2/4-bit grayscale and palette PNGs', () => {
-    const scaleOf = (depth: number) => (depth === 1 ? 0xff : depth === 2 ? 0x55 : 0x11);
-    const grayFrom = (depth: number, samples: number[], width: number, height: number, keySample?: number) => {
-      const scale = scaleOf(depth);
-      const key = keySample === undefined ? -1 : keySample * scale;
-      const rgba = new Uint8Array(width * height * 4);
-      for (let i = 0; i < samples.length; i++) {
-        const ycol = (samples[i] * scale) & 0xff;
-        rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = ycol;
-        rgba[i * 4 + 3] = ycol === key ? 0 : 255;
-      }
-      return [...rgbaToGray(rgba, width, height).gray];
-    };
-    const filters = [0, 1, 2, 3, 4];
-    for (const depth of [1, 2, 4]) {
-      for (const [width, height] of [
-        [1, 1],
-        [2, 2],
-        [9, 7],
-        [8, 3],
-      ] as const) {
-        const samples = Array.from({ length: width * height }, (_, i) => (i * 3 + depth) % (1 << depth));
-        const plain = buildLowBitPng({ width, height, depth, colorType: 0, samples, interlace: true });
-        const mixed = buildLowBitPng({ width, height, depth, colorType: 0, samples, interlace: true, filters });
-        const expected = grayFrom(depth, samples, width, height);
-        expect([...decodeImageBytes(plain).gray], `${depth}-bit ${width}x${height}`).toEqual(expected);
-        expect([...decodeImageBytes(mixed).gray], `${depth}-bit filtered ${width}x${height}`).toEqual(expected);
-        const keyed = buildLowBitPng({ width, height, depth, colorType: 0, samples, trns: Uint8Array.from([0, 1]), interlace: true, filters });
-        expect([...decodeImageBytes(keyed).gray]).toEqual(grayFrom(depth, samples, width, height, 1));
-      }
-    }
-
-    const palette = [
-      [255, 0, 0],
-      [0, 255, 0],
-      [0, 0, 255],
-      [255, 255, 0],
-    ];
-    const indexed = [0, 1, 2, 3, 1, 0, 3, 2, 2, 0, 1, 3, 0, 3, 1, 2, 1, 2, 0, 3];
-    for (const depth of [1, 2, 4]) {
-      const samples = indexed.map((sample) => sample % (1 << depth));
-      const file = buildLowBitPng({
-        width: 5,
-        height: 4,
-        depth,
-        colorType: 3,
-        samples,
-        palette: palette.slice(0, 1 << depth),
-        trns: Uint8Array.from([0]),
-        interlace: true,
-        filters,
-      });
-      const rgba = new Uint8Array(samples.length * 4);
-      samples.forEach((sample, i) => {
-        rgba.set(palette[sample] ?? [0, 0, 0], i * 4);
-        rgba[i * 4 + 3] = sample === 0 ? 0 : 255;
-      });
-      expect([...decodeImageBytes(file).gray], `palette ${depth}`).toEqual([...rgbaToGray(rgba, 5, 4).gray]);
+  it('matches the Go gray baseline for low-bit, palette and 8-bit PNGs', () => {
+    const expected = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'image-decode/gray.json'), 'utf8')) as Record<string, string>;
+    const names = Object.keys(expected).sort();
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      const bytes = fs.readFileSync(path.join(FIXTURES, 'image-decode/gray', name));
+      expect(Buffer.from(decodeImageBytes(bytes).gray).toString('hex'), name).toBe(expected[name]);
     }
 
     const [bit1, bit2, bit4, pal, gray8] = crossEndPngs();
@@ -244,16 +194,81 @@ describe('image decode', () => {
       const b64 = fixture.assets[name]?.data.split(',')[1] ?? '';
       expect(Buffer.from(b64, 'base64'), name).toEqual(Buffer.from([bit1, bit2, bit4, pal, gray8][i]!.bytes));
     });
-    expect([...decodeImageBytes(bit1.bytes).gray]).toEqual(grayFrom(1, bit1.samples, 9, 7));
-    expect([...decodeImageBytes(bit2.bytes).gray]).toEqual(grayFrom(2, bit2.samples, 7, 5, 1));
-    expect([...decodeImageBytes(bit4.bytes).gray]).toEqual(grayFrom(4, bit4.samples, 6, 3));
-    expect([...decodeImageBytes(gray8.bytes).gray]).toEqual(gray8.samples);
-    expect(decodeImageBytes(pal.bytes).gray[0]).toBe(255);
+  });
 
-    // 8-bit Adam7 is still fast-png. A matching round-trip checks the pass layout used above.
-    const wide = Array.from({ length: 9 * 7 }, (_, i) => (i * 17) % 256);
-    const eight = buildLowBitPng({ width: 9, height: 7, depth: 8, colorType: 0, samples: wide, interlace: true, filters });
-    expect([...decodeImageBytes(eight).gray]).toEqual(wide);
+  function envelope(width: number, height: number, depth: number, colorType: number, interlace: boolean, idat: Uint8Array, chunks?: Uint8Array[]): Uint8Array {
+    const ihdr = new Uint8Array(13);
+    const view = new DataView(ihdr.buffer);
+    view.setUint32(0, width);
+    view.setUint32(4, height);
+    ihdr[8] = depth;
+    ihdr[9] = colorType;
+    ihdr[12] = interlace ? 1 : 0;
+    const parts = [Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk('IHDR', ihdr), ...(chunks ?? []), pngChunk('IDAT', idat), pngChunk('IEND', new Uint8Array())];
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let offset = 0;
+    for (const part of parts) {
+      out.set(part, offset);
+      offset += part.length;
+    }
+    return out;
+  }
+
+  it('stops a zlib bomb before the inflated bytes are kept', () => {
+    const bomb = zlibSync(new Uint8Array(64 * 1024 * 1024));
+    const files = [
+      envelope(1, 1, 1, 0, true, bomb),
+      envelope(1, 1, 8, 0, false, bomb),
+    ];
+    for (const file of files) {
+      const started = performance.now();
+      let caught: unknown;
+      try {
+        decodeImageBytes(file);
+      } catch (e) {
+        caught = e;
+      }
+      expect(performance.now() - started).toBeLessThan(100);
+      expect(caught).toBeInstanceOf(ImageDecodeError);
+      expect((caught as ImageDecodeError).message).toMatch(/PNG 像素数据过长/);
+    }
+  });
+
+  it('rejects short and extra pixel data', () => {
+    const short = envelope(1, 1, 8, 0, false, zlibSync(Uint8Array.from([0])));
+    const extra = envelope(1, 1, 8, 0, false, zlibSync(Uint8Array.from([0, 128, 0])));
+    const interlacedExtra = envelope(1, 1, 1, 0, true, zlibSync(Uint8Array.from([0, 0, 0])));
+    expect(() => decodeImageBytes(short)).toThrow(/PNG 像素数据不完整/);
+    expect(() => decodeImageBytes(extra)).toThrow(/PNG 像素数据过长/);
+    expect(() => decodeImageBytes(interlacedExtra)).toThrow(/PNG 像素数据过长/);
+    const missingEnd = envelope(1, 1, 1, 0, false, zlibSync(Uint8Array.from([0, 0]))).subarray(0, -12);
+    expect(() => decodeImageBytes(missingEnd)).toThrow(/PNG 数据不完整/);
+    const trnsFirst = envelope(1, 1, 1, 3, false, zlibSync(Uint8Array.from([0, 0])), [pngChunk('tRNS', Uint8Array.from([0])), pngChunk('PLTE', Uint8Array.from([0, 0, 0]))]);
+    expect(() => decodeImageBytes(trnsFirst)).toThrow(/PNG 块顺序不正确/);
+    const second = new Uint8Array(13);
+    const view = new DataView(second.buffer);
+    view.setUint32(0, 2);
+    view.setUint32(4, 2);
+    second[8] = 8;
+    const dup = envelope(1, 1, 8, 0, false, zlibSync(Uint8Array.from([0, 10])), [pngChunk('IHDR', second)]);
+    expect(() => decodeImageBytes(dup)).toThrow(/PNG 块顺序不正确/);
+  });
+
+  function sofJpeg(width: number, height: number): Uint8Array {
+    return Uint8Array.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x01, 0x01, 0x11, 0x00, 0xff, 0xd9]);
+  }
+
+  it('rejects a JPEG over 4 million pixels before decoding it', () => {
+    expect(() => decodeImageBytes(sofJpeg(100, 100))).toThrow(/JPEG 解码失败/);
+    let caught: unknown;
+    try {
+      decodeImageBytes(sofJpeg(2100, 2000));
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(ImageDecodeError);
+    expect((caught as ImageDecodeError).message).toBe('图片太大，请缩小到约 400 万像素以内');
+    expect((caught as ImageDecodeError).code).toBe('image-too-large');
   });
 
   it('rejects a cyclic GIF code table and a file with too many frames', () => {

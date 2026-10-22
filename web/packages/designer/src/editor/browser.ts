@@ -1,4 +1,4 @@
-import { assertStoredImageDataUrl, decodeImage, FontRegistry, ImageDecodeError, loadManifest, MAX_IMAGE_BYTES, sniffImage, transcodeJpegToPng, type FontDescriptor, type FontFaceDescriptor, type FontManifest, type GrayImage, type ImageMime, type PageMask } from '@labelkit/core';
+import { assertStoredImageDataUrl, decodeImage, FontRegistry, ImageDecodeError, loadManifest, MAX_DATA_URL_CHARS, MAX_IMAGE_BYTES, sniffImage, transcodeJpegToPng, type FontDescriptor, type FontFaceDescriptor, type FontManifest, type GrayImage, type ImageMime, type PageMask } from '@labelkit/core';
 import type { DesignerOptions } from '../types';
 import type { Editor } from './editor';
 
@@ -31,8 +31,10 @@ export async function readImageAsset(file: File): Promise<{ mime: ImageMime; dat
     const stem = file.name.replace(/\.jpe?g$/i, '') || 'image';
     return { mime: 'image/png', data, name: stem.toLowerCase().endsWith('.png') ? stem : `${stem}.png`, width: png.width, height: png.height };
   }
+  const data = `data:${mime};base64,${bytesToBase64(bytes)}`;
+  if (data.length > MAX_DATA_URL_CHARS) throw new ImageDecodeError('图片文件太大', 'image-too-large');
   const img = await decodeImage(bytes);
-  return { mime, data: `data:${mime};base64,${bytesToBase64(bytes)}`, name: file.name, width: img.width, height: img.height };
+  return { mime, data, name: file.name, width: img.width, height: img.height };
 }
 
 function manifestFrom(opt: NonNullable<DesignerOptions['fonts']>['manifest']): FontManifest | null {

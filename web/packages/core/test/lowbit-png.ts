@@ -163,6 +163,58 @@ function seq(width: number, height: number, mod: number, at: (x: number, y: numb
   return samples;
 }
 
+/**
+ * PNG samples whose gray pixels are locked by Go `toGray` in
+ * `spec/fixtures/image-decode/gray.json`, not by this file.
+ * Covers Adam7 and plain layout, every filter, odd widths, a tRNS low byte
+ * with a non-zero high byte, an out-of-range gray key, and palette indexes
+ * past the palette (with and without a longer tRNS).
+ */
+export function grayBaselinePngs(): { name: string; bytes: Uint8Array }[] {
+  const filters = [0, 1, 2, 3, 4];
+  const palette = [
+    [255, 0, 0],
+    [0, 0, 255],
+  ];
+  const trns = Uint8Array.from([0, 255, 0, 128, 64]);
+  const indexed = [0, 1, 2, 6, 4, 3, 2, 0, 6, 1, 4, 2, 3, 6, 0, 1, 2, 4, 6, 3];
+  const ramp = [0, 1, 64, 127, 128, 200, 254, 255];
+  return [
+    { name: 'g1-w1.png', bytes: buildLowBitPng({ width: 1, height: 1, depth: 1, colorType: 0, samples: [1], interlace: true }) },
+    { name: 'g1-w9.png', bytes: buildLowBitPng({ width: 9, height: 7, depth: 1, colorType: 0, samples: seq(9, 7, 2, (x, y) => x + y + 1), interlace: true, filters }) },
+    { name: 'g1-w17.png', bytes: buildLowBitPng({ width: 17, height: 2, depth: 1, colorType: 0, samples: seq(17, 2, 2, (x, y) => x + y), filters }) },
+    {
+      name: 'g2-trns.png',
+      bytes: buildLowBitPng({ width: 7, height: 5, depth: 2, colorType: 0, samples: seq(7, 5, 4, (x, y) => x * 3 + y), trns: Uint8Array.from([0, 1]), interlace: true, filters }),
+    },
+    {
+      name: 'g2-hibyte.png',
+      bytes: buildLowBitPng({
+        width: 17,
+        height: 3,
+        depth: 2,
+        colorType: 0,
+        samples: seq(17, 3, 4, (x, y) => x + y),
+        trns: Uint8Array.from([0xab, 0x01]),
+        interlace: true,
+        filters,
+      }),
+    },
+    {
+      name: 'g2-oob.png',
+      bytes: buildLowBitPng({ width: 8, height: 1, depth: 2, colorType: 0, samples: [0, 1, 2, 3, 0, 1, 2, 3], trns: Uint8Array.from([0x00, 0x04]), filters }),
+    },
+    { name: 'g4-w7.png', bytes: buildLowBitPng({ width: 7, height: 1, depth: 4, colorType: 0, samples: seq(7, 1, 16, (x) => x * 2 + 1), interlace: true, filters }) },
+    { name: 'pal-oob.png', bytes: buildLowBitPng({ width: 5, height: 4, depth: 4, colorType: 3, samples: indexed, palette, trns, interlace: true, filters }) },
+    { name: 'pal-oob-plain.png', bytes: buildLowBitPng({ width: 5, height: 4, depth: 4, colorType: 3, samples: indexed, palette, trns, filters }) },
+    { name: 'g8.png', bytes: buildLowBitPng({ width: 8, height: 8, depth: 8, colorType: 0, samples: seq(8, 8, 256, (x, y) => ramp[(x + y) % ramp.length] ?? 0), filters }) },
+    {
+      name: 'g8-adam7.png',
+      bytes: buildLowBitPng({ width: 9, height: 7, depth: 8, colorType: 0, samples: seq(9, 7, 256, (x, y) => x * 17 + y * 13), interlace: true, filters }),
+    },
+  ];
+}
+
 /** Images that must survive both the pure-JS decoder and Go image/png. */
 export function crossEndPngs(): BuiltPng[] {
   const filters = [1, 2, 3, 4, 0];
