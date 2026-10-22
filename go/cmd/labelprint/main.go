@@ -380,7 +380,11 @@ func cmdRender(ctx context.Context, args []string) error {
 		}
 	}
 	job := res.Job("")
-	fmt.Printf("已渲染 %d 张（共 %d 份）%d×%d 点 → %s\n", len(res.Pages), job.Labels(), res.IR.WidthDots, res.IR.HeightDots, *out)
+	labels, err := job.Labels()
+	if err != nil {
+		return err
+	}
+	fmt.Printf("已渲染 %d 张（共 %d 份）%d×%d 点 → %s\n", len(res.Pages), labels, res.IR.WidthDots, res.IR.HeightDots, *out)
 	if *withTSPL {
 		prof, err := pf.loadProfile(fs)
 		if err != nil {
@@ -457,7 +461,11 @@ func cmdPrint(ctx context.Context, args []string) error {
 				return err
 			}
 		}
-		fmt.Printf("dry-run：%d 张标签，%d 字节，未发送\n", job.Labels(), len(data))
+		labels, err := job.Labels()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("dry-run：%d 张标签，%d 字节，未发送\n", labels, len(data))
 		return nil
 	}
 	p, err := pf.open(prof, *logFile, rf.maxLabels)

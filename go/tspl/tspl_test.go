@@ -2,6 +2,7 @@ package tspl
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -51,6 +52,25 @@ func TestEncodeLayout(t *testing.T) {
 	}
 	if tail := string(data[len(head)+60*320:]); tail != "\r\nPRINT 1,3\r\n" {
 		t.Errorf("tail = %q", tail)
+	}
+}
+
+func TestEncodeRejectsOverflowCopies(t *testing.T) {
+	overflow := job(
+		printer.Page{Bitmap: bitmap.New(8, 8), Copies: 1 << 62},
+		printer.Page{Bitmap: bitmap.New(8, 8), Copies: 1 << 62},
+	)
+	data, _, err := Encode(overflow, builtin(t))
+	if err == nil || !errors.Is(err, printer.ErrLimitExceeded) {
+		t.Fatalf("err = %v", err)
+	}
+	if bytes.Contains(data, []byte("PRINT")) {
+		t.Fatalf("overflow job emitted %q", data)
+	}
+	one := job(printer.Page{Bitmap: bitmap.New(8, 8), Copies: 1 << 62})
+	data, _, err = Encode(one, builtin(t))
+	if err == nil || !errors.Is(err, printer.ErrLimitExceeded) || bytes.Contains(data, []byte("PRINT")) {
+		t.Fatalf("single huge page: err=%v data=%q", err, data)
 	}
 }
 

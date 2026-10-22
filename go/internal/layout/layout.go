@@ -87,26 +87,34 @@ var ErrLimitExceeded = printer.ErrLimitExceeded
 var errListSource = errors.New("list-source")
 
 // parseCopies parses a dataBinding.copies result (expression.md §6).
-// An empty string is 1. An illegal value returns -1 so the caller can warn.
-// Values above maxLabels are clamped to maxLabels.
-func parseCopies(s string, maxLabels int) int {
+// An empty string is 1. An illegal value returns -1 so the caller can warn
+// copies-invalid. An all-digit value above maxLabels, including a digit
+// string that does not fit in int64, returns ErrLimitExceeded. Values are
+// never clamped.
+func parseCopies(s string, maxLabels int) (int, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 1
+		return 1, nil
 	}
 	for _, c := range s {
 		if c < '0' || c > '9' {
-			return -1
+			return -1, nil
 		}
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n < 1 {
-		return -1
+	if err != nil {
+		if errors.Is(err, strconv.ErrRange) {
+			return 0, fmt.Errorf("layout: copies exceeds limit-labels %d: %w", maxLabels, ErrLimitExceeded)
+		}
+		return -1, nil
 	}
-	if n > int64(maxLabels) {
-		return maxLabels
+	if n < 1 {
+		return -1, nil
 	}
-	return int(n)
+	if maxLabels < 1 || n > int64(maxLabels) {
+		return 0, fmt.Errorf("layout: copies %d exceeds limit-labels %d: %w", n, maxLabels, ErrLimitExceeded)
+	}
+	return int(n), nil
 }
 
 type Options struct {
@@ -247,7 +255,10 @@ func Layout(t *template.Template, data any, opt Options) (*ir.Document, error) {
 				if err != nil {
 					return nil, fmt.Errorf("layout: dataBinding.copies: %w", err)
 				}
-				n := parseCopies(s, opt.Limits.MaxLabels)
+				n, err := parseCopies(s, opt.Limits.MaxLabels)
+				if err != nil {
+					return nil, err
+				}
 				if n < 0 {
 					c.warn("copies-invalid", fmt.Sprintf("copies %q is not an integer, using 1", strings.TrimSpace(s)))
 					n = 1

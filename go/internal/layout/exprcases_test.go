@@ -2,13 +2,17 @@ package layout
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/yzrzr/LabelPrintingDesigner/go/fontreg"
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/expr"
+	"github.com/yzrzr/LabelPrintingDesigner/go/internal/ir"
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/template"
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/testutil"
 )
@@ -23,6 +27,7 @@ type exprCase struct {
 	Outputs  []string        `json:"outputs"`
 	Copies   int             `json:"copies"`
 	Items    json.RawMessage `json:"items"`
+	Error    string          `json:"error"`
 	Warnings []string        `json:"warnings"`
 }
 
@@ -76,14 +81,22 @@ func TestExprCases(t *testing.T) {
 					t.Errorf("warnings %v, want %v", warnings, c.Warnings)
 				}
 			case "copies":
-				n := parseCopies(c.Input, DefaultMaxLabels)
-				var warnings []string
-				if n < 0 {
-					warnings = append(warnings, "copies-invalid")
-					n = 1
+				doc, err := layoutCopies(t, c.Input, fonts, loc)
+				if c.Error != "" {
+					if err == nil || !errors.Is(err, ErrLimitExceeded) || !strings.Contains(err.Error(), c.Error) {
+						t.Fatalf("err = %v, want %s", err, c.Error)
+					}
+					return
 				}
-				if n != c.Copies {
-					t.Errorf("copies %d, want %d", n, c.Copies)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(doc.Pages) != 1 || doc.Pages[0].Copies != c.Copies {
+					t.Fatalf("pages=%d copies=%d, want 1 page of %d", len(doc.Pages), pageCopies(doc), c.Copies)
+				}
+				var warnings []string
+				for _, w := range doc.Warnings {
+					warnings = append(warnings, w.Code)
 				}
 				if warnings == nil {
 					warnings = []string{}
@@ -152,6 +165,31 @@ func TestExprCases(t *testing.T) {
 			}
 		})
 	}
+}
+
+func layoutCopies(t *testing.T, input string, fonts *fontreg.Registry, loc *time.Location) (*ir.Document, error) {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{
+		"schemaVersion": "1.0",
+		"page":          map[string]any{"width": 20, "height": 10},
+		"dataBinding":   map[string]any{"copies": input},
+		"elements":      []any{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl, err := template.Load(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Layout(tpl, map[string]any{}, Options{Fonts: fonts, Now: testutil.FixedNow, Location: loc})
+}
+
+func pageCopies(doc *ir.Document) int {
+	if doc == nil || len(doc.Pages) == 0 {
+		return 0
+	}
+	return doc.Pages[0].Copies
 }
 
 func layoutData(items json.RawMessage) any {

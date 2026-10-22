@@ -14,7 +14,11 @@ import (
 type fakeEncoder struct{}
 
 func (fakeEncoder) Encode(job *Job, _ *profile.Profile) ([]byte, []string, error) {
-	return []byte(fmt.Sprintf("labels=%d", job.Labels())), []string{"enc"}, nil
+	n, err := job.Labels()
+	if err != nil {
+		return nil, nil, err
+	}
+	return []byte(fmt.Sprintf("labels=%d", n)), []string{"enc"}, nil
 }
 
 type fakeTransport struct {
@@ -166,6 +170,16 @@ func TestDPIMismatchAndNilJob(t *testing.T) {
 	_, _, err = EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 501}}}, EncodeOptions{Registry: reg})
 	if !errors.Is(err, ErrLimitExceeded) {
 		t.Fatalf("limit err = %v", err)
+	}
+	overflow := &Job{Pages: []Page{
+		{Bitmap: bitmap.New(8, 8), Copies: 1 << 62},
+		{Bitmap: bitmap.New(8, 8), Copies: 1 << 62},
+	}}
+	if _, err := overflow.Labels(); err == nil || !errors.Is(err, ErrLimitExceeded) {
+		t.Fatalf("labels overflow err = %v", err)
+	}
+	if _, _, err := EncodeJob(p, overflow, EncodeOptions{Registry: reg}); err == nil || !errors.Is(err, ErrLimitExceeded) {
+		t.Fatalf("encode overflow err = %v", err)
 	}
 	pr := &Printer{Profile: p, Transport: &fakeTransport{name: "t", available: true}, Encoder: fakeEncoder{}, PrinterName: "x"}
 	if _, err := pr.Print(nil, nil); err == nil {

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"sort"
 	"strings"
@@ -51,16 +52,25 @@ type Job struct {
 }
 
 // Labels returns the number of physical labels (pages × copies).
-func (j *Job) Labels() int {
-	n := 0
+// A copy count below 1 counts as 1. The sum is accumulated in int64; a sum
+// that does not fit returns ErrLimitExceeded so a wrapped negative count
+// cannot pass a later limit check.
+func (j *Job) Labels() (int, error) {
+	var n int64
 	for _, p := range j.Pages {
-		c := p.Copies
+		c := int64(p.Copies)
 		if c < 1 {
 			c = 1
 		}
+		if n > math.MaxInt64-c {
+			return 0, fmt.Errorf("printer: label count overflows: %w", ErrLimitExceeded)
+		}
 		n += c
 	}
-	return n
+	if n > int64(math.MaxInt) {
+		return 0, fmt.Errorf("printer: label count overflows: %w", ErrLimitExceeded)
+	}
+	return int(n), nil
 }
 
 // Encoder converts a job into printer instructions. Warnings report
@@ -377,10 +387,21 @@ func encodeWith(enc Encoder, prof *profile.Profile, job *Job, maxLabels int) ([]
 	if job.DPI != 0 && prof.DPI != 0 && job.DPI != prof.DPI {
 		return nil, nil, fmt.Errorf("printer: template is %d DPI, profile %s is %d DPI", job.DPI, prof.ID, prof.DPI)
 	}
-	if n := job.Labels(); n > maxLabels {
+	n, err := job.Labels()
+	if err != nil {
+		return nil, nil, err
+	}
+	if n > maxLabels {
 		return nil, nil, fmt.Errorf("printer: job has %d labels, limit is %d: %w", n, maxLabels, ErrLimitExceeded)
 	}
 	for _, pg := range job.Pages {
+		c := pg.Copies
+		if c < 1 {
+			c = 1
+		}
+		if c > maxLabels {
+			return nil, nil, fmt.Errorf("printer: page has %d copies, limit is %d: %w", c, maxLabels, ErrLimitExceeded)
+		}
 		if pg.Bitmap == nil {
 			return nil, nil, errors.New("printer: page bitmap is nil")
 		}
@@ -406,10 +427,20 @@ func (p *Printer) Print(ctx context.Context, job *Job) (*Result, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	n, err := job.Labels()
+	if err != nil {
+		return nil, err
+	}
+	maxLabels := p.opt.MaxLabels
+	if maxLabels <= 0 {
+		maxLabels = 500
+	}
+	if n > maxLabels {
+		return nil, fmt.Errorf("printer: job has %d labels, limit is %d: %w", n, maxLabels, ErrLimitExceeded)
+	}
 	start := time.Now()
-	res := &Result{Printer: p.PrinterName, Transport: p.Transport.Name(), Labels: job.Labels()}
+	res := &Result{Printer: p.PrinterName, Transport: p.Transport.Name(), Labels: n}
 	var data []byte
-	var err error
 	if p.Transport.NeedsEncoder() {
 		data, res.Warnings, err = p.Encode(job)
 	}

@@ -155,9 +155,21 @@ func Encode(job *printer.Job, prof *profile.Profile) ([]byte, []string, error) {
 	if len(job.Pages) == 0 {
 		return nil, nil, errors.New("tspl: job has no labels")
 	}
+	if _, err := job.Labels(); err != nil {
+		return nil, nil, err
+	}
 	for _, p := range job.Pages {
 		if p.Bitmap == nil {
 			return nil, nil, errors.New("tspl: page bitmap is nil")
+		}
+		copies := p.Copies
+		if copies < 1 {
+			copies = 1
+		}
+		// Above MaxInt32 the PRINT count is not a bounded label quantity.
+		// Reject it here so a direct Encode call cannot emit a wrapped value.
+		if copies > math.MaxInt32 {
+			return nil, nil, fmt.Errorf("tspl: copies %d exceeds limit-labels: %w", copies, printer.ErrLimitExceeded)
 		}
 	}
 	if job.WidthMm <= 0 || job.HeightMm <= 0 {
