@@ -21,6 +21,7 @@
   "capabilities": { "nativeText": false, "nativeBarcode": false, "cutter": false, "peeler": false },
   "calibration": {
     "status": "unverified",
-    "notes": "maxPrintWidthDots、bitmapInvert、originOffsetDots、speed 范围待 M0 实机确认（见 downloads/labelprint-m0）。"
+    "date": "2026-10-22",
+    "notes": "2026-10-22 实机（Mac，CUPS lp -o raw 经 SMB）：固件 6.003PX8W 2025/10/11，USB，SIZE 60×40mm，GAP 2mm。自检页 SPEED 6、DENSITY 7、CODE PAGE 437、GB18030 字库 TSS24.BF2、BIG5 字库 TST24.BF2、2D 支持 QRCODE/DataMatrix、DRAM 4096KB、FLASH 4096KB。自检页未显示最大打印宽度，maxPrintWidthDots 保持资料值 576。间隙学习约走 3 张空白；纯 TSPL 正常且只走 1 张。极性 A（bitmapInvert=true）为白底黑字。原点 0,0：左上角方块贴角，四边细框齐全。速度范围与样例浓度留待 06/07 与样例标签；Windows winspool RAW 尚未测。"
   }
 }
