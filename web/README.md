@@ -32,6 +32,8 @@ pnpm e2e                          # Playwright，仅 Chrome：1920×950 主视�
 
 ## 接入
 
+嵌入其他前端的步骤（构建产物、元素高度、保存失败、字体、打印、认证）见 [接入手册](embed.md)。下面三段是最短示例。
+
 ### Web Component（任意框架 / 原生 JS）
 
 ```html
