@@ -3,6 +3,8 @@ package label_test
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/binary"
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -88,6 +90,75 @@ func zipOf(t *testing.T, files map[string]string) []byte {
 	return buf.Bytes()
 }
 
+func zipStored(t *testing.T, name string, body []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(body); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func zipBig(t *testing.T, n int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("blob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(bytes.Repeat([]byte{'a'}, n)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func zipDuplicate(t *testing.T, name, body string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for i := 0; i < 2; i++ {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write([]byte(body))
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// zipDeclaredSmaller stores a body but records a smaller uncompressed size.
+func zipDeclaredSmaller(t *testing.T) []byte {
+	t.Helper()
+	body := []byte(`{"schemaVersion":"1.0","page":{"width":20,"height":10},"elements":[]}XXXX`)
+	b := zipStored(t, "template.json", body)
+	patchU32(b, []byte("PK\x03\x04"), 22, 1)
+	patchU32(b, []byte("PK\x01\x02"), 24, 1)
+	return b
+}
+
+func patchU32(b, sig []byte, off int, v uint32) {
+	i := bytes.Index(b, sig)
+	if i < 0 || i+off+4 > len(b) {
+		panic("zip signature not found")
+	}
+	binary.LittleEndian.PutUint32(b[i+off:], v)
+}
+
 func TestBundleEdgeCases(t *testing.T) {
 	tpl := `{"schemaVersion":"1.0","page":{"width":20,"height":10},"elements":[]}`
 	b, err := label.LoadBundle(zipOf(t, map[string]string{"template.json": "\ufeff" + tpl, "img/a.png": "x"}))
@@ -108,5 +179,31 @@ func TestBundleEdgeCases(t *testing.T) {
 	}
 	if _, err := label.LoadBundle([]byte(tpl)); err == nil {
 		t.Error("plain JSON is not a bundle")
+	}
+	if _, err := label.LoadBundle(zipOf(t, map[string]string{"template.json": tpl, "a/../x": "z"})); err == nil || !strings.Contains(err.Error(), "invalid entry") {
+		t.Errorf("a/../x: %v", err)
+	}
+	if _, err := label.LoadBundle(zipDuplicate(t, "template.json", tpl)); err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Errorf("duplicate: %v", err)
+	}
+	files := map[string]string{"template.json": tpl}
+	for i := 0; i < 21; i++ {
+		files[fmt.Sprintf("preview/p%02d.png", i)] = "png"
+	}
+	if _, err := label.LoadBundle(zipOf(t, files)); err == nil || !strings.Contains(err.Error(), "preview") {
+		t.Errorf("previews: %v", err)
+	}
+	many := map[string]string{}
+	for i := 0; i < 1001; i++ {
+		many[fmt.Sprintf("f%d", i)] = "x"
+	}
+	if _, err := label.LoadBundle(zipOf(t, many)); err == nil || !strings.Contains(err.Error(), "entries") {
+		t.Errorf("entry count: %v", err)
+	}
+	if _, err := label.LoadBundle(zipBig(t, label.MaxBundleBytes+1)); err == nil || !strings.Contains(err.Error(), "uncompressed") {
+		t.Errorf("size: %v", err)
+	}
+	if _, err := label.LoadBundle(zipDeclaredSmaller(t)); err == nil {
+		t.Error("declared size smaller than the body must fail")
 	}
 }

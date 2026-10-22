@@ -40,6 +40,8 @@ type Job struct {
 	Media    Media
 	// PrintDirection is the template direction (0 or 180).
 	PrintDirection int
+	// DPI is the template raster DPI. Encoding fails when it disagrees with the profile.
+	DPI int
 	// Density and Speed override the profile defaults when non-nil.
 	Density *int
 	Speed   *float64
@@ -100,6 +102,9 @@ var (
 	ErrPrinterNotFound = errors.New("printer not found")
 	ErrPrinterOffline  = errors.New("printer is offline")
 	ErrUnavailable     = errors.New("transport not available on this platform")
+	// ErrLimitExceeded is wrapped when a job has more labels than the limit.
+	// label.ErrLimitExceeded is this same value.
+	ErrLimitExceeded = errors.New("batch limit exceeded")
 )
 
 // Registry maps languages to encoders and names to transports.
@@ -369,8 +374,16 @@ func encodeWith(enc Encoder, prof *profile.Profile, job *Job, maxLabels int) ([]
 	if maxLabels <= 0 {
 		maxLabels = 500
 	}
+	if job.DPI != 0 && prof.DPI != 0 && job.DPI != prof.DPI {
+		return nil, nil, fmt.Errorf("printer: template is %d DPI, profile %s is %d DPI", job.DPI, prof.ID, prof.DPI)
+	}
 	if n := job.Labels(); n > maxLabels {
-		return nil, nil, fmt.Errorf("printer: job has %d labels, limit is %d", n, maxLabels)
+		return nil, nil, fmt.Errorf("printer: job has %d labels, limit is %d: %w", n, maxLabels, ErrLimitExceeded)
+	}
+	for _, pg := range job.Pages {
+		if pg.Bitmap == nil {
+			return nil, nil, errors.New("printer: page bitmap is nil")
+		}
 	}
 	var warnings []string
 	if mw := prof.MaxPrintWidthDots; mw > 0 {
@@ -387,6 +400,12 @@ func encodeWith(enc Encoder, prof *profile.Profile, job *Job, maxLabels int) ([]
 
 // Print encodes and sends a job.
 func (p *Printer) Print(ctx context.Context, job *Job) (*Result, error) {
+	if job == nil {
+		return nil, errors.New("printer: job is nil")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	start := time.Now()
 	res := &Result{Printer: p.PrinterName, Transport: p.Transport.Name(), Labels: job.Labels()}
 	var data []byte

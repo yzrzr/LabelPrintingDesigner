@@ -2,6 +2,7 @@ package expr
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -130,9 +131,19 @@ func (l *lexer) literal() (any, bool, error) {
 		for !l.eof() && (l.src[l.pos] >= '0' && l.src[l.pos] <= '9' || l.src[l.pos] == '.') {
 			l.pos++
 		}
-		f, err := strconv.ParseFloat(l.src[start:l.pos], 64)
-		if err != nil {
-			return nil, false, fmt.Errorf("invalid number %q", l.src[start:l.pos])
+		if !l.eof() && (l.src[l.pos] == 'e' || l.src[l.pos] == 'E') {
+			l.pos++
+			if !l.eof() && (l.src[l.pos] == '+' || l.src[l.pos] == '-') {
+				l.pos++
+			}
+			for !l.eof() && l.src[l.pos] >= '0' && l.src[l.pos] <= '9' {
+				l.pos++
+			}
+		}
+		raw := l.src[start:l.pos]
+		f, err := strconv.ParseFloat(raw, 64)
+		if err != nil || math.IsNaN(f) {
+			return nil, false, fmt.Errorf("invalid number %q", raw)
 		}
 		return f, true, nil
 	}

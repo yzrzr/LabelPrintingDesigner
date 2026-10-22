@@ -14,6 +14,42 @@ func sum(b []int) int {
 	return n
 }
 
+func TestCode128PatternWidths(t *testing.T) {
+	if len(code128Patterns) != 107 {
+		t.Fatalf("%d patterns", len(code128Patterns))
+	}
+	for i, p := range code128Patterns {
+		n := 0
+		for _, c := range p {
+			n += int(c - '0')
+		}
+		want := 11
+		if i == 106 {
+			want = 13
+		}
+		if n != want {
+			t.Errorf("pattern %d %q sums to %d, want %d", i, p, n, want)
+		}
+	}
+	if code128Patterns[102] != "411131" {
+		t.Fatalf("value 102 = %s", code128Patterns[102])
+	}
+	mod, err := Code128Modules("AB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mod) != 57 {
+		t.Fatalf("Code128Modules(AB) length %d, want 57 (%s)", len(mod), mod)
+	}
+	vals, err := Code128Values("AB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(vals, []int{104, 33, 34, 102}) {
+		t.Fatalf("AB values %v", vals)
+	}
+}
+
 func TestCode128Values(t *testing.T) {
 	cases := []struct {
 		in   string

@@ -16,6 +16,7 @@ import (
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/expr"
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/ir"
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/template"
+	"github.com/yzrzr/LabelPrintingDesigner/go/printer"
 )
 
 // FontMode controls what happens when a requested font is unavailable.
@@ -32,17 +33,81 @@ const (
 // ImageLoader fetches image bytes for a non-embedded src (URL or path).
 type ImageLoader func(ctx context.Context, src string) ([]byte, error)
 
-// Limits bounds a single render/print job (requirements 3.5.3).
+// Limits bounds a single render/print job (layout-rules §11). Zero fields
+// use the DefaultMax* constants. Mutating a returned DefaultLimits value
+// does not affect later renders.
 type Limits struct {
-	MaxLabels      int // total labels incl. copies; default 500
-	MaxRowsPerList int // list items per label; default 200
+	MaxLabels       int // total labels incl. copies; default 500
+	MaxRowsPerList  int // list items per label; default 200
+	MaxImagePixels  int // decoded source pixels; default 4_000_000
+	MaxBitmapPixels int // one page; default 16_777_216
+	ImageCacheBytes int // gray-byte LRU; default 32 MiB
 }
 
-// DefaultLimits are the P0 defaults.
-var DefaultLimits = Limits{MaxLabels: 500, MaxRowsPerList: 200}
+const (
+	DefaultMaxLabels       = 500
+	DefaultMaxRowsPerList  = 200
+	DefaultMaxImagePixels  = 4_000_000
+	DefaultMaxBitmapPixels = 16_777_216
+	DefaultImageCacheBytes = 32 << 20
+)
+
+// DefaultLimits returns the P0 limits.
+func DefaultLimits() Limits {
+	return Limits{
+		MaxLabels: DefaultMaxLabels, MaxRowsPerList: DefaultMaxRowsPerList,
+		MaxImagePixels: DefaultMaxImagePixels, MaxBitmapPixels: DefaultMaxBitmapPixels,
+		ImageCacheBytes: DefaultImageCacheBytes,
+	}
+}
+
+func (l *Limits) applyDefaults() {
+	if l.MaxLabels <= 0 {
+		l.MaxLabels = DefaultMaxLabels
+	}
+	if l.MaxRowsPerList <= 0 {
+		l.MaxRowsPerList = DefaultMaxRowsPerList
+	}
+	if l.MaxImagePixels <= 0 {
+		l.MaxImagePixels = DefaultMaxImagePixels
+	}
+	if l.MaxBitmapPixels <= 0 {
+		l.MaxBitmapPixels = DefaultMaxBitmapPixels
+	}
+	if l.ImageCacheBytes <= 0 {
+		l.ImageCacheBytes = DefaultImageCacheBytes
+	}
+}
 
 // ErrLimitExceeded is wrapped by errors for exceeded batch limits.
-var ErrLimitExceeded = errors.New("batch limit exceeded")
+// It is the same value as printer.ErrLimitExceeded.
+var ErrLimitExceeded = printer.ErrLimitExceeded
+
+// errListSource is wrapped when a list element's source is not an array.
+var errListSource = errors.New("list-source")
+
+// parseCopies parses a dataBinding.copies result (expression.md §6).
+// An empty string is 1. An illegal value returns -1 so the caller can warn.
+// Values above maxLabels are clamped to maxLabels.
+func parseCopies(s string, maxLabels int) int {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 1
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return -1
+		}
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 1 {
+		return -1
+	}
+	if n > int64(maxLabels) {
+		return maxLabels
+	}
+	return int(n)
+}
 
 type Options struct {
 	Fonts    *fontreg.Registry
@@ -70,7 +135,7 @@ type ctx struct {
 	elID   string
 	seen   map[string]bool
 	fontOK map[string]bool
-	images map[string]*decodedImage
+	images *imageCache
 }
 
 // D converts millimetres to dots (layout-rules §1).
@@ -108,12 +173,7 @@ func Layout(t *template.Template, data any, opt Options) (*ir.Document, error) {
 	if opt.Location == nil {
 		opt.Location = time.Local
 	}
-	if opt.Limits.MaxLabels <= 0 {
-		opt.Limits.MaxLabels = DefaultLimits.MaxLabels
-	}
-	if opt.Limits.MaxRowsPerList <= 0 {
-		opt.Limits.MaxRowsPerList = DefaultLimits.MaxRowsPerList
-	}
+	opt.Limits.applyDefaults()
 	if opt.Context == nil {
 		opt.Context = context.Background()
 	}
@@ -132,7 +192,10 @@ func Layout(t *template.Template, data any, opt Options) (*ir.Document, error) {
 		Warnings: []ir.Warning{},
 		Pages:    []ir.Page{},
 	}
-	c := &ctx{t: t, opt: opt, dpi: float64(dpi), doc: doc, seen: map[string]bool{}, fontOK: map[string]bool{}, images: map[string]*decodedImage{}}
+	if area := int64(doc.WidthDots) * int64(doc.HeightDots); doc.WidthDots < 1 || doc.HeightDots < 1 || area > int64(opt.Limits.MaxBitmapPixels) {
+		return nil, fmt.Errorf("layout: page is %d×%d dots (limit-bitmap %d): %w", doc.WidthDots, doc.HeightDots, opt.Limits.MaxBitmapPixels, ErrLimitExceeded)
+	}
+	c := &ctx{t: t, opt: opt, dpi: float64(dpi), doc: doc, seen: map[string]bool{}, fontOK: map[string]bool{}, images: newImageCache(opt.Limits.ImageCacheBytes)}
 	c.env = &expr.Env{Location: opt.Location, Warn: c.warn}
 	if t.Page.Columns != nil && t.Page.Columns.Count > 1 {
 		c.warn("feature-unsupported", "multi-column labels are not supported in 1.0; rendering one column")
@@ -167,9 +230,14 @@ func Layout(t *template.Template, data any, opt Options) (*ir.Document, error) {
 			if err != nil {
 				return nil, fmt.Errorf("layout: dataBinding.source: %w", err)
 			}
-			items, _ := v.([]any)
+			items, isArr := v.([]any)
+			if !isArr {
+				c.warn("list-source", "dataBinding.source is not an array")
+			}
 			for i, it := range items {
-				scopes = append(scopes, base.With(map[string]any{alias: it, "$index": float64(i + 1)}))
+				scopes = append(scopes, base.With(map[string]any{
+					alias: it, "$index": float64(i + 1), "$count": float64(len(items)),
+				}))
 			}
 		}
 		for _, sc := range scopes {
@@ -179,14 +247,13 @@ func Layout(t *template.Template, data any, opt Options) (*ir.Document, error) {
 				if err != nil {
 					return nil, fmt.Errorf("layout: dataBinding.copies: %w", err)
 				}
-				n, err := strconv.Atoi(strings.TrimSpace(s))
-				if err != nil || n < 1 {
-					f, ferr := strconv.ParseFloat(strings.TrimSpace(s), 64)
-					if ferr != nil || f < 1 {
-						n = 1
-					} else {
-						n = int(f)
-					}
+				n := parseCopies(s, opt.Limits.MaxLabels)
+				if n < 0 {
+					c.warn("copies-invalid", fmt.Sprintf("copies %q is not an integer, using 1", strings.TrimSpace(s)))
+					n = 1
+				}
+				if jobCopies > 0 && n > opt.Limits.MaxLabels/jobCopies {
+					return nil, fmt.Errorf("layout: copies %d × %d exceeds limit-labels %d: %w", n, jobCopies, opt.Limits.MaxLabels, ErrLimitExceeded)
 				}
 				copies = n * jobCopies
 			}
@@ -195,10 +262,10 @@ func Layout(t *template.Template, data any, opt Options) (*ir.Document, error) {
 				return nil, err
 			}
 			for p := 1; p <= pages; p++ {
-				total += copies
-				if total > opt.Limits.MaxLabels {
-					return nil, fmt.Errorf("layout: job has more than %d labels (incl. copies): %w", opt.Limits.MaxLabels, ErrLimitExceeded)
+				if copies > opt.Limits.MaxLabels || total > opt.Limits.MaxLabels-copies {
+					return nil, fmt.Errorf("layout: job exceeds limit-labels %d (incl. copies): %w", opt.Limits.MaxLabels, ErrLimitExceeded)
 				}
+				total += copies
 				ps := sc.With(map[string]any{"$page": float64(p), "$pages": float64(pages)})
 				var ops []ir.Op
 				for i := range t.Elements {
@@ -230,10 +297,10 @@ func (c *ctx) listItems(e *template.Element, scope *expr.Scope) ([]any, error) {
 	}
 	items, isArr := v.([]any)
 	if !isArr {
-		return nil, fmt.Errorf("layout: list %q: %s is not an array", e.ID, e.List.Source)
+		return nil, fmt.Errorf("layout: list %q: %s is not an array: %w", e.ID, e.List.Source, errListSource)
 	}
 	if len(items) > c.opt.Limits.MaxRowsPerList {
-		return nil, fmt.Errorf("layout: list %q has %d rows, limit is %d: %w", e.ID, len(items), c.opt.Limits.MaxRowsPerList, ErrLimitExceeded)
+		return nil, fmt.Errorf("layout: list %q has %d rows (limit-rows %d): %w", e.ID, len(items), c.opt.Limits.MaxRowsPerList, ErrLimitExceeded)
 	}
 	return items, nil
 }

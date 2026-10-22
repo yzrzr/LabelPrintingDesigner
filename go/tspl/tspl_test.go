@@ -115,6 +115,17 @@ func TestContinuousAndErrors(t *testing.T) {
 	if _, _, err := Encode(job(), builtin(t)); err == nil {
 		t.Error("empty job should fail")
 	}
+	if _, _, err := Encode(nil, builtin(t)); err == nil {
+		t.Error("nil job")
+	}
+	if _, _, err := Encode(job(printer.Page{Bitmap: bitmap.New(8, 8)}), nil); err == nil {
+		t.Error("nil profile")
+	}
+	bad := builtin(t)
+	bad.InitCommands = []string{"SET TEAR ON\r\nSIZE"}
+	if _, _, err := Encode(job(printer.Page{Bitmap: bitmap.New(8, 8)}), bad); err == nil || !strings.Contains(err.Error(), "control") {
+		t.Fatalf("init command err = %v", err)
+	}
 }
 
 func TestRegistered(t *testing.T) {

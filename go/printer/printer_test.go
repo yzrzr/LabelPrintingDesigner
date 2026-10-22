@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/yzrzr/LabelPrintingDesigner/go/bitmap"
@@ -140,5 +141,34 @@ func TestMatchPrinter(t *testing.T) {
 	}
 	if _, ok := MatchPrinter(list, "Zebra"); ok {
 		t.Error("unexpected match")
+	}
+}
+
+func TestDPIMismatchAndNilJob(t *testing.T) {
+	reg := NewRegistry()
+	reg.RegisterEncoder("tspl", fakeEncoder{})
+	p := prof(t)
+	_, _, err := EncodeJob(p, &Job{DPI: 300, Pages: []Page{{Bitmap: bitmap.New(8, 8)}}}, EncodeOptions{Registry: reg})
+	if err == nil || !strings.Contains(err.Error(), "DPI") {
+		t.Fatalf("dpi err = %v", err)
+	}
+	if _, _, err := EncodeJob(p, &Job{DPI: p.DPI, Pages: []Page{{Bitmap: bitmap.New(8, 8)}}}, EncodeOptions{Registry: reg}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = EncodeJob(p, nil, EncodeOptions{Registry: reg})
+	if err == nil {
+		t.Fatal("nil job")
+	}
+	_, _, err = EncodeJob(p, &Job{Pages: []Page{{}}}, EncodeOptions{Registry: reg})
+	if err == nil || !strings.Contains(err.Error(), "bitmap") {
+		t.Fatalf("nil bitmap err = %v", err)
+	}
+	_, _, err = EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 501}}}, EncodeOptions{Registry: reg})
+	if !errors.Is(err, ErrLimitExceeded) {
+		t.Fatalf("limit err = %v", err)
+	}
+	pr := &Printer{Profile: p, Transport: &fakeTransport{name: "t", available: true}, Encoder: fakeEncoder{}, PrinterName: "x"}
+	if _, err := pr.Print(nil, nil); err == nil {
+		t.Fatal("nil print job")
 	}
 }

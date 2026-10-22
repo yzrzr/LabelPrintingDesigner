@@ -3,15 +3,14 @@ package layout
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
-	"image/draw"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
 	"math"
-	"net/url"
 	"strings"
 
 	"github.com/yzrzr/LabelPrintingDesigner/go/bitmap"
@@ -22,11 +21,55 @@ import (
 	_ "golang.org/x/image/webp"
 )
 
-// MaxImagePixels bounds decoded image size.
-const MaxImagePixels = 25_000_000
+// MaxImagePixels is the default decoded-image pixel cap (layout-rules §11).
+const MaxImagePixels = DefaultMaxImagePixels
+
+const maxImageEdge = 16384
+
+// MaxDataURLChars bounds a data URL before decoding (about 4 MiB of base64).
+const MaxDataURLChars = 6_000_000
+
+var errImageTooLarge = errors.New("image-too-large")
 
 type decodedImage struct {
 	gray *image.Gray
+}
+
+type imageCache struct {
+	max  int
+	used int
+	keys []string
+	m    map[string]*decodedImage
+}
+
+func newImageCache(maxBytes int) *imageCache {
+	if maxBytes <= 0 {
+		maxBytes = DefaultImageCacheBytes
+	}
+	return &imageCache{max: maxBytes, m: map[string]*decodedImage{}}
+}
+
+func (c *imageCache) get(src string) (*decodedImage, bool) {
+	img, ok := c.m[src]
+	return img, ok
+}
+
+func (c *imageCache) put(src string, img *decodedImage) {
+	n := img.gray.Bounds().Dx() * img.gray.Bounds().Dy()
+	if n > c.max {
+		return
+	}
+	for c.used+n > c.max && len(c.keys) > 0 {
+		old := c.keys[0]
+		c.keys = c.keys[1:]
+		if prev, ok := c.m[old]; ok {
+			c.used -= prev.gray.Bounds().Dx() * prev.gray.Bounds().Dy()
+			delete(c.m, old)
+		}
+	}
+	c.m[src] = img
+	c.keys = append(c.keys, src)
+	c.used += n
 }
 
 func (c *ctx) imageElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([]ir.Op, error) {
@@ -37,7 +80,7 @@ func (c *ctx) imageElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([
 	}
 	img, err := c.loadImage(src)
 	if err != nil {
-		if c.opt.StrictImages {
+		if c.opt.StrictImages || errors.Is(err, errImageTooLarge) {
 			return nil, err
 		}
 		c.warn("image-load-failed", err.Error())
@@ -55,11 +98,12 @@ func (c *ctx) imageElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([
 	case "none":
 		dw, dh = iw, ih
 	case "cover":
-		k := math.Max(float64(b.W)/float64(iw), float64(b.H)/float64(ih))
-		dw, dh = max(1, roundHalfAway(float64(iw)*k)), max(1, roundHalfAway(float64(ih)*k))
+		dw, dh, err = fitSize(iw, ih, b.W, b.H, true)
 	default:
-		k := math.Min(float64(b.W)/float64(iw), float64(b.H)/float64(ih))
-		dw, dh = max(1, roundHalfAway(float64(iw)*k)), max(1, roundHalfAway(float64(ih)*k))
+		dw, dh, err = fitSize(iw, ih, b.W, b.H, false)
+	}
+	if err != nil {
+		return nil, err
 	}
 	pix := gray.Pix
 	if gray.Stride != iw {
@@ -75,12 +119,8 @@ func (c *ctx) imageElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([
 		}
 		pix = inv
 	}
-	scaled := pix
-	if dw != iw || dh != ih {
-		scaled = ScaleBilinear(pix, iw, ih, dw, dh)
-	}
 	ox, oy := int(math.Floor(float64(b.W-dw)/2)), int(math.Floor(float64(b.H-dh)/2))
-	// Visible region in scaled-image coordinates.
+	// Visible region in scaled-image coordinates. Only these pixels are sampled.
 	vx0, vy0 := max(0, -ox), max(0, -oy)
 	vx1, vy1 := min(dw, b.W-ox), min(dh, b.H-oy)
 	if vx1 <= vx0 || vy1 <= vy0 {
@@ -88,9 +128,17 @@ func (c *ctx) imageElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([
 	}
 	w, h := vx1-vx0, vy1-vy0
 	vals := make([]int, w*h)
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			vals[y*w+x] = int(scaled[(vy0+y)*dw+vx0+x])
+	if dw == iw && dh == ih {
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				vals[y*w+x] = int(pix[(vy0+y)*iw+vx0+x])
+			}
+		}
+	} else {
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				vals[y*w+x] = int(sampleBilinear(pix, iw, ih, dw, dh, vx0+x, vy0+y))
+			}
 		}
 	}
 	th := 128
@@ -112,32 +160,64 @@ func (c *ctx) imageElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([
 	return []ir.Op{op}, nil
 }
 
-// ScaleBilinear resizes an 8-bit gray image (row-major, iw×ih) to dw×dh
-// (layout-rules §9): pixel centres map as sx = (x + 0.5) × iw / dw − 0.5,
-// clamped to [0, iw − 1]; neighbours x0 = floor(sx), x1 = min(x0 + 1, iw − 1);
-// values are interpolated in float64 and rounded half up.
+func fitSize(iw, ih, bw, bh int, cover bool) (int, int, error) {
+	var k float64
+	if cover {
+		k = math.Max(float64(bw)/float64(iw), float64(bh)/float64(ih))
+	} else {
+		k = math.Min(float64(bw)/float64(iw), float64(bh)/float64(ih))
+	}
+	dw, err := scaleDim(iw, k)
+	if err != nil {
+		return 0, 0, err
+	}
+	dh, err := scaleDim(ih, k)
+	if err != nil {
+		return 0, 0, err
+	}
+	return dw, dh, nil
+}
+
+func scaleDim(n int, k float64) (int, error) {
+	v := float64(n) * k
+	if math.IsNaN(v) || math.IsInf(v, 0) || v >= float64(math.MaxInt32) {
+		return 0, fmt.Errorf("image scaled dimension is too large: %w", errImageTooLarge)
+	}
+	d := roundHalfAway(v)
+	if d < 1 {
+		d = 1
+	}
+	return d, nil
+}
+
+// ScaleBilinear resizes an 8-bit gray image (row-major, iw×ih) to dw×dh.
+// Prefer sampling the visible window; this helper exists for tests.
 func ScaleBilinear(src []uint8, iw, ih, dw, dh int) []uint8 {
 	out := make([]uint8, dw*dh)
-	sxScale := float64(iw) / float64(dw)
-	syScale := float64(ih) / float64(dh)
 	for y := 0; y < dh; y++ {
-		sy := float64((float64(y)+0.5)*syScale) - 0.5
-		sy = math.Max(0, math.Min(sy, float64(ih-1)))
-		y0 := int(math.Floor(sy))
-		y1 := min(ih-1, y0+1)
-		fy := sy - float64(y0)
 		for x := 0; x < dw; x++ {
-			sx := float64((float64(x)+0.5)*sxScale) - 0.5
-			sx = math.Max(0, math.Min(sx, float64(iw-1)))
-			x0 := int(math.Floor(sx))
-			x1 := min(iw-1, x0+1)
-			fx := sx - float64(x0)
-			top := float64(float64(src[y0*iw+x0])*(1-fx)) + float64(float64(src[y0*iw+x1])*fx)
-			bot := float64(float64(src[y1*iw+x0])*(1-fx)) + float64(float64(src[y1*iw+x1])*fx)
-			out[y*dw+x] = uint8(math.Round(float64(top*(1-fy)) + float64(bot*fy)))
+			out[y*dw+x] = sampleBilinear(src, iw, ih, dw, dh, x, y)
 		}
 	}
 	return out
+}
+
+func sampleBilinear(src []uint8, iw, ih, dw, dh, x, y int) uint8 {
+	sxScale := float64(iw) / float64(dw)
+	syScale := float64(ih) / float64(dh)
+	sy := float64((float64(y)+0.5)*syScale) - 0.5
+	sy = math.Max(0, math.Min(sy, float64(ih-1)))
+	y0 := int(math.Floor(sy))
+	y1 := min(ih-1, y0+1)
+	fy := sy - float64(y0)
+	sx := float64((float64(x)+0.5)*sxScale) - 0.5
+	sx = math.Max(0, math.Min(sx, float64(iw-1)))
+	x0 := int(math.Floor(sx))
+	x1 := min(iw-1, x0+1)
+	fx := sx - float64(x0)
+	top := float64(float64(src[y0*iw+x0])*(1-fx)) + float64(float64(src[y0*iw+x1])*fx)
+	bot := float64(float64(src[y1*iw+x0])*(1-fx)) + float64(float64(src[y1*iw+x1])*fx)
+	return uint8(math.Round(float64(top*(1-fy)) + float64(bot*fy)))
 }
 
 var bayer8 = [8][8]int{
@@ -201,7 +281,7 @@ func Binarize(vals []int, w, h, threshold int, dither string) *bitmap.Mono {
 }
 
 func (c *ctx) loadImage(src string) (*decodedImage, error) {
-	if img, ok := c.images[src]; ok {
+	if img, ok := c.images.get(src); ok {
 		return img, nil
 	}
 	data, err := c.imageBytes(src)
@@ -212,15 +292,17 @@ func (c *ctx) loadImage(src string) (*decodedImage, error) {
 	if err != nil {
 		return nil, fmt.Errorf("image %s: %w", shortSrc(src), err)
 	}
-	if cfg.Width*cfg.Height > MaxImagePixels {
-		return nil, fmt.Errorf("image %s is too large (%d×%d)", shortSrc(src), cfg.Width, cfg.Height)
+	w, h := int64(cfg.Width), int64(cfg.Height)
+	limit := int64(c.opt.Limits.MaxImagePixels)
+	if w < 1 || h < 1 || w > maxImageEdge || h > maxImageEdge || w*h > limit {
+		return nil, fmt.Errorf("image %s is too large (%d×%d): %w", shortSrc(src), cfg.Width, cfg.Height, errImageTooLarge)
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("image %s: %w", shortSrc(src), err)
 	}
 	d := &decodedImage{gray: toGray(img)}
-	c.images[src] = d
+	c.images.put(src, d)
 	return d, nil
 }
 
@@ -255,35 +337,58 @@ func (c *ctx) imageBytes(src string) ([]byte, error) {
 }
 
 func decodeDataURL(s string) ([]byte, error) {
+	if len(s) > MaxDataURLChars {
+		return nil, fmt.Errorf("data URL exceeds %d characters: %w", MaxDataURLChars, errImageTooLarge)
+	}
 	meta, payload, ok := strings.Cut(s, ",")
 	if !ok || !strings.HasPrefix(meta, "data:") {
 		return nil, fmt.Errorf("invalid data URL")
 	}
-	if strings.HasSuffix(meta, ";base64") {
-		b, err := base64.StdEncoding.DecodeString(payload)
-		if err != nil {
-			b, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(payload, "="))
-		}
-		return b, err
+	mt := strings.ToLower(strings.TrimPrefix(meta, "data:"))
+	mt, _, _ = strings.Cut(mt, ";")
+	switch mt {
+	case "image/png", "image/jpeg", "image/webp", "image/gif":
+	default:
+		return nil, fmt.Errorf("unsupported image type %s", mt)
 	}
-	u, err := url.PathUnescape(payload)
-	return []byte(u), err
+	if !strings.Contains(strings.ToLower(meta), ";base64") {
+		return nil, fmt.Errorf("image data URL must be base64")
+	}
+	b, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil {
+		b, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(payload, "="))
+	}
+	if err != nil {
+		return nil, err
+	}
+	if looksLikeSVG(b) {
+		return nil, fmt.Errorf("svg images are not supported")
+	}
+	return b, nil
+}
+
+func looksLikeSVG(b []byte) bool {
+	s := bytes.TrimSpace(b)
+	if len(s) > 256 {
+		s = s[:256]
+	}
+	low := bytes.ToLower(s)
+	return bytes.Contains(low, []byte("<svg"))
 }
 
 // toGray composites onto white and converts with Y = (299R+587G+114B+500)/1000.
+// Components are read as non-premultiplied NRGBA (layout-rules §9).
 func toGray(img image.Image) *image.Gray {
 	b := img.Bounds()
-	rgba := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-	draw.Draw(rgba, rgba.Bounds(), img, b.Min, draw.Src)
-	g := image.NewGray(rgba.Bounds())
-	for y := 0; y < b.Dy(); y++ {
-		for x := 0; x < b.Dx(); x++ {
-			p := rgba.NRGBAAt(x, y)
+	g := image.NewGray(image.Rect(0, 0, b.Dx(), b.Dy()))
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			p := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
 			a := int(p.A)
 			r := (int(p.R)*a + 255*(255-a) + 127) / 255
 			gg := (int(p.G)*a + 255*(255-a) + 127) / 255
 			bb := (int(p.B)*a + 255*(255-a) + 127) / 255
-			g.SetGray(x, y, color.Gray{Y: uint8((299*r + 587*gg + 114*bb + 500) / 1000)})
+			g.Pix[(y-b.Min.Y)*g.Stride+(x-b.Min.X)] = uint8((299*r + 587*gg + 114*bb + 500) / 1000)
 		}
 	}
 	return g

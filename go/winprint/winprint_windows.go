@@ -23,6 +23,7 @@ var (
 	procStartPagePrinter  = winspool.NewProc("StartPagePrinter")
 	procEndPagePrinter    = winspool.NewProc("EndPagePrinter")
 	procWritePrinter      = winspool.NewProc("WritePrinter")
+	procAbortPrinter      = winspool.NewProc("AbortPrinter")
 	procEnumPrintersW     = winspool.NewProc("EnumPrintersW")
 	procGetDefaultPrinter = winspool.NewProc("GetDefaultPrinterW")
 )
@@ -121,18 +122,6 @@ func (t Transport) Send(ctx context.Context, printerName, jobName string, p prin
 	if err := t.Available(); err != nil {
 		return "", err
 	}
-	if info, err := t.find(printerName); err == nil {
-		// Only the explicit "Use Printer Offline" setting blocks a job; the
-		// offline status bit of USB printers is often stale.
-		if info.attributes&printerAttributeWorkOffline != 0 {
-			return "", fmt.Errorf("winprint: %q: %w (untick \"Use Printer Offline\" in the print queue window)", printerName, printer.ErrPrinterOffline)
-		}
-	} else if errors.Is(err, printer.ErrPrinterNotFound) {
-		return "", err
-	}
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
 	name, err := utf16Ptr(printerName)
 	if err != nil {
 		return "", err
@@ -142,6 +131,9 @@ func (t Transport) Send(ctx context.Context, printerName, jobName string, p prin
 		return "", lastErr(fmt.Sprintf("OpenPrinter %q", printerName), e)
 	}
 	defer procClosePrinter.Call(uintptr(h))
+	if info, err := t.find(printerName); err == nil && info.attributes&printerAttributeWorkOffline != 0 {
+		return "", fmt.Errorf("winprint: %q: %w (untick \"Use Printer Offline\" in the print queue window)", printerName, printer.ErrPrinterOffline)
+	}
 
 	if jobName == "" {
 		jobName = "label"
@@ -158,22 +150,28 @@ func (t Transport) Send(ctx context.Context, printerName, jobName string, p prin
 	}
 	jobID := strconv.FormatUint(uint64(r), 10)
 	if r, _, e := procStartPagePrinter.Call(uintptr(h)); r == 0 {
-		procEndDocPrinter.Call(uintptr(h))
+		abortJob(h)
 		return jobID, lastErr("StartPagePrinter", e)
 	}
 	for data := p.Data; len(data) > 0; {
+		if err := ctx.Err(); err != nil {
+			abortJob(h)
+			return jobID, err
+		}
 		n := min(len(data), maxWriteChunk)
 		var written uint32
 		r, _, e := procWritePrinter.Call(uintptr(h), uintptr(unsafe.Pointer(&data[0])), uintptr(n), uintptr(unsafe.Pointer(&written)))
 		if r == 0 || written == 0 {
-			procEndPagePrinter.Call(uintptr(h))
-			procEndDocPrinter.Call(uintptr(h))
+			abortJob(h)
+			if r != 0 {
+				return jobID, errors.New("winprint: WritePrinter wrote 0 bytes")
+			}
 			return jobID, lastErr("WritePrinter", e)
 		}
 		data = data[written:]
 	}
 	if r, _, e := procEndPagePrinter.Call(uintptr(h)); r == 0 {
-		procEndDocPrinter.Call(uintptr(h))
+		abortJob(h)
 		return jobID, lastErr("EndPagePrinter", e)
 	}
 	if r, _, e := procEndDocPrinter.Call(uintptr(h)); r == 0 {
@@ -186,6 +184,10 @@ func (t Transport) Send(ctx context.Context, printerName, jobName string, p prin
 type entry struct {
 	name, port, driver, share, server string
 	attributes, status                uint32
+}
+
+func abortJob(h syscall.Handle) {
+	procAbortPrinter.Call(uintptr(h))
 }
 
 func enum() ([]entry, error) {

@@ -60,10 +60,11 @@ r, err := p.Print(ctx, res.Job("订单 SO123"))        // r.JobID 为 spooler �
 ```
 
 - 设计器测试包：`label.LoadBundleFile("x.test-bundle.zip")` / `label.LoadBundle(bytes)` 得到 `Template`、`Data`（没有 data.json 时为 nil）与包内文件（`File(name)`），格式见 `spec/docs/test-bundle.md`。
-- 批量上限：`label.Options.Limits`（默认 500 张/作业、200 行/列表）与 `printer.Options.MaxLabels`；超出时返回包装了 `label.ErrLimitExceeded` 的错误。
+- 批量上限：`label.Options.Limits`（默认 500 张/作业、200 行/列表，见 `layout-rules.md` §11）与 `printer.Options.MaxLabels`。`labelprint print --max-labels` 同时作用于渲染和编码。超出时渲染层和打印层都返回包装了 `label.ErrLimitExceeded`（与 `printer.ErrLimitExceeded` 是同一个值）的错误。模板 DPI 与配置档 DPI 不一致时编码报错。
 - 错误判断：`errors.Is(err, printer.ErrPrinterNotFound | ErrPrinterOffline | ErrUnavailable)`。
 - 新机型：写一份配置档 JSON（`printers/profile.schema.json`）；新指令语言实现 `printer.Encoder` 并 `RegisterEncoder`；新发送方式实现 `printer.Transport` 并 `RegisterTransport`。
-- 字体：SDK 不内嵌字体，字体清单路径由调用方传入，加载时按 `font-manifest-1.0.json` 校验。模板中的 family 找不到时按 `fallback` → 默认字体回退并告警，`FontStrict` 模式下报错。清单指纹与文件不一致时记录 `fingerprint` 问题并继续使用该文件；`FontStrict` 则拒绝渲染。
+- 字体：SDK 不内嵌字体，字体清单路径由调用方传入，加载时按 `font-manifest-1.0.json` 校验。模板中的 family 找不到时按 `fallback` → 默认字体回退并告警，`FontStrict` 模式下报错。清单指纹与文件不一致时记录 `fingerprint` 问题并继续使用该文件，**不**因此触发 `FontStrict`。`FontStrict` 拒绝的是：请求的 family 必须回退，或模板 `fonts` 里记录的 sha256 与实际文件不一致。TTC（`ttcf`）和 `collectionIndex ≠ 0` 在 1.0 中拒绝。
+- 外部图片：默认不下载。宿主用 `label.HTTPImageLoader` 时必须给出 `AllowedHosts`；拨号阶段拒绝回环、私网和链路本地地址。`labelprint` 只有带 `--allow-image-host` 才访问 http(s)，本地路径限制在模板目录或测试包内。
 - `printer.EncodeJob` 与 `Printer.Encode` 使用同一套标签数上限和打印宽度检查。没有 `lp` / winspool 的机器用 `EncodeJob` 生成指令。
 
 ## labelprint

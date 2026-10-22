@@ -32,6 +32,20 @@ func TestManifestSchemaRejectsIncompleteFace(t *testing.T) {
 	}
 }
 
+func TestRejectTTC(t *testing.T) {
+	r := fontreg.New()
+	if _, err := r.AddFont("X", 400, false, []byte("ttcf\x00\x00")); err == nil || !strings.Contains(err.Error(), "TTC") {
+		t.Fatalf("err = %v", err)
+	}
+	dir := t.TempDir()
+	sha := strings.Repeat("ab", 32)
+	p := writeManifest(t, dir, `{"manifestVersion":"1.0","fonts":[{"family":"X","faces":[{"weight":400,"file":"a.ttf","sha256":"`+sha+`","format":"truetype","collectionIndex":1}]}]}`)
+	r = fontreg.New()
+	if err := r.LoadManifestFile(p); err == nil || !strings.Contains(err.Error(), "schema") {
+		t.Fatalf("collectionIndex 1 err = %v", err)
+	}
+}
+
 func TestProblemCodes(t *testing.T) {
 	dir := t.TempDir()
 	sha := strings.Repeat("ab", 32)

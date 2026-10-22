@@ -15,6 +15,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"runtime/debug"
 
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/ir"
 	"github.com/yzrzr/LabelPrintingDesigner/go/internal/layout"
@@ -43,9 +44,16 @@ const (
 
 var (
 	// ErrLimitExceeded is wrapped by Render when a batch limit is hit.
-	ErrLimitExceeded = layout.ErrLimitExceeded
-	DefaultLimits    = layout.DefaultLimits
+	ErrLimitExceeded = printer.ErrLimitExceeded
 )
+
+const (
+	DefaultMaxLabels      = layout.DefaultMaxLabels
+	DefaultMaxRowsPerList = layout.DefaultMaxRowsPerList
+)
+
+// DefaultLimits returns the P0 limits. Changing the result does not affect later renders.
+func DefaultLimits() Limits { return layout.DefaultLimits() }
 
 // LoadTemplate validates (schema, version, migrations) and decodes a template.
 func LoadTemplate(b []byte) (*Template, error) { return template.Load(b) }
@@ -64,8 +72,17 @@ type Result struct {
 	Warnings []Warning
 }
 
+// MaxDataJSON bounds DecodeData input.
+const MaxDataJSON = 16 << 20
+
 // Render binds data, lays out and rasterizes every label.
-func Render(t *Template, data any, opt Options) (*Result, error) {
+// A panic from a bad template or data value becomes an error.
+func Render(t *Template, data any, opt Options) (res *Result, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			res, err = nil, fmt.Errorf("label: render panic: %v\n%s", r, debug.Stack())
+		}
+	}()
 	doc, err := layout.Layout(t, data, opt)
 	if err != nil {
 		return nil, err
@@ -74,7 +91,7 @@ func Render(t *Template, data any, opt Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := &Result{Template: t, IR: doc, Warnings: doc.Warnings}
+	res = &Result{Template: t, IR: doc, Warnings: doc.Warnings}
 	for _, p := range pages {
 		res.Pages = append(res.Pages, printer.Page{Bitmap: p.Bitmap, Copies: p.Copies})
 	}
@@ -98,6 +115,7 @@ func (r *Result) Job(name string) *printer.Job {
 		PrintDirection:  t.Page.PrintDirection,
 		Density:         t.PrintProfile.Density,
 		Speed:           t.PrintProfile.Speed,
+		DPI:             t.DPI(),
 		Pages:           r.Pages,
 		TemplateID:      t.Meta.ID,
 		TemplateVersion: t.Meta.Version,
@@ -106,6 +124,9 @@ func (r *Result) Job(name string) *printer.Job {
 
 // DecodeData decodes JSON print data (numbers as float64, like JavaScript).
 func DecodeData(b []byte) (any, error) {
+	if len(b) > MaxDataJSON {
+		return nil, fmt.Errorf("label: data JSON exceeds %d bytes", MaxDataJSON)
+	}
 	b = bytes.TrimSpace(b)
 	if len(b) == 0 {
 		return map[string]any{}, nil

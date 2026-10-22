@@ -72,8 +72,14 @@ func LoadBundle(b []byte) (*Bundle, error) {
 		if err != nil {
 			return nil, fmt.Errorf("bundle: %s: %w", f.Name, err)
 		}
+		if declared := f.UncompressedSize64; uint64(len(data)) > declared {
+			return nil, fmt.Errorf("bundle: %s declares %d uncompressed bytes, read %d", f.Name, declared, len(data))
+		}
 		if total += int64(len(data)); total > MaxBundleBytes {
 			return nil, fmt.Errorf("bundle: uncompressed size exceeds %d bytes", MaxBundleBytes)
+		}
+		if _, exists := bd.files[name]; exists {
+			return nil, fmt.Errorf("bundle: duplicate entry %q", name)
 		}
 		bd.files[name] = data
 		if strings.HasPrefix(name, "preview/") && strings.HasSuffix(strings.ToLower(name), ".png") {
@@ -81,6 +87,9 @@ func LoadBundle(b []byte) (*Bundle, error) {
 		}
 	}
 	sort.Strings(bd.Previews)
+	if len(bd.Previews) > 20 {
+		return nil, fmt.Errorf("bundle: %d preview images (limit 20)", len(bd.Previews))
+	}
 	tb, ok := bd.files["template.json"]
 	if !ok {
 		return nil, errors.New("bundle: template.json is missing")
@@ -119,11 +128,16 @@ func (b *Bundle) Files() []string {
 
 func cleanEntry(name string) (string, error) {
 	n := strings.ReplaceAll(name, "\\", "/")
-	if strings.HasPrefix(n, "/") || strings.Contains(n, ":") {
+	if n == "" || strings.HasPrefix(n, "/") || strings.Contains(n, ":") {
 		return "", fmt.Errorf("bundle: invalid entry name %q", name)
 	}
+	for _, p := range strings.Split(n, "/") {
+		if p == ".." {
+			return "", fmt.Errorf("bundle: invalid entry name %q", name)
+		}
+	}
 	n = path.Clean(n)
-	if n == ".." || strings.HasPrefix(n, "../") {
+	if n == "." || n == ".." || strings.HasPrefix(n, "../") || strings.HasPrefix(n, "/") {
 		return "", fmt.Errorf("bundle: invalid entry name %q", name)
 	}
 	return n, nil

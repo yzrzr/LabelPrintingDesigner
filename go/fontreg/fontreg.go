@@ -87,7 +87,9 @@ const (
 	// ProblemParse means the file is not a usable TTF/OTF.
 	ProblemParse = "parse"
 	// ProblemFingerprint means the file's SHA-256 differs from the manifest.
-	// The face is still registered; FontStrict refuses to render with it.
+	// The face is still registered. FontStrict does not look at this list;
+	// it refuses when the template's recorded sha256 differs from the file,
+	// or when the requested family has to fall back.
 	ProblemFingerprint = "fingerprint"
 )
 
@@ -219,6 +221,10 @@ func (r *Registry) LoadManifestFS(fsys fs.FS, name string) error {
 	loaded := 0
 	for _, fd := range m.Fonts {
 		for _, face := range fd.Faces {
+			if face.CollectionIndex != 0 {
+				r.AddProblem(Problem{Family: fd.Family, Weight: face.Weight, Code: ProblemParse, Message: fmt.Sprintf("font %s %d: TTC collectionIndex is not supported", fd.Family, face.Weight)})
+				continue
+			}
 			if face.File == "" {
 				continue
 			}
@@ -282,6 +288,9 @@ func (r *Registry) AddProblem(p Problem) {
 
 // AddFont parses and registers a TTF/OTF font file.
 func (r *Registry) AddFont(family string, weight int, italic bool, data []byte) (*Face, error) {
+	if len(data) >= 4 && string(data[:4]) == "ttcf" {
+		return nil, fmt.Errorf("fontreg: font collections (TTC) are not supported")
+	}
 	f, err := sfnt.Parse(data)
 	if err != nil {
 		return nil, fmt.Errorf("fontreg: parse: %w", err)

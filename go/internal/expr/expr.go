@@ -94,19 +94,70 @@ type filterCall struct {
 	args []any
 }
 
-var cache sync.Map // string → *Template
+const parseCacheMax = 256
 
-// Parse parses a template string. Results are cached.
+var parseCache = struct {
+	mu sync.Mutex
+	m  map[string]*Template
+	q  []string
+}{m: map[string]*Template{}}
+
+// Parse parses a template string. Results are cached, up to parseCacheMax
+// distinct strings (oldest dropped first).
 func Parse(s string) (*Template, error) {
-	if t, ok := cache.Load(s); ok {
-		return t.(*Template), nil
+	parseCache.mu.Lock()
+	if t, ok := parseCache.m[s]; ok {
+		parseCache.mu.Unlock()
+		return t, nil
 	}
+	parseCache.mu.Unlock()
 	t, err := parse(s)
 	if err != nil {
 		return nil, err
 	}
-	cache.Store(s, t)
+	parseCache.mu.Lock()
+	defer parseCache.mu.Unlock()
+	if _, ok := parseCache.m[s]; !ok {
+		if len(parseCache.q) >= parseCacheMax {
+			delete(parseCache.m, parseCache.q[0])
+			parseCache.q = parseCache.q[1:]
+		}
+		parseCache.m[s] = t
+		parseCache.q = append(parseCache.q, s)
+	}
 	return t, nil
+}
+
+// findInterpolationEnd returns the index of the closing "}}" that is outside
+// a string literal. start is the first byte after "{{".
+func findInterpolationEnd(s string, start int) int {
+	var quote byte
+	esc := false
+	for i := start; i+1 < len(s); i++ {
+		c := s[i]
+		if quote != 0 {
+			if esc {
+				esc = false
+				continue
+			}
+			if c == '\\' {
+				esc = true
+				continue
+			}
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			quote = c
+			continue
+		}
+		if c == '}' && s[i+1] == '}' {
+			return i
+		}
+	}
+	return -1
 }
 
 func parse(s string) (*Template, error) {
@@ -119,11 +170,11 @@ func parse(s string) (*Template, error) {
 			continue
 		}
 		if strings.HasPrefix(s[i:], "{{") {
-			end := strings.Index(s[i+2:], "}}")
+			end := findInterpolationEnd(s, i+2)
 			if end < 0 {
 				return nil, fmt.Errorf("expr: unterminated {{ in %q", s)
 			}
-			src := s[i+2 : i+2+end]
+			src := s[i+2 : end]
 			p, err := parsePipeline(src)
 			if err != nil {
 				return nil, fmt.Errorf("expr: %q: %w", src, err)
@@ -133,7 +184,7 @@ func parse(s string) (*Template, error) {
 				lit.Reset()
 			}
 			t.parts = append(t.parts, part{pipe: p})
-			i += 2 + end + 2
+			i = end + 2
 			continue
 		}
 		lit.WriteByte(s[i])

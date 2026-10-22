@@ -2,10 +2,17 @@ package expr
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+)
+
+const (
+	maxFilterInt = math.MaxInt32
+	maxDecimals  = 20
+	maxPadLength = 1000
 )
 
 type filterFunc func(v any, args []any, env *Env) (any, error)
@@ -38,13 +45,60 @@ func argString(args []any, i int, def string) string {
 	return def
 }
 
-func argInt(args []any, i int, def int) int {
-	if i < len(args) {
-		if f, ok := args[i].(float64); ok {
-			return int(f)
+// argInt parses an integer filter argument. A missing argument is def.
+// A value of the wrong type warns filter-type; a number or string that is
+// not a finite int32 warns filter-input. Both cases return def.
+func argInt(args []any, i int, def int, env *Env) int {
+	n, _ := argIntOK(args, i, def, env)
+	return n
+}
+
+func argIntOK(args []any, i int, def int, env *Env) (int, bool) {
+	if i >= len(args) || args[i] == nil {
+		return def, false
+	}
+	switch c := args[i].(type) {
+	case float64:
+		if math.IsNaN(c) || math.IsInf(c, 0) || c > maxFilterInt || c < -maxFilterInt {
+			env.warn("filter-input", "integer argument out of range")
+			return def, false
+		}
+		return int(c), true
+	case string:
+		s := strings.TrimSpace(c)
+		if s == "" || !strictInt(s) {
+			env.warn("filter-input", "integer argument %q", c)
+			return def, false
+		}
+		n, err := strconv.ParseInt(s, 10, 32)
+		if err != nil {
+			env.warn("filter-input", "integer argument %q", c)
+			return def, false
+		}
+		return int(n), true
+	default:
+		env.warn("filter-type", "integer argument has type %T", args[i])
+		return def, false
+	}
+}
+
+func strictInt(s string) bool {
+	if s == "" {
+		return false
+	}
+	i := 0
+	if s[0] == '-' {
+		if len(s) == 1 {
+			return false
+		}
+		i = 1
+	}
+	for ; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
 		}
 	}
-	return def
+	return true
 }
 
 func toFloatOr(v any, def float64) float64 {
@@ -57,6 +111,9 @@ func toFloatOr(v any, def float64) float64 {
 func toFloat(v any) (float64, bool) {
 	switch c := v.(type) {
 	case float64:
+		if math.IsNaN(c) || math.IsInf(c, 0) {
+			return 0, false
+		}
 		return c, true
 	case int:
 		return float64(c), true
@@ -64,9 +121,23 @@ func toFloat(v any) (float64, bool) {
 		return float64(c), true
 	case string:
 		f, err := strconv.ParseFloat(strings.TrimSpace(c), 64)
-		return f, err == nil
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return f, true
 	}
 	return 0, false
+}
+
+// numberWarnCode is filter-input for strings and non-finite numbers, and
+// filter-type for booleans, objects and arrays.
+func numberWarnCode(v any) string {
+	switch v.(type) {
+	case string, float64, int, int64:
+		return "filter-input"
+	default:
+		return "filter-type"
+	}
 }
 
 // FormatFixed formats f with exactly decimals digits, rounding half away from
@@ -135,23 +206,23 @@ func fNumber(v any, args []any, env *Env) (any, error) {
 	f, ok := toFloat(v)
 	if !ok {
 		if v != nil {
-			env.warn("filter-input", "number: %v is not a number", v)
+			env.warn(numberWarnCode(v), "number: %v is not a number", v)
 		}
 		return v, nil
 	}
-	return FormatFixed(f, argInt(args, 0, 0), argString(args, 1, "")), nil
+	return FormatFixed(f, decimals(args, 0, 0, env), argString(args, 1, "")), nil
 }
 
 func fCurrency(v any, args []any, env *Env) (any, error) {
 	f, ok := toFloat(v)
 	if !ok {
 		if v != nil {
-			env.warn("filter-input", "currency: %v is not a number", v)
+			env.warn(numberWarnCode(v), "currency: %v is not a number", v)
 		}
 		return v, nil
 	}
 	sym := argString(args, 0, "¥")
-	s := FormatFixed(f, argInt(args, 1, 2), "")
+	s := FormatFixed(f, decimals(args, 1, 2, env), "")
 	if strings.HasPrefix(s, "-") {
 		return "-" + sym + s[1:], nil
 	}
@@ -177,45 +248,88 @@ func argOrNil(args []any, i int) any {
 
 func runes(s string) []rune { return []rune(s) }
 
+func decimals(args []any, i, def int, env *Env) int {
+	n := argInt(args, i, def, env)
+	if n < 0 {
+		env.warn("filter-input", "decimals %d clamped to 0", n)
+		return 0
+	}
+	if n > maxDecimals {
+		env.warn("filter-input", "decimals %d clamped to %d", n, maxDecimals)
+		return maxDecimals
+	}
+	return n
+}
+
 func fSubstr(v any, args []any, env *Env) (any, error) {
 	r := runes(ToString(v, env))
-	start := argInt(args, 0, 0)
+	start := argInt(args, 0, 0, env)
 	if start < 0 {
 		start = 0
 	}
 	if start > len(r) {
 		return "", nil
 	}
-	end := len(r)
-	if len(args) > 1 {
-		end = start + argInt(args, 1, 0)
-		if end > len(r) {
-			end = len(r)
+	end := int64(len(r))
+	if n, ok := argIntOK(args, 1, 0, env); ok {
+		if n < 0 {
+			n = 0
 		}
-		if end < start {
-			end = start
+		end = int64(start) + int64(n)
+		if end > int64(len(r)) {
+			end = int64(len(r))
 		}
 	}
-	return string(r[start:end]), nil
+	return string(r[start:int(end)]), nil
+}
+
+func fillChar(args []any, i int, def string) string {
+	ch := argString(args, i, def)
+	if ch == "" {
+		ch = def
+	}
+	r, _ := utf8.DecodeRuneInString(ch)
+	if r == utf8.RuneError && ch != "\uFFFD" {
+		return def
+	}
+	return string(r)
 }
 
 func fPad(v any, args []any, env *Env) (any, error) {
 	s := ToString(v, env)
-	n := argInt(args, 0, 0)
-	ch := argString(args, 1, "0")
-	if ch == "" {
-		ch = "0"
+	n := argInt(args, 0, 0, env)
+	if n < 0 {
+		n = 0
 	}
-	for utf8.RuneCountInString(s) < n {
-		s = ch + s
+	if n > maxPadLength {
+		env.warn("filter-input", "pad length %d clamped to %d", n, maxPadLength)
+		n = maxPadLength
 	}
-	return s, nil
+	ch := fillChar(args, 1, "0")
+	have := utf8.RuneCountInString(s)
+	if have >= n {
+		return s, nil
+	}
+	return strings.Repeat(ch, n-have) + s, nil
 }
 
 func fMask(v any, args []any, env *Env) (any, error) {
 	r := runes(ToString(v, env))
-	keepStart, keepEnd := argInt(args, 0, 3), argInt(args, 1, 4)
-	ch := argString(args, 2, "*")
+	keepStart := argInt(args, 0, 3, env)
+	keepEnd := argInt(args, 1, 4, env)
+	if keepStart < 0 {
+		keepStart = 0
+	}
+	if keepEnd < 0 {
+		keepEnd = 0
+	}
+	if keepStart > len(r) {
+		keepStart = len(r)
+	}
+	if keepEnd > len(r) {
+		keepEnd = len(r)
+	}
+	ch := fillChar(args, 2, "*")
 	if len(r) <= keepStart+keepEnd {
 		return string(r), nil
 	}

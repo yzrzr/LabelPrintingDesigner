@@ -141,8 +141,24 @@ func Settings(job *printer.Job, prof *profile.Profile) (Setup, []string) {
 // label. The profile's originOffsetDots shifts the bitmap; negative offsets
 // crop the left/top edge.
 func Encode(job *printer.Job, prof *profile.Profile) ([]byte, []string, error) {
+	if job == nil {
+		return nil, nil, errors.New("tspl: job is nil")
+	}
+	if prof == nil {
+		return nil, nil, errors.New("tspl: profile is nil")
+	}
+	for _, cmd := range prof.InitCommands {
+		if cmdHasControl(cmd) {
+			return nil, nil, fmt.Errorf("tspl: init command %q contains a control character", cmd)
+		}
+	}
 	if len(job.Pages) == 0 {
 		return nil, nil, errors.New("tspl: job has no labels")
+	}
+	for _, p := range job.Pages {
+		if p.Bitmap == nil {
+			return nil, nil, errors.New("tspl: page bitmap is nil")
+		}
 	}
 	if job.WidthMm <= 0 || job.HeightMm <= 0 {
 		return nil, nil, fmt.Errorf("tspl: invalid label size %s×%s mm", Num(job.WidthMm), Num(job.HeightMm))
@@ -172,6 +188,15 @@ func Encode(job *printer.Job, prof *profile.Profile) ([]byte, []string, error) {
 		out = AppendCommand(out, "PRINT 1,"+strconv.Itoa(copies))
 	}
 	return out, warnings, nil
+}
+
+func cmdHasControl(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] == 0x7f {
+			return true
+		}
+	}
+	return false
 }
 
 func crop(m *bitmap.Mono, dx, dy int) *bitmap.Mono {

@@ -17,7 +17,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -244,9 +243,9 @@ func cmdPrinters(ctx context.Context, args []string) error {
 
 // renderFlags are shared by render and print.
 type renderFlags struct {
-	template, bundle, data, fonts, now string
-	copies                             int
-	strictFonts                        bool
+	template, bundle, data, fonts, now, imageHosts string
+	copies, maxLabels, maxRows                     int
+	strictFonts                                    bool
 }
 
 func (rf *renderFlags) register(fs *flag.FlagSet) {
@@ -256,7 +255,10 @@ func (rf *renderFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&rf.fonts, "fonts", "", "字体清单 manifest.json 或其所在目录")
 	fs.StringVar(&rf.now, "now", "", "$now 的值（RFC 3339，缺省为当前时间）")
 	fs.IntVar(&rf.copies, "copies", 0, "每张标签的份数（覆盖模板 printProfile.copies）")
-	fs.BoolVar(&rf.strictFonts, "strict-fonts", false, "字体缺失或指纹不一致时报错而不是回退")
+	fs.IntVar(&rf.maxLabels, "max-labels", 500, "每个作业的最大标签数（含份数，渲染和编码都生效）")
+	fs.IntVar(&rf.maxRows, "max-rows", 200, "每个列表的最大行数")
+	fs.StringVar(&rf.imageHosts, "allow-image-host", "", "允许下载图片的主机名，逗号分隔；缺省不访问 http(s)")
+	fs.BoolVar(&rf.strictFonts, "strict-fonts", false, "字体缺失或模板指纹不一致时报错而不是回退")
 }
 
 func (rf *renderFlags) render(ctx context.Context) (*label.Result, error) {
@@ -317,7 +319,8 @@ func (rf *renderFlags) render(ctx context.Context) (*label.Result, error) {
 	}
 	opt := label.Options{
 		Fonts: fonts, Copies: rf.copies, Context: ctx,
-		Images: imageLoader(filepath.Dir(rf.template), bundle),
+		Images: imageLoader(filepath.Dir(rf.template), bundle, splitHosts(rf.imageHosts)),
+		Limits: label.Limits{MaxLabels: rf.maxLabels, MaxRowsPerList: rf.maxRows},
 	}
 	if rf.strictFonts {
 		opt.FontMode = label.FontStrict
@@ -425,7 +428,6 @@ func cmdPrint(ctx context.Context, args []string) error {
 	saveTSPL := fs.String("save-tspl", "", "把发送的指令另存为文件")
 	dryRun := fs.Bool("dry-run", false, "只渲染和编码，不发送")
 	logFile := fs.String("log", "", "追加打印日志（JSON 行）到文件")
-	maxLabels := fs.Int("max-labels", 500, "每个作业的最大标签数")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -445,7 +447,7 @@ func cmdPrint(ctx context.Context, args []string) error {
 		job.Speed = speed
 	}
 	if *dryRun {
-		data, warnings, err := encode(prof, job, *maxLabels)
+		data, warnings, err := encode(prof, job, rf.maxLabels)
 		if err != nil {
 			return err
 		}
@@ -458,7 +460,7 @@ func cmdPrint(ctx context.Context, args []string) error {
 		fmt.Printf("dry-run：%d 张标签，%d 字节，未发送\n", job.Labels(), len(data))
 		return nil
 	}
-	p, err := pf.open(prof, *logFile, *maxLabels)
+	p, err := pf.open(prof, *logFile, rf.maxLabels)
 	if err != nil {
 		return err
 	}
@@ -578,47 +580,48 @@ func loadFonts(flagVal string) (*fontreg.Registry, string, error) {
 	return nil, "", errors.New("找不到字体：请把 fonts/ 目录放在程序旁边，或用 --fonts 指定 manifest.json")
 }
 
-const maxImageBytes = 10 << 20
-
-// imageLoader resolves http(s) URLs, then relative paths inside the test
-// bundle (if any), then paths relative to the template file.
-func imageLoader(baseDir string, bundle *label.Bundle) label.ImageLoader {
-	client := &http.Client{Timeout: 10 * time.Second}
+// imageLoader resolves http(s) URLs only when hosts is non-empty, then
+// relative paths inside the test bundle, then paths inside the template directory.
+func imageLoader(baseDir string, bundle *label.Bundle, hosts []string) label.ImageLoader {
+	var httpLoad label.ImageLoader
+	if len(hosts) > 0 {
+		httpLoad = label.HTTPImageLoader(label.ImageFetchOptions{AllowedHosts: hosts, MaxBytes: 10 << 20, Timeout: 10 * time.Second})
+	}
 	return func(ctx context.Context, src string) ([]byte, error) {
-		if ctx == nil {
-			ctx = context.Background()
-		}
 		if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
-			if err != nil {
-				return nil, err
+			if httpLoad == nil {
+				return nil, fmt.Errorf("下载图片需要 --allow-image-host")
 			}
-			resp, err := client.Do(req)
-			if err != nil {
-				return nil, err
-			}
-			defer resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				return nil, fmt.Errorf("GET %s: %s", src, resp.Status)
-			}
-			b, err := io.ReadAll(io.LimitReader(resp.Body, maxImageBytes+1))
-			if err != nil {
-				return nil, err
-			}
-			if len(b) > maxImageBytes {
-				return nil, fmt.Errorf("image %s larger than %d bytes", src, maxImageBytes)
-			}
-			return b, nil
+			return httpLoad(ctx, src)
 		}
 		p := strings.TrimPrefix(src, "file://")
-		if bundle != nil && !filepath.IsAbs(p) {
+		if filepath.IsAbs(p) || !filepath.IsLocal(p) {
+			return nil, fmt.Errorf("图片路径必须在模板目录内：%s", src)
+		}
+		if bundle != nil {
 			if b, ok := bundle.File(p); ok {
 				return b, nil
 			}
 		}
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(baseDir, p)
+		full := filepath.Join(baseDir, p)
+		rel, err := filepath.Rel(baseDir, full)
+		if err != nil || !filepath.IsLocal(rel) {
+			return nil, fmt.Errorf("图片路径必须在模板目录内：%s", src)
 		}
-		return os.ReadFile(p)
+		return os.ReadFile(full)
 	}
+}
+
+func splitHosts(s string) []string {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	var out []string
+	for _, h := range strings.Split(s, ",") {
+		h = strings.TrimSpace(h)
+		if h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
 }

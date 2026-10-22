@@ -51,7 +51,7 @@
     "initCommands": {
       "description": "每个作业开头、SIZE 之后追加的原样指令（不含换行），如 SET TEAR ON。",
       "type": "array",
-      "items": { "type": "string", "maxLength": 200 }
+      "items": { "type": "string", "maxLength": 200, "pattern": "^[^\\r\\n]*$" }
     },
     "capabilities": {
       "type": "object",

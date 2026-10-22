@@ -113,3 +113,61 @@ func TestLimits(t *testing.T) {
 		t.Errorf("pages %d copies %d", len(doc.Pages), doc.Pages[0].Copies)
 	}
 }
+
+func TestCopyAndListLimits(t *testing.T) {
+	fonts := testutil.Fonts(t)
+	tpl, err := template.Load([]byte(`{"schemaVersion":"1.0","page":{"width":40,"height":20},"printProfile":{"copies":10},"dataBinding":{"copies":"100"},"elements":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = layout.Layout(tpl, map[string]any{}, layout.Options{Fonts: fonts, Limits: layout.Limits{MaxLabels: 500}})
+	if !errors.Is(err, layout.ErrLimitExceeded) || !strings.Contains(err.Error(), "limit-labels") {
+		t.Fatalf("copies product err = %v", err)
+	}
+	exp, err := template.Load([]byte(`{"schemaVersion":"1.0","page":{"width":20,"height":10},"dataBinding":{"copies":"1e300"},"elements":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := layout.Layout(exp, nil, layout.Options{Fonts: fonts})
+	if err != nil || len(doc.Pages) != 1 || doc.Pages[0].Copies != 1 {
+		t.Fatalf("1e300 copies: pages=%v err=%v", doc, err)
+	}
+	if len(doc.Warnings) != 1 || doc.Warnings[0].Code != "copies-invalid" {
+		t.Fatalf("warnings %+v", doc.Warnings)
+	}
+
+	huge, err := template.Load([]byte(`{"schemaVersion":"1.0","page":{"width":1000,"height":1000},"elements":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = layout.Layout(huge, nil, layout.Options{Fonts: fonts})
+	if !errors.Is(err, layout.ErrLimitExceeded) || !strings.Contains(err.Error(), "limit-bitmap") {
+		t.Fatalf("bitmap err = %v", err)
+	}
+
+	list := load(t, `{"id":"l","type":"list","x":0,"y":0,"width":30,"height":20,"props":{"source":"items","rowHeight":5,"row":{"elements":[{"id":"r","type":"rect","x":0,"y":0,"width":10,"height":4}]}}}`)
+	_, err = layout.Layout(list, map[string]any{"items": map[string]any{"nope": true}}, layout.Options{Fonts: fonts})
+	if err == nil || !strings.Contains(err.Error(), "list-source") {
+		t.Fatalf("list source err = %v", err)
+	}
+	rows := make([]any, 201)
+	for i := range rows {
+		rows[i] = map[string]any{}
+	}
+	_, err = layout.Layout(list, map[string]any{"items": rows}, layout.Options{Fonts: fonts, Limits: layout.Limits{MaxRowsPerList: 200}})
+	if !errors.Is(err, layout.ErrLimitExceeded) || !strings.Contains(err.Error(), "limit-rows") {
+		t.Fatalf("rows err = %v", err)
+	}
+
+	bound, err := template.Load([]byte(`{"schemaVersion":"1.0","page":{"width":40,"height":15},"dataBinding":{"mode":"perItem","source":"items"},"elements":[{"id":"t","type":"text","x":1,"y":1,"width":20,"height":8,"props":{"content":"{{$index}}","font":{"family":"SourceHanSansSC","size":8}}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err = layout.Layout(bound, map[string]any{"items": "nope"}, layout.Options{Fonts: fonts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Pages) != 0 || len(doc.Warnings) != 1 || doc.Warnings[0].Code != "list-source" {
+		t.Fatalf("pages %d warnings %+v", len(doc.Pages), doc.Warnings)
+	}
+}
