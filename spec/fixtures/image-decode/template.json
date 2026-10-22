@@ -21,6 +21,41 @@
       "mime": "image/jpeg",
       "type": "image",
       "width": 8
+    },
+    "adam7g1": {
+      "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAHAQAAAAGF52pbAAAAIklEQVR4nGNkYGJgZmBhYGAAsz4AWR8YPzCtamAOfQ1kAwAz1wVZikX38QAAAABJRU5ErkJggg==",
+      "height": 7,
+      "mime": "image/png",
+      "type": "image",
+      "width": 9
+    },
+    "adam7g2": {
+      "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAcAAAAFAgAAAAGRRoEzAAAAAnRSTlMAAQGU/a4AAAAgSURBVHicY2RgYmBmYFnAsICxg+kOMxtLBoOfD+MTBgAtLwSmQQNszAAAAABJRU5ErkJggg==",
+      "height": 5,
+      "mime": "image/png",
+      "type": "image",
+      "width": 7
+    },
+    "adam7g4": {
+      "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAYAAAADBAAAAAEnnfywAAAAG0lEQVR4nGNkYHJgVmBZY8IgHMC415gprGIWABvoBAlD/ropAAAAAElFTkSuQmCC",
+      "height": 3,
+      "mime": "image/png",
+      "type": "image",
+      "width": 6
+    },
+    "adam7pal": {
+      "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAAEBAMAAAHDGtjlAAAADFBMVEX/AAAA/wAAAP///wDWAo97AAAAAXRSTlMAQObYZgAAAB1JREFUeJxjZGBiYFZgYfrHIMwozKTMqMAs9F4AABUiAqyA+sSvAAAAAElFTkSuQmCC",
+      "height": 4,
+      "mime": "image/png",
+      "type": "image",
+      "width": 5
+    },
+    "gray8": {
+      "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAAAAADhZOFXAAAAE0lEQVR4nGNgcKhvOPGf8R+FDABoKCAp0J4GmgAAAABJRU5ErkJggg==",
+      "height": 8,
+      "mime": "image/png",
+      "type": "image",
+      "width": 8
     }
   },
   "elements": [
@@ -65,10 +100,80 @@
       "width": 1,
       "x": 5,
       "y": 1
+    },
+    {
+      "height": 0.82,
+      "id": "adam7g1",
+      "props": {
+        "dither": "none",
+        "fit": "none",
+        "src": "asset:adam7g1",
+        "threshold": 128
+      },
+      "type": "image",
+      "width": 1.11,
+      "x": 6.46,
+      "y": 1
+    },
+    {
+      "height": 0.57,
+      "id": "adam7g2",
+      "props": {
+        "dither": "none",
+        "fit": "none",
+        "src": "asset:adam7g2",
+        "threshold": 128
+      },
+      "type": "image",
+      "width": 0.87,
+      "x": 7.83,
+      "y": 1
+    },
+    {
+      "height": 0.32,
+      "id": "adam7g4",
+      "props": {
+        "dither": "none",
+        "fit": "none",
+        "src": "asset:adam7g4",
+        "threshold": 128
+      },
+      "type": "image",
+      "width": 0.74,
+      "x": 8.96,
+      "y": 1
+    },
+    {
+      "height": 0.44,
+      "id": "adam7pal",
+      "props": {
+        "dither": "none",
+        "fit": "none",
+        "src": "asset:adam7pal",
+        "threshold": 128
+      },
+      "type": "image",
+      "width": 0.62,
+      "x": 9.96,
+      "y": 1
+    },
+    {
+      "height": 0.94,
+      "id": "gray8",
+      "props": {
+        "dither": "none",
+        "fit": "none",
+        "src": "asset:gray8",
+        "threshold": 128
+      },
+      "type": "image",
+      "width": 0.99,
+      "x": 10.84,
+      "y": 1
     }
   ],
   "meta": {
-    "description": "alpha 合成、忽略 gAMA（gamma=1 的线性块，左半原始值 100 应保持黑色）、JPEG 以 Go image/jpeg 为准。dither=none，1 像素 = 1 点。",
+    "description": "alpha 合成、忽略 gAMA、JPEG 以 Go image/jpeg 为准、隔行 1/2/4 位灰度和调色板 PNG、8 位灰度 PNG。dither=none，1 像素 = 1 点。",
     "id": "fx_image_decode",
     "name": "图片解码 30×12",
     "tags": [

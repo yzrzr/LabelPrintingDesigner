@@ -332,6 +332,26 @@ describe('import / export', () => {
     expect(asset.mime).toBe('image/png');
     expect(asset.name).toBe('photo.png');
     expect(asset.data.startsWith('data:image/png;base64,')).toBe(true);
+    const stored = Buffer.from(asset.data.slice(asset.data.indexOf(',') + 1), 'base64');
+    expect(stored[24]).toBe(8);
+    expect(stored[25]).toBe(0);
+  });
+
+  it('rejects a JPEG over about 4 million pixels with the Chinese limit', async () => {
+    const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 2000 >> 8, 2000 & 0xff, 2100 >> 8, 2100 & 0xff, 0x01, 0x01, 0x11, 0x00, 0xff, 0xd9]);
+    await expect(readImageAsset(new File([jpg], 'big.jpg', { type: 'image/jpeg' }))).rejects.toMatchObject({
+      message: '图片太大，请缩小到约 400 万像素以内',
+      code: 'image-too-large',
+    });
+  });
+
+  it('rejects a non-JPEG whose data URL is too long', async () => {
+    const bytes = new Uint8Array(4_600_000);
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    await expect(readImageAsset(new File([bytes], 'big.png', { type: 'image/png' }))).rejects.toMatchObject({
+      message: '图片文件太大',
+      code: 'image-too-large',
+    });
   });
 
   it('reports import errors in a dialog instead of throwing', async () => {
