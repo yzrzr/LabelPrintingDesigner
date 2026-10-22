@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { flattenCategories, sizeKey, type LabelTemplate } from '@labelkit/core';
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { bitmapToCanvas, pickFile } from '../editor/browser';
 import type { LibraryItem } from '../library/library';
 import { useEditor } from './context';
@@ -70,14 +70,36 @@ const tree = computed(() =>
   })),
 );
 const selected = computed(() => filtered.value.find((it) => it.key === selectedKey.value) ?? filtered.value[0] ?? null);
+const gridEl = ref<HTMLElement | null>(null);
+let thumbObserver: IntersectionObserver | undefined;
 
-watch(
-  [filtered, () => ed.fontState.status],
-  () => {
+function bindThumbs() {
+  thumbObserver?.disconnect();
+  const root = gridEl.value;
+  if (!root) return;
+  const cards = [...root.querySelectorAll<HTMLElement>('.ld-lib-card')];
+  if (typeof IntersectionObserver === 'undefined') {
     for (const it of filtered.value) lib.requestThumbnail(it);
-  },
-  { immediate: true },
-);
+    return;
+  }
+  thumbObserver = new IntersectionObserver(
+    (entries) => {
+      for (const en of entries) {
+        if (!en.isIntersecting) continue;
+        const el = en.target as HTMLElement;
+        const it = filtered.value.find((x) => x.catalog.libraryId === el.dataset.libraryId && x.entry.id === el.dataset.entryId);
+        if (!it) continue;
+        lib.requestThumbnail(it);
+        if (it.key in lib.thumbs) thumbObserver?.unobserve(el);
+      }
+    },
+    { root: root.parentElement },
+  );
+  for (const el of cards) thumbObserver.observe(el);
+}
+
+watch([filtered, () => ed.fontState.status, gridEl], () => void nextTick(bindThumbs), { immediate: true });
+onUnmounted(() => thumbObserver?.disconnect());
 
 async function renderPreview() {
   const it = selected.value;
@@ -275,7 +297,7 @@ function onKey(e: KeyboardEvent) {
           </ul>
           <p v-if="lib.state.loading" class="ld-empty">正在加载模板库…</p>
           <p v-else-if="!filtered.length" class="ld-empty" data-testid="lib-empty">没有符合条件的模板</p>
-          <div class="ld-lib-grid" data-testid="lib-grid">
+          <div ref="gridEl" class="ld-lib-grid" data-testid="lib-grid">
             <button
               v-for="it in filtered"
               :key="it.key"
@@ -283,6 +305,8 @@ function onKey(e: KeyboardEvent) {
               class="ld-lib-card"
               :class="{ 'is-active': selected?.key === it.key, 'is-unfit': !lib.fit(it).ok }"
               :data-testid="'lib-card-' + it.entry.id"
+              :data-library-id="it.catalog.libraryId"
+              :data-entry-id="it.entry.id"
               @click="selectedKey = it.key"
               @dblclick="canCreate && create()"
             >

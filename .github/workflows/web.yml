@@ -2,10 +2,10 @@ name: web
 
 on:
   pull_request:
-    paths: ['web/**', 'spec/**', 'fonts/**', 'examples/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'spec/**', 'fonts/**', 'examples/**', 'go/**', '.github/workflows/web.yml']
   push:
     branches: [main]
-    paths: ['web/**', 'spec/**', 'fonts/**', 'examples/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'spec/**', 'fonts/**', 'examples/**', 'go/**', '.github/workflows/web.yml']
 
 defaults:
   run:
@@ -15,6 +15,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -26,12 +28,12 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       # examples/host-backend builds against go/ (the Go SDK). Until go/ is on this branch, take it from
-      # #2 at 612aec2 (M7 host APIs: fontreg.Problem, EncodeJob, LoadCatalog, MissingVariables).
+      # #2 at dc785bc (Code128 102, mask, image limits, and the M7 host APIs).
       - name: Go SDK checkout (examples/host-backend)
         working-directory: .
         run: |
           if [ ! -f go/go.mod ]; then
-            git fetch --depth=1 origin 612aec2e0aa1e0abdda6539a7611205b5152175e
+            git fetch --depth=1 origin dc785bc7c37108a9a9868d6501f6cf6aa96e723e
             git checkout FETCH_HEAD -- go
           fi
       - uses: actions/setup-go@v5

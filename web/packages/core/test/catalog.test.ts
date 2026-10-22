@@ -101,6 +101,19 @@ describe('library pack', () => {
     expect(c.templates[1].thumbnail).toBeUndefined();
   });
 
+  it('drops remote thumbnails and rejects oversized packs', () => {
+    const inline = {
+      ...catalog,
+      templates: catalog.templates.map((e) => ({ ...e, templateUrl: undefined, template: fixture(path.dirname(e.templateUrl!)), thumbnail: 'https://cdn.example/a.png' })),
+    };
+    const c = readLibraryPack(JSON.stringify(inline), parse);
+    expect(c.templates.every((e) => e.thumbnail === undefined)).toBe(true);
+    const big = new Uint8Array(16 * 1024 * 1024 + 1);
+    big[0] = 0x50;
+    big[1] = 0x4b;
+    expect(() => readLibraryPack(big, parse)).toThrow(/16 MB/);
+  });
+
   it('rejects packs with missing or invalid templates', () => {
     expect(() => readLibraryPack(zipSync({ 'catalog.json': strToU8(JSON.stringify(catalog)) }), parse)).toThrow(/缺少内容/);
     const bad = { ...catalog, templates: [{ ...catalog.templates[0], templateUrl: undefined, template: { schemaVersion: '1.0' } }] };

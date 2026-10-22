@@ -1,4 +1,4 @@
-import { decodeImage, ImageDecodeError, loadManifest, MAX_DATA_URL_CHARS, MAX_IMAGE_BYTES, sniffImage, transcodeJpegToPng, type FontDescriptor, type FontFaceDescriptor, type FontManifest, type GrayImage, type ImageMime, type PageMask } from '@labelkit/core';
+import { decodeImage, FontRegistry, ImageDecodeError, loadManifest, MAX_DATA_URL_CHARS, MAX_IMAGE_BYTES, sniffImage, transcodeJpegToPng, type FontDescriptor, type FontFaceDescriptor, type FontManifest, type GrayImage, type ImageMime, type PageMask } from '@labelkit/core';
 import type { DesignerOptions } from '../types';
 import type { Editor } from './editor';
 
@@ -58,6 +58,7 @@ export async function loadEditorFonts(editor: Editor): Promise<void> {
     }
     if (!current()) return;
     if (!manifest) {
+      editor.fonts.replaceWith(new FontRegistry());
       editor.fontState.status = 'error';
       editor.fontState.message = '未配置字体清单（fonts.manifest / fonts.manifestUrl），文字无法渲染';
       return;
@@ -69,8 +70,9 @@ export async function loadEditorFonts(editor: Editor): Promise<void> {
       return url ? new URL(url, base).href : undefined;
     };
     editor.fontFaces.value = manifest.fonts.flatMap((f) => f.faces.map((face) => ({ family: f.family, weight: face.weight, style: face.style ?? 'normal', url: faceUrl(face), status: 'loading' as const, ...(face.sha256 ? { expectedSha256: face.sha256 } : {}) })));
+    const scratch = new FontRegistry(editor.fonts.defaultFamily);
     const results = await loadManifest(
-      editor.fonts,
+      scratch,
       manifest,
       async (face) => {
         const url = faceUrl(face);
@@ -93,6 +95,7 @@ export async function loadEditorFonts(editor: Editor): Promise<void> {
       },
     );
     if (!current()) return;
+    editor.fonts.replaceWith(scratch);
     for (const f of editor.fontFaces.value) editor.reportFontLoad(f);
     const failed = results.filter((r) => !r.ok);
     const mismatch = results.filter((r) => r.sha256Mismatch);
@@ -106,6 +109,7 @@ export async function loadEditorFonts(editor: Editor): Promise<void> {
     editor.renderVersion.value++;
   } catch (e) {
     if (!current()) return;
+    editor.fonts.replaceWith(new FontRegistry());
     editor.fontState.status = 'error';
     editor.fontState.message = e instanceof Error ? e.message : String(e);
     editor.events.emit('error', { message: editor.fontState.message, error: e });
@@ -116,7 +120,6 @@ export async function loadEditorFonts(editor: Editor): Promise<void> {
 export function setEditorFonts(editor: Editor, fonts: NonNullable<DesignerOptions['fonts']>): Promise<void> {
   editor.fontGeneration++;
   (editor.options as DesignerOptions).fonts = { ...editor.options.fonts, manifest: undefined, manifestUrl: undefined, ...fonts };
-  editor.fonts.clear();
   editor.fontFaces.value = [];
   editor.resetFontReports();
   editor.renderVersion.value++;

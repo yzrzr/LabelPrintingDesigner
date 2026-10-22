@@ -5,12 +5,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -63,18 +66,30 @@ func newTestServerCfg(t *testing.T, cfg Config, fontPaths ...string) (*httptest.
 	cfg.ProfileRef = prof.ID
 	cfg.Transport = "fake"
 	cfg.Registry = reg
+	if cfg.Token == "" {
+		cfg.Token = testToken
+	}
 	s, err := NewServer(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(s)
 	t.Cleanup(ts.Close)
+	if u, err := url.Parse(ts.URL); err == nil {
+		s.cfg.AllowedHosts = []string{u.Host}
+	}
 	return ts, ft
 }
 
-func do(t *testing.T, method, url string, body []byte, out any) int {
+const testToken = "test-token"
+
+func do(t *testing.T, method, rawURL string, body []byte, out any) int {
 	t.Helper()
-	req, _ := http.NewRequest(method, url, bytes.NewReader(body))
+	req, _ := http.NewRequest(method, rawURL, bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	if body != nil && (method == http.MethodPost || method == http.MethodPut) {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -83,10 +98,20 @@ func do(t *testing.T, method, url string, body []byte, out any) int {
 	b, _ := io.ReadAll(res.Body)
 	if out != nil && len(b) > 0 {
 		if err := json.Unmarshal(b, out); err != nil {
-			t.Fatalf("%s %s: %v: %s", method, url, err, b)
+			t.Fatalf("%s %s: %v: %s", method, rawURL, err, b)
 		}
 	}
 	return res.StatusCode
+}
+
+func authGet(t *testing.T, rawURL string) (*http.Response, error) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	return http.DefaultClient.Do(req)
 }
 
 func TestCatalogTemplatesLoadAndRender(t *testing.T) {
@@ -102,7 +127,7 @@ func TestCatalogTemplatesLoadAndRender(t *testing.T) {
 		t.Fatalf("catalog: %d %+v", code, cats)
 	}
 	for _, e := range cats[0].Templates {
-		res, err := http.Get(ts.URL + e.TemplateURL)
+		res, err := authGet(t, ts.URL+e.TemplateURL)
 		if err != nil || res.StatusCode != 200 {
 			t.Fatalf("%s: %v %v", e.TemplateURL, err, res.Status)
 		}
@@ -199,7 +224,7 @@ func TestTemplateCRUD(t *testing.T) {
 }
 
 func TestPrintSavedTemplate(t *testing.T) {
-	ts, ft := newTestServer(t)
+	ts, ft := newTestServerCfg(t, Config{Printers: []string{"Label-1"}})
 	b, _ := libraryFS.ReadFile("library/location-60x40.json")
 	if code := do(t, "PUT", ts.URL+"/api/templates/wms_location_60x40", b, nil); code != 200 {
 		t.Fatalf("put: %d", code)
@@ -281,18 +306,21 @@ func TestFontsAndHealth(t *testing.T) {
 	}
 	for _, d := range m.Fonts {
 		for _, f := range d.Faces {
-			res, err := http.Get(ts.URL + f.URL)
+			res, err := authGet(t, ts.URL+f.URL)
 			if err != nil {
 				t.Fatal(err)
 			}
 			b, _ := io.ReadAll(res.Body)
 			res.Body.Close()
-			if res.StatusCode != 200 || fmt.Sprintf("%x", sha256.Sum256(b)) != f.SHA256 {
+			if res.StatusCode != 200 || fmt.Sprintf("%x", sha256.Sum256(b)) != f.SHA256 || !strings.Contains(f.URL, "/"+f.SHA256+"/") {
 				t.Errorf("%s: %d, sha mismatch", f.URL, res.StatusCode)
+			}
+			if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+				t.Errorf("%s: Cache-Control %q", f.URL, cc)
 			}
 		}
 	}
-	for _, bad := range []string{"/api/fonts/0/manifest.json", "/api/fonts/1/OFL-JetBrainsMono.txt", "/api/fonts/9/x.ttf", "/api/fonts/0/..%2Fmanifest.json"} {
+	for _, bad := range []string{"/api/fonts/0/manifest.json", "/api/fonts/1/OFL-JetBrainsMono.txt", "/api/fonts/9/x.ttf", "/api/fonts/0/..%2Fmanifest.json", "/api/fonts/0/" + strings.Repeat("ab", 32) + "/nope.ttf"} {
 		if code := do(t, "GET", ts.URL+bad, nil, nil); code != 404 {
 			t.Errorf("%s: %d", bad, code)
 		}
@@ -328,5 +356,140 @@ func TestMissingHostFontFallsBackWithWarning(t *testing.T) {
 	}
 	if out.Labels != 3 || len(out.Pages) != 3 {
 		t.Errorf("print still has to succeed: %+v", out.Labels)
+	}
+}
+
+func TestAuthHostAndContentType(t *testing.T) {
+	ts, ft := newTestServerCfg(t, Config{Printers: []string{"Label-1"}})
+
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/health", nil)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	var open map[string]any
+	json.Unmarshal(b, &open)
+	if res.StatusCode != 200 || open["ok"] != true || open["profile"] != nil || open["fontProblems"] != nil || open["send"] != nil {
+		t.Fatalf("open health: %d %s", res.StatusCode, b)
+	}
+
+	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/api/templates", nil)
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("missing token: %d", res.StatusCode)
+	}
+
+	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/api/print", strings.NewReader(`{"send":true,"printer":"Label-1"}`))
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	req.Header.Set("Content-Type", "text/plain")
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("text/plain: %d", res.StatusCode)
+	}
+	if len(ft.sent) != 0 {
+		t.Fatal("text/plain sent a job")
+	}
+
+	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/api/templates", nil)
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	req.Host = "evil.example"
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("bad host: %d", res.StatusCode)
+	}
+
+	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/api/templates", nil)
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	req.Header.Set("Origin", "http://evil.example")
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("bad origin: %d", res.StatusCode)
+	}
+
+	var e map[string]string
+	raw, _ := libraryFS.ReadFile("library/location-60x40.json")
+	body, _ := json.Marshal(map[string]any{"template": json.RawMessage(raw), "send": true, "printer": "Other"})
+	if code := do(t, http.MethodPost, ts.URL+"/api/print", body, &e); code != http.StatusForbidden {
+		t.Fatalf("unknown printer: %d %v", code, e)
+	}
+	if len(ft.sent) != 0 {
+		t.Fatal("unknown printer sent a job")
+	}
+}
+
+func TestReservedAndCaseFoldedTemplateID(t *testing.T) {
+	ts, _ := newTestServer(t)
+	for _, id := range []string{"CON", "nul", "COM1", "lpt9"} {
+		if code := do(t, http.MethodPut, ts.URL+"/api/templates/"+id, fixture(t, id), nil); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", id, code)
+		}
+	}
+	var info templateInfo
+	if code := do(t, http.MethodPut, ts.URL+"/api/templates/FooBar", fixture(t, "FooBar"), &info); code != 200 || info.ID != "foobar" {
+		t.Fatalf("case fold put: %d %+v", code, info)
+	}
+	var got map[string]any
+	if code := do(t, http.MethodGet, ts.URL+"/api/templates/foobar", nil, &got); code != 200 || got["meta"].(map[string]any)["id"] != "foobar" {
+		t.Fatalf("stored id: %d %v", code, got["meta"])
+	}
+}
+
+func TestVariableFontIsNotPublished(t *testing.T) {
+	dir := t.TempDir()
+	b, err := os.ReadFile("fonts/JetBrainsMono-Regular.ttf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary.BigEndian.PutUint32(b[12:16], 0x66766172)
+	if err := os.WriteFile(filepath.Join(dir, "var.ttf"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manifest := []byte(`{"manifestVersion":"1.0","defaultFamily":"VarFont","fonts":[{"family":"VarFont","faces":[{"weight":400,"style":"normal","file":"var.ttf","format":"truetype","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}]}`)
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), manifest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ts, _ := newTestServer(t, "../../fonts", dir)
+	var h struct {
+		FontProblems []struct{ Message string } `json:"fontProblems"`
+	}
+	if code := do(t, http.MethodGet, ts.URL+"/api/health", nil, &h); code != 200 {
+		t.Fatal(code)
+	}
+	joined := ""
+	for _, p := range h.FontProblems {
+		joined += p.Message + "\n"
+	}
+	if !strings.Contains(joined, "可变字体") {
+		t.Fatalf("problems: %s", joined)
+	}
+	var m fontManifest
+	if code := do(t, http.MethodGet, ts.URL+"/api/fonts/manifest.json", nil, &m); code != 200 {
+		t.Fatal(code)
+	}
+	if m.DefaultFamily != "VarFont" {
+		t.Fatalf("default family: %s", m.DefaultFamily)
+	}
+	for _, f := range m.Fonts {
+		if f.Family == "VarFont" {
+			t.Fatal("variable font was published")
+		}
 	}
 }

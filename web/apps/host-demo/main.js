@@ -2,6 +2,18 @@
 // go through the example Go backend (examples/host-backend, proxied at /api).
 import { defineLabelDesignerElement } from '@labelkit/designer/element';
 
+const hostToken = import.meta.env.VITE_HOST_TOKEN || 'dev-token';
+
+// The designer fetches the font manifest, font files and library templates itself.
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  if (!url.includes('/api/')) return nativeFetch(input, init);
+  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  if (!headers.has('Authorization')) headers.set('Authorization', `Bearer ${hostToken}`);
+  return nativeFetch(input, { ...init, headers });
+};
+
 defineLabelDesignerElement();
 
 const el = document.getElementById('designer');
@@ -12,9 +24,11 @@ const log = (msg) => {
 };
 
 async function api(method, path, body) {
+  const headers = { Authorization: `Bearer ${hostToken}` };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(path, {
     method,
-    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
@@ -106,8 +120,8 @@ async function print(send) {
   const dlg = $('print-dialog');
   const t = el.designer.getTemplate();
   $('print-status').textContent = send ? '正在发送到打印机…' : '正在渲染…';
-  $('print-pages').innerHTML = '';
-  $('print-warnings').innerHTML = '';
+  $('print-pages').replaceChildren();
+  $('print-warnings').replaceChildren();
   $('print-download').hidden = true;
   if (!dlg.open) dlg.showModal();
   let out;
@@ -123,8 +137,22 @@ async function print(send) {
     const base = out.sent ? `已发送到 ${out.sent.printer}（${out.sent.via}${out.sent.jobId ? `，作业 ${out.sent.jobId}` : ''}）` : `TSPL ${out.tsplBytes} 字节，${out.labels} 张标签`;
     $('print-status').textContent = missing.length ? `${base}。${missing.join(' ')}` : base;
   }
-  $('print-pages').innerHTML = out.pages.map((src, i) => `<img data-testid="print-page" alt="第 ${i + 1} 张" src="${src}">`).join('');
-  $('print-warnings').innerHTML = out.warnings.map((w) => `<li data-testid="print-warning" data-code="${w.code}">${w.elementId ? `[${w.elementId}] ` : ''}${w.message}</li>`).join('');
+  const pages = $('print-pages');
+  for (const [i, src] of out.pages.entries()) {
+    const img = document.createElement('img');
+    img.dataset.testid = 'print-page';
+    img.alt = `第 ${i + 1} 张`;
+    img.src = src;
+    pages.append(img);
+  }
+  const warnings = $('print-warnings');
+  for (const w of out.warnings) {
+    const li = document.createElement('li');
+    li.dataset.testid = 'print-warning';
+    li.dataset.code = w.code;
+    li.textContent = `${w.elementId ? `[${w.elementId}] ` : ''}${w.message}`;
+    warnings.append(li);
+  }
   lastTspl = { name: `${t.meta.name || 'label'}.tspl`, data: Uint8Array.from(atob(out.tspl), (c) => c.charCodeAt(0)) };
   $('print-download').hidden = false;
   log(`print ${send ? 'send' : 'TSPL'} ${out.labels} 张，${out.warnings.length} 条警告`);

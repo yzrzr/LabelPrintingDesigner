@@ -251,13 +251,25 @@ function joinPath(base: string, rel: string): string {
  * Read a library pack into a self-contained catalog: every entry gets an inline `template`
  * (validated against the template schema) and thumbnails become data URLs.
  */
+const MAX_PACK_BYTES = 16 * 1024 * 1024;
+const MAX_PACK_FILES = 500;
+const MAX_PACK_UNCOMPRESSED = 32 * 1024 * 1024;
+
 export function readLibraryPack(input: Uint8Array | string, parseTemplate: (raw: unknown) => LabelTemplate): TemplateCatalog {
   let files: Record<string, Uint8Array> | null = null;
   let catalogPath = '';
   let raw: unknown;
   const dec = new TextDecoder();
   if (typeof input !== 'string' && input[0] === 0x50 && input[1] === 0x4b) {
+    if (input.byteLength > MAX_PACK_BYTES) throw new CatalogError('模板库包超过 16 MB');
     files = unzipSync(input);
+    const names = Object.keys(files);
+    if (names.length > MAX_PACK_FILES) throw new CatalogError('模板库包文件过多');
+    let uncompressed = 0;
+    for (const n of names) {
+      uncompressed += files[n].byteLength;
+      if (uncompressed > MAX_PACK_UNCOMPRESSED) throw new CatalogError('模板库包解压后超过 32 MB');
+    }
     catalogPath = Object.keys(files)
       .filter((n) => /(^|\/)catalog\.json$/.test(n))
       .sort((a, b) => a.length - b.length)[0];
@@ -282,7 +294,8 @@ export function readLibraryPack(input: Uint8Array | string, parseTemplate: (raw:
       throw new CatalogError(`模板「${e.name}」无效：${err instanceof Error ? err.message : String(err)}`, errors);
     }
     delete e.templateUrl;
-    if (e.thumbnail && files && !/^(data:|https?:)/.test(e.thumbnail)) {
+    if (e.thumbnail && /^https?:/i.test(e.thumbnail)) delete e.thumbnail;
+    else if (e.thumbnail && files && !/^data:/.test(e.thumbnail)) {
       const p = joinPath(dir, e.thumbnail);
       if (files[p]) e.thumbnail = `data:${extMime(p)};base64,${bytesToBase64(files[p])}`;
       else delete e.thumbnail;

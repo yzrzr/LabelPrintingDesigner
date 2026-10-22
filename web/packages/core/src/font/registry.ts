@@ -266,6 +266,13 @@ export class FontRegistry {
     this.families.clear();
   }
 
+  /** Swap in another registry. Later writes to `other` do not affect this one. */
+  replaceWith(other: FontRegistry) {
+    this.families = other.families;
+    this.defaultFamily = other.defaultFamily;
+    other.families = new Map();
+  }
+
   descriptors(): FontDescriptor[] {
     return [...this.families.values()].map((e) => e.descriptor).filter((d): d is FontDescriptor => !!d);
   }

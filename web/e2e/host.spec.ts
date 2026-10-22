@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { HOST_DEMO, trackErrors } from './helpers';
+import { HOST_DEMO, hostHeaders, trackErrors } from './helpers';
 
 // <label-designer> custom element inside a plain-JS host page with hostile global CSS.
 test('web component is isolated from host CSS and talks to the host through events', async ({ page }) => {
@@ -64,11 +64,11 @@ test('host-registered font: designer preview and Go print output are pixel-ident
     ),
   };
   const cases = [
-    { tpl: await (await page.request.get(`${HOST_DEMO}/api/library/location-60x40.json`)).json(), data: await (await page.request.get(`${HOST_DEMO}/api/records`)).json(), pages: 3, size: '480x320' },
+    { tpl: await (await page.request.get(`${HOST_DEMO}/api/library/location-60x40.json`, { headers: hostHeaders() })).json(), data: await (await page.request.get(`${HOST_DEMO}/api/records`, { headers: hostHeaders() })).json(), pages: 3, size: '480x320' },
     { tpl: sheet, data: {}, pages: 1, size: '575x999' },
   ];
   for (const c of cases) {
-    const goOut = await (await page.request.post(`${HOST_DEMO}/api/print`, { data: { template: c.tpl, data: c.data } })).json();
+    const goOut = await (await page.request.post(`${HOST_DEMO}/api/print`, { headers: hostHeaders(true), data: { template: c.tpl, data: c.data } })).json();
     expect(goOut.warnings).toEqual([]);
     expect(goOut.pages).toHaveLength(c.pages);
     const diff = await page.evaluate(
@@ -139,7 +139,7 @@ test('host backend: shared catalog, save to backend, print TSPL with the Go SDK'
   await host.getByTestId('btn-save').click();
   await expect(page.getByTestId('host-log')).toContainText('→ 后端');
   await expect(page.getByTestId('host-dirty')).toHaveText('未修改');
-  const saved = await (await page.request.get(`${HOST_DEMO}/api/templates`)).json();
+  const saved = await (await page.request.get(`${HOST_DEMO}/api/templates`, { headers: hostHeaders() })).json();
   expect(saved).toEqual(expect.arrayContaining([expect.objectContaining({ id: t.meta.id, name: t.meta.name, origin: { libraryId: 'wms', templateId: 'location-60x40', version: '1.0.0' } })]));
 
   await page.getByTestId('host-mine').click();
@@ -162,7 +162,7 @@ test('host backend: shared catalog, save to backend, print TSPL with the Go SDK'
   await lib.getByTestId(`mine-${t.meta.id}`).getByTestId('mine-delete').click();
   await lib.getByTestId(`mine-${t.meta.id}`).getByTestId('mine-delete-confirm').click();
   await expect(lib.getByTestId(`mine-${t.meta.id}`)).toHaveCount(0);
-  const after = await (await page.request.get(`${HOST_DEMO}/api/templates`)).json();
+  const after = await (await page.request.get(`${HOST_DEMO}/api/templates`, { headers: hostHeaders() })).json();
   expect(after.map((x: { id: string }) => x.id)).not.toContain(t.meta.id);
   expect(errors).toEqual([]);
 });
@@ -173,7 +173,7 @@ test('print dialog shows missing variables reported by the Go SDK', async ({ pag
   await page.goto(HOST_DEMO);
   const host = page.locator('label-designer');
   await expect(host.getByTestId('canvas')).toBeVisible();
-  const tpl = await (await page.request.get(`${HOST_DEMO}/api/library/location-60x40.json`)).json();
+  const tpl = await (await page.request.get(`${HOST_DEMO}/api/library/location-60x40.json`, { headers: hostHeaders() })).json();
   // exportTemplate() recomputes requiredVariables from bindings, so the missing path has to be used.
   tpl.elements.find((e: { id: string }) => e.id === 'zone').props.content = '缺：{{order.notInRecords}}';
   await page.evaluate((t) => {

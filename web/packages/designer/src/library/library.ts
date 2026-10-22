@@ -87,6 +87,8 @@ export class TemplateLibrary {
   }
 
   async refresh(): Promise<void> {
+    this.templates.clear();
+    for (const k of Object.keys(this.thumbs)) delete this.thumbs[k];
     const o = this.options;
     const list: LoadedCatalog[] = [];
     const errors: string[] = [];
@@ -117,7 +119,7 @@ export class TemplateLibrary {
   }
 
   items(): LibraryItem[] {
-    return this.catalogs.value.flatMap(({ catalog, source }) => catalog.templates.map((entry) => ({ key: `${catalog.libraryId}/${entry.id}`, catalog, entry, source })));
+    return this.catalogs.value.flatMap(({ catalog, source }) => catalog.templates.map((entry) => ({ key: `${catalog.libraryId}/${entry.id}${entry.version ? `@${entry.version}` : ''}`, catalog, entry, source })));
   }
 
   fit(item: LibraryItem): PrinterFit {
@@ -345,6 +347,7 @@ export class TemplateLibrary {
   async removeCatalog(libraryId: string): Promise<void> {
     await this.options.catalogStore?.removeCatalog(libraryId);
     for (const k of [...this.templates.keys()]) if (k.startsWith(libraryId + '/')) this.templates.delete(k);
+    for (const k of Object.keys(this.thumbs)) if (k.startsWith(libraryId + '/')) delete this.thumbs[k];
     await this.refresh();
   }
 }

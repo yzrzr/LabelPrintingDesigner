@@ -13,6 +13,6 @@ export default defineConfig({
     strictPort: true,
     fs: { allow: [REPO] },
     // examples/host-backend (go run .): templates, shared catalog, registered fonts, printing.
-    proxy: { '/api': process.env.HOST_BACKEND ?? 'http://127.0.0.1:8090' },
+    proxy: { '/api': { target: process.env.HOST_BACKEND ?? 'http://127.0.0.1:8090', changeOrigin: true } },
   },
 });

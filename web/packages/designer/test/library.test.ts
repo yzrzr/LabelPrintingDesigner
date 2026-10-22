@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadManifest, validateSchema, type FontManifest, type LabelTemplate, type VariableField } from '@labelkit/core';
+import { setEditorFonts } from '../src/editor/browser';
 import { Editor, loadRenderMode, RENDER_MODE_KEY } from '../src/editor/editor';
 import { BUILTIN_CATALOG } from '../src/library/builtin';
 import { IndexedDbStore } from '../src/library/idb';
@@ -178,6 +179,54 @@ describe('fonts', () => {
     expect(p).toHaveLength(1);
     expect(p[0].templateSha256).toBe('a'.repeat(64));
     expect(p[0].localSha256).toBe('e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4');
+  });
+});
+
+describe('library cache', () => {
+  it('uses the new template after the same library is refreshed at a new version', async () => {
+    const catalog = (version: string, name: string) => {
+      const t = order();
+      t.meta = { ...t.meta, name };
+      return { libraryId: 'wms', name: '仓储', templates: [{ id: 'loc', name: '库位', version, size: { width: 60, height: 40 }, template: t }] };
+    };
+    let version = '1.0.0';
+    const ed = editor({ templateLibrary: { showBuiltin: false, loadCatalogs: async () => [catalog(version, version === '1.0.0' ? 'v1-name' : 'v2-name') as never] } });
+    await ed.library.refresh();
+    expect((await ed.library.loadTemplate(ed.library.items()[0])).meta!.name).toBe('v1-name');
+    version = '2.0.0';
+    await ed.library.refresh();
+    expect(ed.library.items()[0].key).toBe('wms/loc@2.0.0');
+    expect((await ed.library.loadTemplate(ed.library.items()[0])).meta!.name).toBe('v2-name');
+  });
+});
+
+describe('setFonts generation', () => {
+  it('does not keep a family from a load that finished after it was replaced', async () => {
+    const font = fs.readFileSync(path.join(REPO, 'fonts', 'SourceHanSansCN-Regular.otf'));
+    const bytes = font.buffer.slice(font.byteOffset, font.byteOffset + font.byteLength);
+    const manifest = (family: string) => ({ fonts: [{ family, faces: [{ weight: 400, style: 'normal' as const, url: 'https://fonts.test/' + family + '.otf' }] }] });
+    const ed = editor();
+    const realFetch = globalThis.fetch;
+    let release = () => {};
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls === 1) await new Promise<void>((r) => { release = r; });
+      return new Response(bytes);
+    }) as typeof fetch;
+    try {
+      const first = setEditorFonts(ed, { manifest: manifest('FamOld') });
+      for (let i = 0; i < 50 && calls < 1; i++) await new Promise((r) => setTimeout(r, 10));
+      expect(calls).toBe(1);
+      const second = setEditorFonts(ed, { manifest: manifest('FamNew') });
+      await second;
+      release();
+      await first;
+      expect(ed.fonts.hasFamily('FamOld')).toBe(false);
+      expect(ed.fonts.hasFamily('FamNew')).toBe(true);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });
 

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { element, openDesigner, toClient, trackErrors } from './helpers';
 
@@ -104,6 +105,31 @@ test('preview stays 1-bit in smooth mode', async ({ page }) => {
     for (let i = 0; i < d.length; i += 4) set.add(`${d[i]},${d[i + 1]},${d[i + 2]},${d[i + 3]}`);
     return [...set];
   });
+  expect(colors.length).toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
+});
+
+test('exported PNG stays 1-bit in smooth mode', async ({ page }) => {
+  const errors = trackErrors(page);
+  await openDesigner(page, 'fixture=product-60x40');
+  await expect(page.getByTestId('render-smooth')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('btn-preview').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('preview-png').click()]);
+  const b64 = (await readFile(await download.path())).toString('base64');
+  const colors = await page.evaluate(async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    const set = new Set<string>();
+    for (let i = 0; i < d.length; i += 4) set.add(`${d[i]},${d[i + 1]},${d[i + 2]},${d[i + 3]}`);
+    return [...set];
+  }, `data:image/png;base64,${b64}`);
   expect(colors.length).toBeLessThanOrEqual(2);
   expect(errors).toEqual([]);
 });

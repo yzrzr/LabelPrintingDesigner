@@ -22,12 +22,18 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'pnpm --filter playground exec vite --host 127.0.0.1 --port 5173 --strictPort', url: 'http://127.0.0.1:5173/', reuseExistingServer: !process.env.CI, timeout: 60_000 },
-    { command: 'pnpm --filter host-demo exec vite --host 127.0.0.1 --port 5174 --strictPort', url: 'http://127.0.0.1:5174/', reuseExistingServer: !process.env.CI, timeout: 60_000 },
+    {
+      command: 'pnpm --filter host-demo exec vite --host 127.0.0.1 --port 5174 --strictPort',
+      url: 'http://127.0.0.1:5174/',
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+      env: { VITE_HOST_TOKEN: 'dev-token' },
+    },
     // examples/host-backend needs go/ (the Go SDK) checked out next to web/.
     {
       command: `go run . -addr 127.0.0.1:8090 -data "${join(tmpdir(), 'labelkit-host-backend-e2e')}"`,
       cwd: '../examples/host-backend',
-      env: { GOTOOLCHAIN: 'auto' },
+      env: { GOTOOLCHAIN: process.env.CI ? 'local' : 'auto', HOST_TOKEN: 'dev-token' },
       url: 'http://127.0.0.1:8090/api/health',
       reuseExistingServer: !process.env.CI,
       timeout: 240_000,
