@@ -54,6 +54,10 @@
 }
 
 /* ---------------------------------------------------------------- toolbar */
+/* overflow-x: auto cannot be paired with overflow-y: visible — the visible axis
+   computes to auto, so this bar is a scrollport on both axes and clips descendants.
+   Popovers (新建 / 对齐) are teleported to .ld-float-layer. Horizontal scrolling
+   stays so a narrow embed can still reach every button. */
 .ld-toolbar {
   display: flex;
   align-items: center;
@@ -64,7 +68,7 @@
   min-width: 0;
   flex-wrap: nowrap;
   overflow-x: auto;
-  overflow-y: visible;
+  overflow-y: hidden;
   scrollbar-width: thin;
 }
 
@@ -682,6 +686,24 @@
 .ld-popover.is-up {
   top: auto;
   bottom: calc(100% + 6px);
+}
+
+/* Portal target for toolbar popovers. Absolutely positioned so it does not
+   become an extra grid row. pointer-events pass through except on the popover. */
+.ld-float-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  pointer-events: none;
+}
+
+.ld-popover.is-floating {
+  position: absolute;
+  inset: auto;
+  z-index: 1;
+  margin: 0;
+  visibility: hidden;
+  pointer-events: auto;
 }
 
 .ld-preset-grid {

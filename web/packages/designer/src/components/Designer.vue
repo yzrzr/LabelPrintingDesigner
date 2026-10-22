@@ -3,7 +3,7 @@ import type { Issue } from '@labelkit/core';
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import type { Editor } from '../editor/editor';
 import CanvasView from './CanvasView.vue';
-import { EDITOR_KEY } from './context';
+import { EDITOR_KEY, FLOAT_LAYER_KEY } from './context';
 import FontDialog from './FontDialog.vue';
 import Icon from './Icon.vue';
 import LibraryDialog from './LibraryDialog.vue';
@@ -21,6 +21,8 @@ const ed = props.editor;
 provide(EDITOR_KEY, ed);
 
 const root = ref<HTMLDivElement | null>(null);
+const floatLayer = ref<HTMLElement | null>(null);
+provide(FLOAT_LAYER_KEY, floatLayer);
 const canvasView = ref<InstanceType<typeof CanvasView> | null>(null);
 const issues = ref<Issue[]>([]);
 const issuesOpen = ref(false);
@@ -352,5 +354,6 @@ const pageInfo = computed(() => `${ed.template.value.page.width} × ${ed.templat
 
     <div v-if="ed.ui.toast" class="ld-toast" :class="{ 'is-error': ed.ui.toast.kind === 'error' }" role="status" data-testid="toast">{{ ed.ui.toast.message }}</div>
     <div v-if="tooSmall" class="ld-small-note">窗口小于 1280×720，部分面板可能显示不全</div>
+    <div ref="floatLayer" class="ld-float-layer"></div>
   </div>
 </template>
