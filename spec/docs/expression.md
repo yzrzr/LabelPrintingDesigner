@@ -65,8 +65,8 @@ literal  := 'single quoted' | "double quoted" | number | true | false | null
 
 ## 6. 份数
 
-- `dataBinding.copies` 是模板字符串。去掉首尾空白后，空串为 1（不告警）；否则必须整段匹配 `^[0-9]+$` 且值 ≥ 1。`3abc`、`1e3`、`1.5`、`-1` 都非法：按 1 并告警 `copies-invalid`。
-- 解析后的整数立即夹到 `[1, MaxLabels]`（见 layout-rules §11）。再与 `printProfile.copies`（打印时可被调用方覆盖，本身也 ≥ 1）相乘；乘积超过 MaxLabels 时报错 `limit-labels`，不渲染该作业。禁止用浮点截断或溢出绕过上限。
+- `dataBinding.copies` 是模板字符串。去掉首尾空白后，空串为 1（不告警）；否则必须整段匹配 `^[0-9]+$` 且值 ≥ 1。`3abc`、`1e3`、`1.5`、`-1`、`0` 都非法：按 1 并告警 `copies-invalid`。
+- 合法份数**不夹取**。它先与 `printProfile.copies`（打印时可被调用方覆盖，本身也 ≥ 1）相乘，再乘以这份绑定要重复的标签张数（记录数、perItem 条数、分页页数都计入作业总张数）。作业总张数超过 MaxLabels（见 layout-rules §11）时报错 `limit-labels`，不渲染该作业。全是数字、但值大于 MaxLabels 的串——包括超出 int64、无法用 64 位整数表示的数字串——同样直接报 `limit-labels`，不降成 1 份，也不夹到 MaxLabels。禁止用浮点截断、先夹取或整数溢出绕过上限。
 
 ## 7. perItem 的序号
 
@@ -75,10 +75,10 @@ literal  := 'single quoted' | "double quoted" | number | true | false | null
 
 ## 8. 共享用例
 
-`spec/fixtures/expr-cases.json` 是两端共用的表达式一致性表。Go 与 TS 的测试都读这一份，比较 `output` 和 `warnings`（告警码数组，顺序一致）。`kind` 缺省为 `expr`。
+`spec/fixtures/expr-cases.json` 是两端共用的表达式一致性表。Go 与 TS 的测试都读这一份，比较 `output` 和 `warnings`（告警码数组，顺序一致）。`kind` 缺省为 `expr`。份数超限用例比较 `error`，并且必须经过版面排版（Go `Layout` / TS `renderLabel`）校验，不能只测解析函数。
 
 | kind | 含义 |
 |---|---|
 | `expr` | `template` 在 `data` 上求值，`$now` 固定为 `2026-10-21T10:00:00+08:00`，时区 `Asia/Shanghai` |
-| `copies` | `input` 是 `dataBinding.copies` 的插值结果，`copies` 是解析后的份数（尚未乘 `printProfile.copies`） |
+| `copies` | `input` 是 `dataBinding.copies` 的插值结果。成功时 `copies` 是解析后的份数（尚未乘 `printProfile.copies` 与记录数）。超限时没有页，`error` 为 `limit-labels` |
 | `perItem` | `template` 对 `items` 逐条求值，`outputs` 是每条的结果 |

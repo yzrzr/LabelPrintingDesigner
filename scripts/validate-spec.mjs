@@ -59,6 +59,14 @@ for (const c of expr.cases) {
     console.error("expr case needs name and warnings:", c.name);
     ok = false;
   }
+  if (c.error != null && (typeof c.error !== "string" || c.error === "")) {
+    console.error("expr case error must be a non-empty string:", c.name);
+    ok = false;
+  }
+  if (c.kind === "copies" && c.error && c.copies != null) {
+    console.error("copies error case must not also set copies:", c.name);
+    ok = false;
+  }
 }
 
 if (!ok) process.exit(1);
