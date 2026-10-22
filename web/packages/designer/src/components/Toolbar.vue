@@ -62,7 +62,7 @@ const sel = computed(() => ed.selection.value.length);
     <div class="ld-tb-group">
       <span class="ld-anchor">
         <button v-if="canCreate && !ro" type="button" class="ld-btn" data-testid="btn-new" @click="newOpen = !newOpen"><Icon name="file" /><span>新建</span></button>
-        <Popover :open="newOpen" @close="newOpen = false">
+        <Popover :open="newOpen" portal testid="pop-new" @close="newOpen = false">
           <div class="ld-pop-title">标签尺寸{{ ed.printer.value ? `（${ed.printer.value.name} 可用）` : '' }}</div>
           <div class="ld-preset-grid">
             <button v-for="p in ed.filteredPresets.value" :key="p.id" type="button" class="ld-btn ld-preset" :data-testid="'preset-' + p.id" @click="newFrom(p)">
@@ -91,7 +91,7 @@ const sel = computed(() => ed.selection.value.length);
     <div v-if="!ro" class="ld-tb-group">
       <span class="ld-anchor">
         <button type="button" class="ld-btn" data-testid="btn-align" title="对齐与分布" :disabled="!sel" @click="alignOpen = !alignOpen"><Icon name="alignLeft" /><span class="ld-tb-label">对齐</span></button>
-        <Popover :open="alignOpen" @close="alignOpen = false">
+        <Popover :open="alignOpen" portal testid="pop-align" @close="alignOpen = false">
           <div class="ld-pop-title">对齐到</div>
           <div class="ld-seg">
             <button v-for="o in [{ v: 'auto', l: '自动' }, { v: 'page', l: '标签' }, { v: 'selection', l: '所选' }] as const" :key="o.v" type="button" class="ld-seg-btn" :class="{ 'is-active': ed.ui.alignTo === o.v }" @click="ed.ui.alignTo = o.v">{{ o.l }}</button>
