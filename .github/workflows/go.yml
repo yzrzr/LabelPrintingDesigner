@@ -1,0 +1,86 @@
+name: go
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "go/**"
+      - "spec/**"
+      - "printers/**"
+      - "fonts/**"
+      - "scripts/**"
+      - ".github/workflows/go.yml"
+
+# The Go version is the toolchain line of go/go.mod (go1.24.5, the target
+# project's version); GOTOOLCHAIN=local makes a mismatch fail instead of
+# silently downloading another toolchain.
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - id: gover
+        shell: bash
+        working-directory: .
+        run: echo "version=$(sed -n 's/^toolchain go//p' go/go.mod)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.gover.outputs.version }}
+          cache-dependency-path: go/go.sum
+      - name: Synced copies match spec/ and printers/
+        run: ../scripts/sync-go-assets --check
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: vet (linux, windows, darwin)
+        run: |
+          go vet ./...
+          GOOS=windows go vet ./...
+          GOOS=darwin go vet ./...
+      - name: test
+        run: go test -race ./...
+      - name: no fused multiply-add on arm64 (bit-exact with the TS designer)
+        run: ../scripts/check-fma
+      - name: go/ builds and tests outside the repository
+        run: |
+          tmp="$(mktemp -d)"
+          cp -R . "$tmp/go"
+          cd "$tmp/go"
+          go build ./...
+          LABELKIT_FONTS="$GITHUB_WORKSPACE/fonts" go test ./...
+          ! grep -q '^replace' go.mod
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - id: gover
+        shell: bash
+        working-directory: .
+        run: echo "version=$(sed -n 's/^toolchain go//p' go/go.mod)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.gover.outputs.version }}
+          cache-dependency-path: go/go.sum
+      - name: build labelprint.exe
+        run: go build -o labelprint.exe ./cmd/labelprint
+      - name: smoke test (no label printer attached)
+        shell: bash
+        run: |
+          ./labelprint.exe version | grep -F "go${{ steps.gover.outputs.version }}"
+          ./labelprint.exe printers
+          ./labelprint.exe render --template ../spec/fixtures/order-60x40/template.json --data ../spec/fixtures/order-60x40/data.json --fonts ../fonts --out out --tspl
+          test -s out/label.png && test -s out/job.tspl
+          ./labelprint.exe render --bundle ../spec/fixtures/bundle/order-70x100-20.test-bundle.zip --fonts ../fonts --out out-bundle --tspl
+          test -s out-bundle/label-3.png && test -s out-bundle/job.tspl
+      - name: test
+        run: go test ./...

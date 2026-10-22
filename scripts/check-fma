@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Fails if the Go compiler emitted fused multiply-add instructions for arm64.
+# FMA rounds once instead of twice, so layout/raster results would differ
+# from the TypeScript designer and from amd64 builds (layout-rules §1).
+set -euo pipefail
+cd "$(dirname "$0")/../go"
+status=0
+check_one() {
+  local target="$1" goamd="${2:-}"
+  local asm
+  if [ -n "$goamd" ]; then
+    asm="$(GOOS="${target%/*}" GOARCH="${target#*/}" GOAMD64="$goamd" CGO_ENABLED=0 go build -a -gcflags=-S ./... 2>&1 >/dev/null)"
+  else
+    asm="$(GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 go build -a -gcflags=-S ./... 2>&1 >/dev/null)"
+  fi
+  if ! grep -q 'STEXT' <<<"$asm"; then
+    echo "check-fma: no assembly listing for $target${goamd:+ GOAMD64=$goamd}" >&2
+    exit 2
+  fi
+  local hits
+  if [ "${target#*/}" = arm64 ]; then
+    hits="$(grep -E '\b(FMADD|FMSUB|FNMADD|FNMSUB)[SD]\b' <<<"$asm" || true)"
+  else
+    hits="$(grep -E '\bVF(N)?M(ADD|SUB)[0-9]*[SD][SD]\b' <<<"$asm" || true)"
+  fi
+  if [ -n "$hits" ]; then
+    echo "check-fma: fused multiply-add on $target${goamd:+ GOAMD64=$goamd}:" >&2
+    echo "$hits" >&2
+    status=1
+  fi
+}
+check_one darwin/arm64
+check_one linux/arm64
+check_one linux/amd64 v3
+[ $status -eq 0 ] && echo "check-fma: ok (arm64, linux/amd64 GOAMD64=v3)"
+exit $status

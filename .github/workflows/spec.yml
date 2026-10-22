@@ -1,0 +1,25 @@
+name: spec
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "spec/**"
+      - "printers/**"
+      - "fonts/manifest.json"
+      - "scripts/validate-spec.mjs"
+      - ".github/workflows/spec.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate fixtures, profiles and the font manifest
+        run: |
+          npm install --no-save ajv@8
+          node scripts/validate-spec.mjs

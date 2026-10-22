@@ -1,0 +1,54 @@
+{
+  "irVersion": "1.0",
+  "templateId": "fx_image_decode",
+  "dpi": 203,
+  "widthDots": 240,
+  "heightDots": 96,
+  "printDirection": 0,
+  "media": {
+    "type": "gap",
+    "gapMm": 2,
+    "offsetMm": 0,
+    "gapDots": 16,
+    "offsetDots": 0
+  },
+  "warnings": [],
+  "pages": [
+    {
+      "index": 1,
+      "record": 0,
+      "page": 1,
+      "pages": 1,
+      "copies": 1,
+      "ops": [
+        {
+          "data": "sAAAAA==",
+          "elementId": "alpha",
+          "h": 4,
+          "op": "bitmap",
+          "w": 4,
+          "x": 8,
+          "y": 8
+        },
+        {
+          "data": "wMDAwA==",
+          "elementId": "gama",
+          "h": 4,
+          "op": "bitmap",
+          "w": 4,
+          "x": 24,
+          "y": 8
+        },
+        {
+          "data": "8PDw8PDw8PA=",
+          "elementId": "photo",
+          "h": 8,
+          "op": "bitmap",
+          "w": 8,
+          "x": 40,
+          "y": 8
+        }
+      ]
+    }
+  ]
+}

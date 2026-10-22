@@ -1,0 +1,230 @@
+{
+  "irVersion": "1.0",
+  "templateId": "fx_calib_60x40",
+  "dpi": 203,
+  "widthDots": 480,
+  "heightDots": 320,
+  "printDirection": 0,
+  "media": {
+    "type": "gap",
+    "gapMm": 2,
+    "offsetMm": 0,
+    "gapDots": 16,
+    "offsetDots": 0
+  },
+  "warnings": [],
+  "pages": [
+    {
+      "index": 1,
+      "record": 0,
+      "page": 1,
+      "pages": 1,
+      "copies": 1,
+      "ops": [
+        {
+          "borderDots": 2,
+          "elementId": "edge",
+          "fill": "none",
+          "h": 320,
+          "op": "rect",
+          "radiusDots": 0,
+          "w": 480,
+          "x": 0,
+          "y": 0
+        },
+        {
+          "borderDots": 1,
+          "elementId": "inner",
+          "fill": "none",
+          "h": 288,
+          "op": "rect",
+          "radiusDots": 0,
+          "w": 448,
+          "x": 16,
+          "y": 16
+        },
+        {
+          "borderDots": 0,
+          "elementId": "tlBlock",
+          "fill": "black",
+          "h": 48,
+          "op": "rect",
+          "radiusDots": 0,
+          "w": 48,
+          "x": 24,
+          "y": 24
+        },
+        {
+          "elementId": "trL1",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 4,
+          "x1": 416,
+          "x2": 456,
+          "y1": 24,
+          "y2": 24
+        },
+        {
+          "elementId": "trL2",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 4,
+          "x1": 452,
+          "x2": 452,
+          "y1": 24,
+          "y2": 64
+        },
+        {
+          "elementId": "blL1",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 4,
+          "x1": 24,
+          "x2": 64,
+          "y1": 292,
+          "y2": 292
+        },
+        {
+          "elementId": "blL2",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 4,
+          "x1": 24,
+          "x2": 24,
+          "y1": 256,
+          "y2": 296
+        },
+        {
+          "elementId": "brL1",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 4,
+          "x1": 416,
+          "x2": 456,
+          "y1": 292,
+          "y2": 292
+        },
+        {
+          "elementId": "brL2",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 4,
+          "x1": 452,
+          "x2": 452,
+          "y1": 256,
+          "y2": 296
+        },
+        {
+          "elementId": "crossH",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 1,
+          "x1": 200,
+          "x2": 280,
+          "y1": 160,
+          "y2": 160
+        },
+        {
+          "elementId": "crossV",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 1,
+          "x1": 240,
+          "x2": 240,
+          "y1": 120,
+          "y2": 200
+        },
+        {
+          "elementId": "title",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 700
+          },
+          "h": 40,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "LabelKit 校准 60×40mm",
+              "x": 2,
+              "baseline": 31,
+              "width": 300.99825
+            }
+          ],
+          "op": "text",
+          "text": "LabelKit 校准 60×40mm",
+          "w": 304,
+          "x": 88,
+          "y": 24
+        },
+        {
+          "elementId": "tl",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 7,
+            "sizeDots": 19.73611111111111,
+            "weight": 400
+          },
+          "h": 32,
+          "lineHeightDots": 23.683333333333334,
+          "lines": [
+            {
+              "text": "← 左上角",
+              "x": 0,
+              "baseline": 25,
+              "width": 83.36533333333334
+            }
+          ],
+          "op": "text",
+          "text": "← 左上角",
+          "w": 160,
+          "x": 24,
+          "y": 80
+        },
+        {
+          "elementId": "info",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
+            "sizePt": 7,
+            "sizeDots": 19.73611111111111,
+            "weight": 400
+          },
+          "h": 80,
+          "lineHeightDots": 23.683333333333334,
+          "lines": [
+            {
+              "text": "外框应贴齐标签四边；方块在左上角。",
+              "x": 24,
+              "baseline": 25,
+              "width": 335.5138888888888
+            },
+            {
+              "text": "203 DPI · 480×320 点 · DENSITY 8 ·",
+              "x": 15,
+              "baseline": 49,
+              "width": 354.7565972222223
+            },
+            {
+              "text": "SPEED 4",
+              "x": 154,
+              "baseline": 72,
+              "width": 76.45769444444444
+            }
+          ],
+          "op": "text",
+          "text": "外框应贴齐标签四边；方块在左上角。\n203 DPI · 480×320 点 · DENSITY 8 · SPEED 4",
+          "w": 384,
+          "x": 48,
+          "y": 200
+        }
+      ]
+    }
+  ]
+}

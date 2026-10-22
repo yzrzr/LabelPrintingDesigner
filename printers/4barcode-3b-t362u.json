@@ -20,7 +20,8 @@
   "initCommands": [],
   "capabilities": { "nativeText": false, "nativeBarcode": false, "cutter": false, "peeler": false },
   "calibration": {
-    "status": "unverified",
-    "notes": "maxPrintWidthDots、bitmapInvert、originOffsetDots、speed 范围待 M0 实机确认（见 downloads/labelprint-m0）。"
+    "status": "verified",
+    "date": "2026-10-22",
+    "notes": "2026-10-22 实机（Mac，CUPS lp -o raw 经 SMB，测试包二进制 0d9b3ef）：固件 6.003PX8W 2025/10/11，USB，SIZE 60×40mm，GAP 2mm。自检页 SPEED 6、DENSITY 7、CODE PAGE 437、GB18030 字库 TSS24.BF2、BIG5 字库 TST24.BF2、2D 支持 QRCODE/DataMatrix、DRAM 4096KB、FLASH 4096KB。自检页未显示最大打印宽度，maxPrintWidthDots 保持资料值 576。间隙学习约走 3 张空白；纯 TSPL 正常且只走 1 张。极性 A（bitmapInvert=true）为白底黑字。原点 0,0：左上角方块贴角，四边细框齐全。连续 10 张编号 1–10 正确、位置不漂移、中间无空白。PRINT 1,3 打出 3 张 C。6 张样例（order、order multi、product、barcodes、text、elements）完整清晰；Code128、Code39、EAN-13、EAN-8、UPC-A、QR 手机扫码与预期一致。浓度默认 8、速度默认 4，范围未改。Windows 上 labelprint.exe 经 winspool RAW 出纸，结果正确。"
   }
 }

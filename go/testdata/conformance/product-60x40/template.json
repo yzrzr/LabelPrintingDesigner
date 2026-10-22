@@ -1,0 +1,111 @@
+{
+  "$schema": "../../schema/label-template-1.0.json",
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "tpl_product_60x40",
+    "name": "商品价签 60×40",
+    "description": "零售商品标签：Logo（抖动图片）、品名自动缩字号、价格、EAN-13、会员价反白。",
+    "version": "1.0.0",
+    "tags": ["商品", "价签", "示例"],
+    "generator": "handwritten",
+    "origin": { "libraryId": "builtin", "templateId": "product-60x40", "version": "1.0.0" },
+    "requiredVariables": ["item.name", "item.spec", "item.price", "item.memberPrice", "item.barcode"],
+    "minPrintWidth": 60
+  },
+  "unit": "mm",
+  "page": {
+    "width": 60, "height": 40, "orientation": "landscape", "printDirection": 0,
+    "margin": { "top": 1, "right": 1, "bottom": 1, "left": 1 },
+    "media": { "type": "gap", "gap": 2, "offset": 0 }
+  },
+  "printProfile": { "dpi": 203, "density": 8, "speed": 4, "copies": 1, "threshold": 128 },
+  "dataBinding": { "mode": "single", "copies": "1" },
+  "variableSchema": [
+    {
+      "key": "item", "label": "商品", "type": "object",
+      "fields": [
+        { "key": "name", "label": "品名", "type": "string", "sample": "农夫山泉 饮用天然水 550ml 整箱 24 瓶装" },
+        { "key": "spec", "label": "规格", "type": "string", "sample": "550ml×24" },
+        { "key": "origin", "label": "产地", "type": "string", "sample": "浙江杭州" },
+        { "key": "unit", "label": "单位", "type": "string", "sample": "箱" },
+        { "key": "price", "label": "零售价", "type": "number", "sample": 39.9 },
+        { "key": "memberPrice", "label": "会员价", "type": "number", "sample": 35.8 },
+        { "key": "barcode", "label": "条码", "type": "string", "sample": "690123456789" }
+      ]
+    }
+  ],
+  "fonts": [
+    {
+      "family": "SourceHanSansSC", "displayName": "思源黑体",
+      "faces": [
+        { "weight": 400, "style": "normal", "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4" },
+        { "weight": 700, "style": "normal", "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6" }
+      ]
+    }
+  ],
+  "assets": {
+    "logo": { "type": "image", "mime": "image/png", "name": "logo.png", "width": 120, "height": 60, "data": "data:image/png;base64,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" }
+  },
+  "elements": [
+    {
+      "id": "border", "type": "rect", "x": 0.8, "y": 0.8, "width": 58.4, "height": 38.4,
+      "props": { "borderWidth": 0.3, "fill": "none", "radius": 1.5 }
+    },
+    {
+      "id": "logo", "type": "image", "x": 2.2, "y": 2.2, "width": 12, "height": 6,
+      "props": { "src": "asset:logo", "fit": "contain", "dither": "floyd-steinberg" }
+    },
+    {
+      "id": "name", "type": "text", "name": "品名", "x": 15.5, "y": 2, "width": 42.5, "height": 9.4,
+      "props": {
+        "content": "{{item.name}}",
+        "font": { "family": "SourceHanSansSC", "size": 11, "weight": 700 },
+        "lineHeight": 1.1, "vAlign": "middle", "overflow": "shrink", "minFontSize": 7
+      }
+    },
+    {
+      "id": "spec", "type": "text", "x": 2.2, "y": 12, "width": 28, "height": 3.8,
+      "props": { "content": "规格：{{item.spec}}", "font": { "family": "SourceHanSansSC", "size": 8 }, "overflow": "ellipsis", "vAlign": "middle" }
+    },
+    {
+      "id": "originUnit", "type": "text", "x": 2.2, "y": 16, "width": 28, "height": 3.8,
+      "props": { "content": "产地：{{item.origin | default('-')}}", "font": { "family": "SourceHanSansSC", "size": 8 }, "overflow": "ellipsis", "vAlign": "middle" }
+    },
+    {
+      "id": "price", "type": "text", "name": "零售价", "x": 30.5, "y": 11.5, "width": 27.5, "height": 9,
+      "props": {
+        "content": "¥{{item.price | number(2)}}",
+        "font": { "family": "SourceHanSansSC", "size": 22, "weight": 700 },
+        "align": "right", "vAlign": "middle", "overflow": "shrink", "minFontSize": 12
+      }
+    },
+    {
+      "id": "sep", "type": "line", "x": 2.2, "y": 21.2, "width": 55.8, "height": 0,
+      "props": { "x2": 55.8, "y2": 0, "thickness": 0.25 }
+    },
+    {
+      "id": "ean", "type": "barcode", "name": "商品条码", "x": 4, "y": 22.4, "width": 30, "height": 15.6,
+      "props": {
+        "symbology": "ean13", "content": "{{item.barcode}}", "moduleWidth": 0.25, "barHeight": 11.5,
+        "humanReadable": { "show": true, "position": "bottom", "font": { "family": "SourceHanSansSC", "size": 8 }, "gap": 0.4 }
+      }
+    },
+    {
+      "id": "member", "type": "text", "name": "会员价", "x": 35, "y": 23, "width": 23, "height": 6.5,
+      "props": {
+        "content": "会员价 ¥{{item.memberPrice | number(2)}}",
+        "font": { "family": "SourceHanSansSC", "size": 9, "weight": 700 },
+        "align": "center", "vAlign": "middle", "reverse": true, "overflow": "shrink", "minFontSize": 6
+      }
+    },
+    {
+      "id": "printedAt", "type": "text", "x": 35, "y": 31.5, "width": 23, "height": 5.5,
+      "props": {
+        "content": "打印 {{$now | date('YYYY-MM-DD')}}",
+        "font": { "family": "SourceHanSansSC", "size": 7 },
+        "align": "center", "vAlign": "middle"
+      }
+    }
+  ],
+  "extensions": {}
+}

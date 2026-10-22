@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://labelkit.internal/schemas/font-manifest/1.0.json",
+  "title": "LabelKit 字体清单 v1.0",
+  "description": "宿主注册的字体列表，设计器与 Go 共用同一份。前端按 url 加载，Go 按 file（相对清单所在目录或配置的字体目录）加载；两端都按 sha256 校验同一个字体文件。",
+  "type": "object",
+  "required": ["manifestVersion", "fonts"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "manifestVersion": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+    "defaultFamily": { "type": "string", "description": "默认/最终回退字体。" },
+    "fonts": { "type": "array", "items": { "$ref": "#/$defs/fontDescriptor" } }
+  },
+  "$defs": {
+    "fontDescriptor": {
+      "type": "object",
+      "required": ["family", "faces"],
+      "properties": {
+        "family": { "type": "string", "minLength": 1, "maxLength": 128, "description": "模板中引用的稳定 ID。" },
+        "displayName": { "type": "string" },
+        "faces": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["weight", "sha256", "format"],
+            "properties": {
+              "weight": { "type": "integer", "minimum": 100, "maximum": 900, "multipleOf": 100 },
+              "style": { "enum": ["normal", "italic"], "default": "normal" },
+              "url": { "type": "string", "description": "前端加载地址（需允许跨域）。" },
+              "file": { "type": "string", "description": "Go 端文件名。" },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "format": { "enum": ["truetype", "opentype"] },
+              "collectionIndex": { "type": "integer", "minimum": 0, "maximum": 0, "description": "1.0 不支持 TTC。缺省或 0；字体文件不得是 ttcf，读取端必须拒绝。" }
+            },
+            "anyOf": [{ "required": ["url"] }, { "required": ["file"] }]
+          }
+        },
+        "fallback": { "type": "array", "items": { "type": "string" } },
+        "license": { "type": "string" },
+        "builtin": { "type": "boolean", "default": false }
+      }
+    }
+  }
+}

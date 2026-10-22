@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://labelkit.internal/schemas/label-ir/1.0.json",
+  "title": "LabelKit 已解析布局 IR v1.0",
+  "description": "模板 + 数据经绑定、排版、分页后的结果：每张标签一组绝对坐标原语，单位为点（dot），原点为标签左上角，y 向下。IR 只依赖 DPI 与标签尺寸，与打印机无关。ops 按绘制顺序排列，同一元素的 op 连续出现。",
+  "type": "object",
+  "required": ["irVersion", "dpi", "widthDots", "heightDots", "pages"],
+  "properties": {
+    "irVersion": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+    "templateId": { "type": "string" },
+    "dpi": { "type": "integer", "minimum": 72, "maximum": 1200 },
+    "widthDots": { "type": "integer", "minimum": 1 },
+    "heightDots": { "type": "integer", "minimum": 1 },
+    "printDirection": { "enum": [0, 180] },
+    "media": {
+      "type": "object",
+      "properties": {
+        "type": { "enum": ["gap", "blackmark", "continuous"] },
+        "gapMm": { "type": "number" },
+        "offsetMm": { "type": "number" },
+        "gapDots": { "type": "integer" },
+        "offsetDots": { "type": "integer" }
+      }
+    },
+    "warnings": { "type": "array", "items": { "$ref": "#/$defs/warning" } },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "copies", "ops"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 1, "description": "作业内序号，从 1 开始。" },
+          "record": { "type": "integer", "minimum": 0, "description": "数据记录序号（数组数据时），从 0 开始。" },
+          "page": { "type": "integer", "minimum": 1, "description": "该记录内的分页页码（$page）。" },
+          "pages": { "type": "integer", "minimum": 1, "description": "该记录的总页数（$pages）。" },
+          "copies": { "type": "integer", "minimum": 1 },
+          "ops": { "type": "array", "items": { "$ref": "#/$defs/op" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "warning": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "description": "见 layout-rules §11：font-fallback、font-missing-glyph、font-weight-fallback、font-style-unsupported、font-fingerprint-mismatch、text-overflow、image-load-failed、barcode-overflow、variable-missing、filter-type、filter-input、copies-invalid、list-source、feature-unsupported 等。",
+          "type": "string"
+        },
+        "message": { "type": "string" },
+        "elementId": { "type": "string" }
+      }
+    },
+    "bits": {
+      "description": "1-bit 位图：base64；逐行排列，每行 ceil(w/8) 字节，字节高位在左；1 = 黑。",
+      "type": "string",
+      "contentEncoding": "base64"
+    },
+    "frame": {
+      "description": "旋转框：元素未旋转时的外框（点）。存在时，本 op 的坐标均为未旋转坐标，渲染时整体绕 frame 中心顺时针旋转 rotation 度。",
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "integer" }, "y": { "type": "integer" },
+        "w": { "type": "integer", "minimum": 0 }, "h": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "opCommon": {
+      "type": "object",
+      "required": ["op"],
+      "properties": {
+        "op": { "enum": ["bitmap", "text", "barcode", "qrcode", "line", "rect"] },
+        "elementId": { "type": "string" },
+        "rotation": { "enum": [0, 90, 180, 270], "default": 0 },
+        "frame": { "$ref": "#/$defs/frame" }
+      }
+    },
+    "op": {
+      "allOf": [
+        { "$ref": "#/$defs/opCommon" },
+        { "if": { "properties": { "op": { "const": "bitmap" } } }, "then": { "$ref": "#/$defs/bitmapOp" } },
+        { "if": { "properties": { "op": { "const": "text" } } }, "then": { "$ref": "#/$defs/textOp" } },
+        { "if": { "properties": { "op": { "const": "barcode" } } }, "then": { "$ref": "#/$defs/barcodeOp" } },
+        { "if": { "properties": { "op": { "const": "qrcode" } } }, "then": { "$ref": "#/$defs/qrcodeOp" } },
+        { "if": { "properties": { "op": { "const": "line" } } }, "then": { "$ref": "#/$defs/lineOp" } },
+        { "if": { "properties": { "op": { "const": "rect" } } }, "then": { "$ref": "#/$defs/rectOp" } }
+      ]
+    },
+    "bitmapOp": {
+      "description": "已二值化的图片（不透明）。",
+      "required": ["x", "y", "w", "h", "data"],
+      "properties": {
+        "x": { "type": "integer" }, "y": { "type": "integer" },
+        "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 },
+        "clip": { "$ref": "#/$defs/frame", "description": "裁剪框（cover 模式时为元素框）。" },
+        "data": { "$ref": "#/$defs/bits" }
+      }
+    },
+    "textOp": {
+      "required": ["x", "y", "w", "h", "text", "font", "lines"],
+      "properties": {
+        "x": { "type": "integer" }, "y": { "type": "integer" },
+        "w": { "type": "integer", "minimum": 0 }, "h": { "type": "integer", "minimum": 0 },
+        "role": { "enum": ["text", "hri", "truncate-indicator"], "default": "text" },
+        "text": { "type": "string", "description": "绑定后的完整文本。" },
+        "font": {
+          "type": "object",
+          "required": ["family", "sizeDots", "weight"],
+          "properties": {
+            "family": { "type": "string", "description": "模板请求的 family。" },
+            "resolvedFamily": { "type": "string", "description": "实际使用的 family（回退后）。" },
+            "sha256": { "type": "string" },
+            "sizePt": { "type": "number" },
+            "sizeDots": { "type": "number", "description": "= sizePt × dpi / 72，不取整。" },
+            "weight": { "type": "integer" },
+            "italic": { "type": "boolean" }
+          }
+        },
+        "letterSpacingDots": { "type": "number" },
+        "lineHeightDots": { "type": "number" },
+        "reverse": { "type": "boolean" },
+        "underline": { "type": "boolean" },
+        "strikethrough": { "type": "boolean" },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "x", "baseline", "width"],
+            "properties": {
+              "text": { "type": "string" },
+              "x": { "type": "integer", "description": "行起点，相对文本框左边。" },
+              "baseline": { "type": "integer", "description": "基线 y，相对文本框上边。" },
+              "width": { "type": "number", "description": "行宽（点，未取整，不含行末空格）。" },
+              "extraSpacing": { "type": "number", "description": "两端对齐时每个字符间额外增加的间距（点）。" }
+            }
+          }
+        },
+        "raster": {
+          "description": "可选：文字栅格化结果（框大小），供不实现字体排版的下游直接使用。",
+          "type": "object",
+          "required": ["w", "h", "data"],
+          "properties": { "w": { "type": "integer" }, "h": { "type": "integer" }, "data": { "$ref": "#/$defs/bits" } }
+        }
+      }
+    },
+    "barcodeOp": {
+      "required": ["x", "y", "w", "h", "symbology", "data", "bars", "moduleDots"],
+      "properties": {
+        "x": { "type": "integer" }, "y": { "type": "integer" },
+        "w": { "type": "integer", "description": "条码总宽（含静区，点）。" },
+        "h": { "type": "integer", "description": "条高（点）。" },
+        "symbology": { "enum": ["code128", "code39", "ean13", "ean8", "upca"] },
+        "data": { "type": "string", "description": "编码内容（含自动补全的校验位）。" },
+        "moduleDots": { "type": "integer", "minimum": 1 },
+        "bars": {
+          "description": "从左到右交替的条/空宽度（点），第一个为条；静区不计入，静区宽度见 quietDots。",
+          "type": "array", "items": { "type": "integer", "minimum": 1 }
+        },
+        "quietDots": { "type": "integer", "minimum": 0 },
+        "hri": { "enum": ["none", "bottom", "top"] }
+      }
+    },
+    "qrcodeOp": {
+      "required": ["x", "y", "data", "ecLevel", "version", "size", "moduleDots", "matrix"],
+      "properties": {
+        "x": { "type": "integer" }, "y": { "type": "integer" },
+        "w": { "type": "integer" }, "h": { "type": "integer" },
+        "data": { "type": "string" },
+        "ecLevel": { "enum": ["L", "M", "Q", "H"] },
+        "version": { "type": "integer", "minimum": 1, "maximum": 40 },
+        "mask": { "type": "integer", "minimum": 0, "maximum": 7, "description": "选用的掩码（layout-rules §6 罚分最小者）。" },
+        "size": { "type": "integer", "description": "每边模块数（不含静区）。" },
+        "quietZone": { "type": "integer" },
+        "moduleDots": { "type": "integer", "minimum": 1 },
+        "matrix": {
+          "description": "逐行模块，每行一个由 0/1 组成的字符串，1 = 黑；不含静区。",
+          "type": "array", "items": { "type": "string", "pattern": "^[01]+$" }
+        }
+      }
+    },
+    "lineOp": {
+      "required": ["x1", "y1", "x2", "y2", "thicknessDots"],
+      "properties": {
+        "x1": { "type": "integer" }, "y1": { "type": "integer" },
+        "x2": { "type": "integer" }, "y2": { "type": "integer" },
+        "thicknessDots": { "type": "integer", "minimum": 1 },
+        "style": { "enum": ["solid", "dashed", "dotted"], "default": "solid" },
+        "dashDots": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2 }
+      }
+    },
+    "rectOp": {
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "integer" }, "y": { "type": "integer" },
+        "w": { "type": "integer", "minimum": 0 }, "h": { "type": "integer", "minimum": 0 },
+        "borderDots": { "type": "integer", "minimum": 0 },
+        "fill": { "enum": ["none", "black", "white"], "default": "none" },
+        "radiusDots": { "type": "integer", "minimum": 0, "description": "已按 floor(min(w, h) / 2) 限制后的圆角半径（layout-rules §7.2）。" }
+      }
+    }
+  }
+}
