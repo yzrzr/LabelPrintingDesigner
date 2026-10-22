@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>宿主系统嵌入示例</title>
+    <link rel="icon" href="data:," />
+    <style>
+      /* Deliberately aggressive host styles: the designer must stay unaffected (Shadow DOM). */
+      * {
+        font-family: Georgia, serif !important;
+      }
+      button {
+        background: hotpink;
+        border-radius: 0;
+        min-height: 10px;
+      }
+      body {
+        margin: 0;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        height: 100vh;
+      }
+      header,
+      footer {
+        padding: 8px 16px;
+        background: #0b3d91;
+        color: #fff;
+      }
+      label-designer {
+        min-height: 0;
+      }
+      #log {
+        font: 12px monospace !important;
+        max-height: 90px;
+        overflow: auto;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      宿主系统（仓储 WMS 示例）
+      <button id="host-save" type="button">宿主：读取模板</button>
+      <span id="dirty" data-testid="host-dirty">未修改</span>
+    </header>
+    <label-designer id="designer" fonts-manifest="/fonts/manifest.json" fonts-base="/"></label-designer>
+    <footer><pre id="log" data-testid="host-log"></pre></footer>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

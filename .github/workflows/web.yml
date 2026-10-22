@@ -1,0 +1,44 @@
+name: web
+
+on:
+  pull_request:
+    paths: ['web/**', 'spec/**', 'fonts/**', '.github/workflows/web.yml']
+  push:
+    branches: [main]
+    paths: ['web/**', 'spec/**', 'fonts/**', '.github/workflows/web.yml']
+
+defaults:
+  run:
+    working-directory: web
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm gen:validator --check
+      - run: pnpm typecheck
+      - name: M6 consistency (TS vs Go baselines in spec/fixtures)
+        run: pnpm --filter @labelkit/core conformance
+      - run: pnpm test
+      - run: pnpm --filter @labelkit/designer build
+      # Chrome only: the runner image ships Google Chrome stable.
+      - run: pnpm exec playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report
+            web/test-results
+          retention-days: 7

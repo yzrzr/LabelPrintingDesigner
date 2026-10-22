@@ -1,0 +1,1246 @@
+import {
+  assertImagePayload,
+  assignUniqueIds,
+  buildTestBundle,
+  createElement,
+  createTemplate,
+  collectIds,
+  CachedImageProvider,
+  DEFAULT_PRINTERS,
+  DEFAULT_SIZE_PRESETS,
+  deepClone,
+  filterPresets,
+  FontRegistry,
+  GENERATOR,
+  History,
+  embeddedImageIsJpeg,
+  importTemplate,
+  JPEG_PREVIEW_NOTE,
+  parsePathString,
+  referencedVariables,
+  resolvePath,
+  sampleDataFromVariables,
+  toRfc3339,
+  uniqueId,
+  validateSchema,
+  validateTemplate,
+  type ChangeEvent,
+  type DisplayUnit,
+  type ElementType,
+  type EvalScope,
+  type Asset,
+  type FontRef,
+  type GrayImage,
+  type Issue,
+  type LabelElement,
+  type LabelTemplate,
+  type ListElement,
+  type PrinterPreset,
+  type SizePreset,
+  type TextElement,
+  type VariableField,
+  type Warning,
+} from '@labelkit/core';
+import { computed, markRaw, reactive, ref, shallowRef, type ComputedRef } from 'vue';
+import type { DesignerEvents, DesignerMode, DesignerOptions } from '../types';
+import { alignItems, distributeItems, type AlignKind } from './align';
+import { Emitter } from './emitter';
+import { boundsOf, r2, unionRects, type Point, type Rect } from './geometry';
+import { containerInfo, draftElements, findList, sectionGeometry, type ContainerInfo, type ListScope, type SectionName } from './scope';
+
+export const EXT_KEY = 'labelkit.designer';
+export const PX_PER_MM = 96 / 25.4;
+export const MIN_ZOOM = 0.1;
+export const MAX_ZOOM = 8;
+export const CLIPBOARD_KIND = 'labelkit/elements';
+
+export interface Guides {
+  x: number[];
+  y: number[];
+}
+
+export interface ContextMenuItem {
+  id: string;
+  label: string;
+  shortcut?: string;
+  disabled?: boolean;
+  danger?: boolean;
+  separator?: boolean;
+  run?: () => void;
+}
+
+export interface UiState {
+  unit: DisplayUnit;
+  showGrid: boolean;
+  gridSize: number;
+  snap: boolean;
+  snapToGrid: boolean;
+  /** Arrow keys move by one printer dot instead of 0.1 mm (ED-08). */
+  nudgeByDot: boolean;
+  /** Last interaction was touch (TC-07). */
+  touch: boolean;
+  /** Touch-sized controls everywhere (TC-21/TC-24). */
+  coarse: boolean;
+  /** Tap toggles selection membership (TC-09). */
+  multiSelect: boolean;
+  leftTab: 'insert' | 'layers' | 'variables' | 'data';
+  rightTab: 'props' | 'page';
+  previewOpen: boolean;
+  alignTo: 'auto' | 'page' | 'selection';
+  printerId: string;
+  menu: { x: number; y: number; items: ContextMenuItem[] } | null;
+  toast: { message: string; kind: 'info' | 'error'; at: number } | null;
+  dialog: { title: string; message: string; details?: string[] } | null;
+}
+
+export type DataSource = 'sample' | 'host' | 'manual';
+
+export interface FontState {
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  message: string;
+}
+
+interface ClipboardPayload {
+  kind: typeof CLIPBOARD_KIND;
+  version: '1.0';
+  elements: LabelElement[];
+  assets?: LabelTemplate['assets'];
+}
+
+export interface EditorEnv {
+  /** Decode an image URL into gray pixels (pure JS, not canvas). */
+  loadImage?: (src: string) => Promise<GrayImage>;
+  now?: () => Date;
+}
+
+function clamp(v: number, lo: number, hi: number) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function walkElements(els: LabelElement[], fn: (el: LabelElement) => void) {
+  for (const el of els) {
+    fn(el);
+    if (el.type === 'list') for (const s of [el.props.header, el.props.row, el.props.footer]) if (s) walkElements(s.elements, fn);
+  }
+}
+
+export class Editor {
+  readonly options: DesignerOptions;
+  readonly events = new Emitter<DesignerEvents & Record<string, unknown>>();
+  readonly history: History<LabelTemplate>;
+  readonly fonts: FontRegistry;
+  readonly images: CachedImageProvider;
+  readonly env: EditorEnv;
+
+  readonly template = shallowRef<LabelTemplate>(null as unknown as LabelTemplate);
+  readonly selection = shallowRef<string[]>([]);
+  readonly scope = shallowRef<ListScope | null>(null);
+  readonly mode = ref<DesignerMode>('design');
+  readonly editingId = ref<string | null>(null);
+  readonly canUndo = ref(false);
+  readonly canRedo = ref(false);
+  readonly dirty = ref(false);
+  /** Bumped when fonts, images or test data change: invalidates render caches. */
+  readonly renderVersion = ref(0);
+  readonly fontState = reactive<FontState>({ status: 'idle', message: '' });
+  readonly view = reactive({ zoom: 1, panX: 0, panY: 0, width: 0, height: 0 });
+  readonly ui: UiState;
+  readonly variables = shallowRef<VariableField[]>([]);
+  readonly hostData = shallowRef<unknown>(undefined);
+  readonly manualData = ref('');
+  readonly dataSource = ref<DataSource>('sample');
+  readonly renderWarnings = shallowRef<Warning[]>([]);
+  readonly sizePresets = shallowRef<SizePreset[]>(DEFAULT_SIZE_PRESETS);
+  readonly printers = shallowRef<PrinterPreset[]>(DEFAULT_PRINTERS);
+
+  readonly container: ComputedRef<ContainerInfo>;
+  readonly selectedElements: ComputedRef<LabelElement[]>;
+  readonly effectiveVariables: ComputedRef<VariableField[]>;
+  readonly testData: ComputedRef<unknown>;
+  readonly manualDataError = ref('');
+  readonly guides: ComputedRef<Guides>;
+  readonly printer: ComputedRef<PrinterPreset | undefined>;
+  readonly filteredPresets: ComputedRef<SizePreset[]>;
+
+  private clipboard: ClipboardPayload | null = null;
+  private pasteCount = 0;
+  private reportedFonts = new Set<string>();
+
+  constructor(options: DesignerOptions = {}, env: EditorEnv = {}) {
+    this.options = options;
+    this.env = env;
+    this.fonts = markRaw(new FontRegistry(options.fonts?.defaultFamily));
+    this.images = markRaw(
+      new CachedImageProvider(
+        (src) => (env.loadImage ? env.loadImage(this.resolveUrl(src)) : Promise.reject(new Error('no image loader'))),
+        () => this.renderVersion.value++,
+      ),
+    );
+    this.mode.value = options.mode ?? 'design';
+    if (options.presets?.sizes) this.sizePresets.value = options.presets.sizes;
+    if (options.presets?.printers) this.printers.value = options.presets.printers;
+    this.ui = reactive<UiState>({
+      unit: options.unit ?? 'mm',
+      showGrid: true,
+      gridSize: 1,
+      snap: true,
+      snapToGrid: false,
+      nudgeByDot: false,
+      touch: false,
+      coarse: options.layout === 'touch',
+      multiSelect: false,
+      leftTab: 'insert',
+      rightTab: 'props',
+      previewOpen: false,
+      alignTo: 'auto',
+      printerId: options.presets?.printerId ?? (options.presets?.printers ?? DEFAULT_PRINTERS)[0]?.id ?? '',
+      menu: null,
+      toast: null,
+      dialog: null,
+    });
+    this.variables.value = options.variables ?? [];
+    this.hostData.value = options.sampleData;
+    this.dataSource.value = options.sampleData !== undefined ? 'host' : 'sample';
+
+    const initial = options.template ? this.prepareIncoming(options.template) : this.blankTemplate();
+    this.history = new History<LabelTemplate>(initial, { limit: 200 });
+    this.template.value = initial;
+    this.history.onChange((e) => this.onHistoryChange(e));
+    const jpegNote = this.noteJpegPreview(initial);
+    if (jpegNote) this.showDialog('图片预览', jpegNote);
+
+    this.container = computed(() => containerInfo(this.template.value, this.scope.value));
+    this.selectedElements = computed(() => {
+      const ids = new Set(this.selection.value);
+      return this.container.value.elements.filter((e) => ids.has(e.id));
+    });
+    this.effectiveVariables = computed(() => (this.variables.value.length ? this.variables.value : this.template.value.variableSchema ?? []));
+    this.testData = computed(() => {
+      switch (this.dataSource.value) {
+        case 'host':
+          return this.hostData.value ?? sampleDataFromVariables(this.effectiveVariables.value);
+        case 'manual':
+          try {
+            return this.manualData.value.trim() ? JSON.parse(this.manualData.value) : {};
+          } catch {
+            return sampleDataFromVariables(this.effectiveVariables.value);
+          }
+        default:
+          return sampleDataFromVariables(this.effectiveVariables.value);
+      }
+    });
+    this.guides = computed(() => {
+      const ext = this.template.value.extensions?.[EXT_KEY] as { guides?: Partial<Guides> } | undefined;
+      return { x: ext?.guides?.x ?? [], y: ext?.guides?.y ?? [] };
+    });
+    this.printer = computed(() => this.printers.value.find((p) => p.id === this.ui.printerId));
+    this.filteredPresets = computed(() => filterPresets(this.sizePresets.value, this.printer.value));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Template lifecycle
+
+  get readonly(): boolean {
+    return this.mode.value !== 'design';
+  }
+
+  blankTemplate(size?: { width: number; height: number }): LabelTemplate {
+    const s = size ?? this.options.presets?.defaultSize ?? { width: 60, height: 40 };
+    const t = createTemplate({ width: s.width, height: s.height, family: this.fonts.defaultFamily });
+    const p = this.printer?.value ?? DEFAULT_PRINTERS[0];
+    if (p && t.printProfile && (p.dpi === 203 || p.dpi === 300 || p.dpi === 600)) t.printProfile.dpi = p.dpi;
+    return t;
+  }
+
+  private prepareIncoming(t: LabelTemplate): LabelTemplate {
+    return deepClone(t);
+  }
+
+  setTemplate(t: LabelTemplate, opts: { markSaved?: boolean; jpegNotice?: boolean } = {}) {
+    this.exitTextEdit();
+    this.scope.value = null;
+    this.selection.value = [];
+    this.history.reset(this.prepareIncoming(t));
+    if (opts.markSaved === false) this.history.markUnsaved();
+    this.syncFlags();
+    this.fitSoon();
+    if (opts.jpegNotice !== false) {
+      const note = this.noteJpegPreview(t);
+      if (note) this.showDialog('图片预览', note);
+    }
+  }
+
+  /** One notice when a loaded template still embeds a JPEG. Uploaded JPEGs are stored as PNG. */
+  private noteJpegPreview(t: LabelTemplate): string | null {
+    if (this.jpegPreviewNoted) return null;
+    const jpeg = Object.values(t.assets ?? {}).some((a) => embeddedImageIsJpeg(a));
+    if (!jpeg) return null;
+    this.jpegPreviewNoted = true;
+    return JPEG_PREVIEW_NOTE;
+  }
+
+  newTemplate(preset: SizePreset | { width: number; height: number } | null) {
+    const t = this.blankTemplate(preset ?? undefined);
+    if (preset && 'name' in preset) t.meta!.name = `新建标签 ${preset.name}`;
+    this.setTemplate(t);
+    this.events.emit('templateCreateFromPreset', { template: t, preset: preset && 'id' in preset ? preset : null });
+  }
+
+  private fitPending = false;
+  /** Imported JPEG preview is approximate; say so once per designer. */
+  private jpegPreviewNoted = false;
+  fitSoon() {
+    if (this.fitPending) return;
+    this.fitPending = true;
+    const run = () => {
+      this.fitPending = false;
+      this.fit();
+    };
+    if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(run);
+    else run();
+  }
+
+  private onHistoryChange(e: ChangeEvent<LabelTemplate>) {
+    const prev = this.template.value;
+    this.template.value = e.state;
+    if (prev && prev !== e.state && (prev.printProfile !== e.state.printProfile || prev.assets !== e.state.assets || prev.dataBinding !== e.state.dataBinding)) {
+      this.renderVersion.value++;
+    }
+    if (e.source !== 'edit') this.reconcileSelection();
+    this.syncFlags();
+    this.events.emit('change', { template: e.state, patches: e.patches, source: e.source });
+  }
+
+  private reconcileSelection() {
+    const sc = this.scope.value;
+    if (sc) {
+      const list = findList(this.template.value, sc.listId);
+      if (!list || !list.props[sc.section]) this.scope.value = null;
+    }
+    const ids = new Set(this.container.value.elements.map((e) => e.id));
+    const next = this.selection.value.filter((id) => ids.has(id));
+    if (next.length !== this.selection.value.length) this.setSelection(next);
+  }
+
+  private syncFlags() {
+    this.canUndo.value = this.history.canUndo;
+    this.canRedo.value = this.history.canRedo;
+    const d = this.history.dirty;
+    if (d !== this.dirty.value) {
+      this.dirty.value = d;
+      this.events.emit('dirtyChange', { dirty: d });
+    }
+  }
+
+  undo() {
+    if (this.readonly) return;
+    this.exitTextEdit();
+    this.history.undo();
+  }
+
+  redo() {
+    if (this.readonly) return;
+    this.exitTextEdit();
+    this.history.redo();
+  }
+
+  markSaved() {
+    this.history.markSaved();
+    this.syncFlags();
+  }
+
+  /**
+   * Replace fields on one element. `id` and `type` cannot change.
+   * The merged element must pass the template schema, otherwise the edit is refused.
+   */
+  updateElement(id: string, patch: Partial<LabelElement>): boolean {
+    if (this.readonly) return false;
+    let current: LabelElement | undefined;
+    walkElements(this.template.value.elements, (el) => {
+      if (el.id === id) current = el;
+    });
+    if (!current) return false;
+    const target = current;
+    const src = deepClone(patch) as Partial<LabelElement>;
+    delete (src as { id?: unknown }).id;
+    delete (src as { type?: unknown }).type;
+    const next = deepClone(target);
+    Object.assign(next, src);
+    next.id = target.id;
+    next.type = target.type;
+    const probe = createTemplate({ width: this.template.value.page.width, height: this.template.value.page.height });
+    probe.elements = [next];
+    const errors = validateSchema(probe).filter((e) => e.path.startsWith('/elements'));
+    if (errors.length) {
+      this.toast(`元素未通过校验：${errors[0]!.message}`, 'error');
+      return false;
+    }
+    this.editElements(
+      [id],
+      (el) => {
+        Object.assign(el, src);
+        el.id = target.id;
+        el.type = target.type;
+      },
+      { label: '修改元素' },
+    );
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mutations
+
+  edit(recipe: (draft: LabelTemplate) => void, opts: { label?: string; key?: string } = {}): boolean {
+    if (this.readonly) return false;
+    const changed = this.history.update((d) => recipe(d as unknown as LabelTemplate), opts);
+    if (changed) this.syncFlags();
+    return changed;
+  }
+
+  /** Edit elements of the current scope by id. */
+  editElements(ids: string[], fn: (el: LabelElement, draft: LabelTemplate) => void, opts: { label?: string; key?: string } = {}): boolean {
+    const set = new Set(ids);
+    const scope = this.scope.value;
+    return this.edit((d) => {
+      const els = draftElements(d, scope);
+      if (!els) return;
+      for (const el of els) if (set.has(el.id)) fn(el, d);
+    }, opts);
+  }
+
+  /** Set a nested property on several elements (path relative to the element). Coalesces repeated edits. */
+  setProp(ids: string[], path: (string | number)[], value: unknown, label = '修改属性') {
+    return this.editElements(
+      ids,
+      (el) => {
+        let o = el as unknown as Record<string | number, unknown>;
+        for (let i = 0; i < path.length - 1; i++) {
+          const k = path[i];
+          if (o[k] === undefined || o[k] === null || typeof o[k] !== 'object') o[k] = {};
+          o = o[k] as Record<string | number, unknown>;
+        }
+        const last = path[path.length - 1];
+        if (value === undefined) delete o[last];
+        else o[last] = value;
+      },
+      { label, key: `${ids.join(',')}:${path.join('.')}` },
+    );
+  }
+
+  beginTransaction(label: string) {
+    if (!this.readonly) this.history.begin(label);
+  }
+
+  commitTransaction() {
+    this.history.commit();
+    this.syncFlags();
+  }
+
+  rollbackTransaction() {
+    this.history.rollback();
+    this.syncFlags();
+  }
+
+  addElement(type: ElementType, at?: Point, opts: { select?: boolean } = {}): LabelElement | null {
+    if (this.readonly) return null;
+    const allowed = this.options.features?.elements;
+    if (allowed && !allowed.includes(type)) return null;
+    const c = this.container.value;
+    if (c.list && type === 'list') {
+      this.toast('列表内不能再嵌套列表', 'error');
+      return null;
+    }
+    const taken = collectIds(c.elements);
+    const el = createElement(type, { x: 0, y: 0 }, taken, this.fonts.defaultFamily);
+    if (c.list) {
+      el.height = Math.min(el.height, c.size.h);
+      if (el.type === 'text') el.props.font.size = Math.min(el.props.font.size, 8);
+    }
+    const b = boundsOf(el);
+    let x = at ? at.x - c.origin.x - b.w / 2 : (c.size.w - b.w) / 2;
+    let y = at ? at.y - c.origin.y - b.h / 2 : (c.size.h - b.h) / 2;
+    if (!at) {
+      const n = this.pasteCount++ % 5;
+      x += n * 2;
+      y += n * 2;
+    }
+    x = clamp(x, 0, Math.max(0, c.size.w - b.w));
+    y = clamp(y, 0, Math.max(0, c.size.h - b.h));
+    el.x = r2(x);
+    el.y = r2(y);
+    return this.insertElements([el], opts.select !== false)[0] ?? null;
+  }
+
+  /** Insert fully formed elements into the current scope (ids made unique). */
+  insertElements(els: LabelElement[], select = true): LabelElement[] {
+    if (this.readonly || !els.length) return [];
+    const scope = this.scope.value;
+    const c = this.container.value;
+    const taken = collectIds(c.elements);
+    const added: LabelElement[] = [];
+    for (const src of els) {
+      if (c.list && src.type === 'list') continue;
+      const el = deepClone(src);
+      assignUniqueIds(el, taken);
+      added.push(el);
+    }
+    if (!added.length) return [];
+    this.edit(
+      (d) => {
+        draftElements(d, scope)?.push(...added);
+      },
+      { label: '添加元素' },
+    );
+    if (select) this.setSelection(added.map((e) => e.id));
+    this.events.emit('elementAdd', { elements: added });
+    return added;
+  }
+
+  removeElements(ids: string[]) {
+    if (this.readonly || !ids.length || this.options.features?.allowDelete === false) return;
+    const set = new Set(ids);
+    const scope = this.scope.value;
+    const removed = this.container.value.elements.filter((e) => set.has(e.id) && !e.locked).map((e) => e.id);
+    if (!removed.length) return;
+    const rm = new Set(removed);
+    this.edit(
+      (d) => {
+        const els = draftElements(d, scope);
+        if (!els) return;
+        for (let i = els.length - 1; i >= 0; i--) if (rm.has(els[i].id)) els.splice(i, 1);
+      },
+      { label: '删除元素' },
+    );
+    this.setSelection(this.selection.value.filter((id) => !rm.has(id)));
+    this.events.emit('elementRemove', { ids: removed });
+  }
+
+  deleteSelection() {
+    this.removeElements(this.selection.value);
+  }
+
+  moveBy(ids: string[], dx: number, dy: number, label = '移动') {
+    this.editElements(
+      ids,
+      (el) => {
+        if (el.locked) return;
+        el.x = r2(el.x + dx);
+        el.y = r2(el.y + dy);
+      },
+      { label, key: `nudge:${ids.join(',')}` },
+    );
+  }
+
+  nudge(dirX: number, dirY: number, big: boolean) {
+    const ids = this.selection.value;
+    if (!ids.length) return;
+    const dpi = this.template.value.printProfile?.dpi ?? 203;
+    const step = this.ui.nudgeByDot ? (big ? 10 : 1) * (25.4 / dpi) : big ? 1 : 0.1;
+    if (this.ui.nudgeByDot) {
+      this.editElements(
+        ids,
+        (el) => {
+          if (el.locked) return;
+          el.x = Math.round((el.x + dirX * step) * 10000) / 10000;
+          el.y = Math.round((el.y + dirY * step) * 10000) / 10000;
+        },
+        { label: '微调', key: `nudge:${ids.join(',')}` },
+      );
+    } else this.moveBy(ids, dirX * step, dirY * step, '微调');
+  }
+
+  rotate(ids: string[], delta: 90 | -90) {
+    this.editElements(
+      ids,
+      (el) => {
+        if (el.type === 'line' || el.type === 'list' || el.locked) return;
+        const r = (((el.rotation ?? 0) + delta) % 360 + 360) % 360;
+        if (r) el.rotation = r as 90 | 180 | 270;
+        else delete el.rotation;
+      },
+      { label: '旋转' },
+    );
+  }
+
+  reorder(ids: string[], dir: 'front' | 'back' | 'forward' | 'backward') {
+    const set = new Set(ids);
+    const scope = this.scope.value;
+    this.edit(
+      (d) => {
+        const els = draftElements(d, scope);
+        if (!els) return;
+        const picked = els.filter((e) => set.has(e.id));
+        if (!picked.length) return;
+        if (dir === 'front' || dir === 'back') {
+          const rest = els.filter((e) => !set.has(e.id));
+          const next = dir === 'front' ? [...rest, ...picked] : [...picked, ...rest];
+          els.splice(0, els.length, ...next);
+        } else if (dir === 'forward') {
+          for (let i = els.length - 2; i >= 0; i--)
+            if (set.has(els[i].id) && !set.has(els[i + 1].id)) [els[i], els[i + 1]] = [els[i + 1], els[i]];
+        } else {
+          for (let i = 1; i < els.length; i++) if (set.has(els[i].id) && !set.has(els[i - 1].id)) [els[i], els[i - 1]] = [els[i - 1], els[i]];
+        }
+      },
+      { label: '调整图层' },
+    );
+  }
+
+  /** Move element `id` to index `to` in the current container (layers panel drag). */
+  moveToIndex(id: string, to: number) {
+    const scope = this.scope.value;
+    this.edit(
+      (d) => {
+        const els = draftElements(d, scope);
+        if (!els) return;
+        const from = els.findIndex((e) => e.id === id);
+        if (from < 0) return;
+        const [el] = els.splice(from, 1);
+        els.splice(clamp(to, 0, els.length), 0, el);
+      },
+      { label: '调整图层' },
+    );
+  }
+
+  toggleFlag(ids: string[], flag: 'locked' | 'hidden') {
+    const els = this.container.value.elements.filter((e) => ids.includes(e.id));
+    const on = !els.every((e) => e[flag]);
+    this.editElements(
+      ids,
+      (el) => {
+        if (on) el[flag] = true;
+        else delete el[flag];
+      },
+      { label: flag === 'locked' ? (on ? '锁定' : '解锁') : on ? '隐藏' : '显示' },
+    );
+    if (flag === 'hidden' && on) this.setSelection(this.selection.value.filter((id) => !ids.includes(id)));
+  }
+
+  private alignReference(rects: Rect[]): Rect {
+    const c = this.container.value;
+    const containerRect = { x: c.origin.x, y: c.origin.y, w: c.size.w, h: c.size.h };
+    const mode = this.ui.alignTo === 'auto' ? (rects.length > 1 ? 'selection' : 'page') : this.ui.alignTo;
+    if (mode === 'selection' && rects.length > 1) return unionRects(rects)!;
+    return containerRect;
+  }
+
+  align(kind: AlignKind) {
+    const c = this.container.value;
+    const items = this.selectedElements.value.filter((e) => !e.locked).map((e) => ({ id: e.id, rect: boundsOf(e, c.origin) }));
+    if (!items.length) return;
+    const moves = alignItems(items, kind, this.alignReference(items.map((i) => i.rect)));
+    this.applyMoves(moves, '对齐');
+  }
+
+  distribute(axis: 'x' | 'y') {
+    const c = this.container.value;
+    const items = this.selectedElements.value.filter((e) => !e.locked).map((e) => ({ id: e.id, rect: boundsOf(e, c.origin) }));
+    if (items.length < 3) {
+      this.toast('等间距分布至少需要选中 3 个元素');
+      return;
+    }
+    this.applyMoves(distributeItems(items, axis), '等间距分布');
+  }
+
+  /** Make every selected element as wide/high as the first selected one. */
+  sameSize(dim: 'width' | 'height') {
+    const sel = this.selectedElements.value.filter((e) => e.type !== 'line');
+    if (sel.length < 2) return;
+    const first = sel.find((e) => e.id === this.selection.value[0]) ?? sel[0];
+    const v = first[dim];
+    this.editElements(
+      sel.map((e) => e.id),
+      (el) => {
+        if (!el.locked) el[dim] = v;
+      },
+      { label: dim === 'width' ? '等宽' : '等高' },
+    );
+  }
+
+  private applyMoves(moves: Map<string, { dx: number; dy: number }>, label: string) {
+    this.editElements(
+      [...moves.keys()],
+      (el) => {
+        const m = moves.get(el.id)!;
+        el.x = r2(el.x + m.dx);
+        el.y = r2(el.y + m.dy);
+      },
+      { label },
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Clipboard (ED-03): JSON fragment, works across templates and tabs.
+
+  private clipboardPayload(ids: string[]): ClipboardPayload | null {
+    const els = this.container.value.elements.filter((e) => ids.includes(e.id));
+    if (!els.length) return null;
+    const assets: NonNullable<LabelTemplate['assets']> = {};
+    const all = this.template.value.assets ?? {};
+    walkElements(els, (el) => {
+      if (el.type === 'image' && el.props.src.startsWith('asset:')) {
+        const k = el.props.src.slice(6);
+        if (all[k]) assets[k] = all[k];
+      }
+    });
+    const c = this.container.value;
+    const shifted = deepClone(els).map((e) => ({ ...e, x: e.x + c.origin.x, y: e.y + c.origin.y }));
+    return { kind: CLIPBOARD_KIND, version: '1.0', elements: shifted, assets };
+  }
+
+  copy(): string | null {
+    const p = this.clipboardPayload(this.selection.value);
+    if (!p) return null;
+    this.clipboard = p;
+    this.pasteCount = 0;
+    const text = JSON.stringify(p);
+    try {
+      void navigator.clipboard?.writeText(text).catch(() => undefined);
+    } catch {
+      /* clipboard unavailable */
+    }
+    return text;
+  }
+
+  cut() {
+    if (this.copy()) this.deleteSelection();
+  }
+
+  duplicate() {
+    const p = this.clipboardPayload(this.selection.value);
+    if (p) this.pastePayload(p, 2);
+  }
+
+  /** Paste from a JSON string (system clipboard) or the internal clipboard. */
+  paste(text?: string): boolean {
+    let p: ClipboardPayload | null = null;
+    if (text) {
+      try {
+        const v = JSON.parse(text) as ClipboardPayload;
+        if (v && v.kind === CLIPBOARD_KIND && Array.isArray(v.elements)) p = v;
+      } catch {
+        /* not ours */
+      }
+    }
+    p ??= this.clipboard;
+    if (!p) return false;
+    this.pasteCount++;
+    this.pastePayload(p, 2 * this.pasteCount);
+    return true;
+  }
+
+  async pasteFromSystem(): Promise<boolean> {
+    try {
+      const text = await navigator.clipboard?.readText();
+      if (text && this.paste(text)) return true;
+    } catch {
+      /* permission denied */
+    }
+    return this.paste();
+  }
+
+  private pastePayload(p: ClipboardPayload, offset: number) {
+    if (this.readonly) return;
+    const c = this.container.value;
+    const els = deepClone(p.elements).map((e) => ({ ...e, x: r2(e.x - c.origin.x + offset), y: r2(e.y - c.origin.y + offset), locked: undefined }));
+    for (const e of els) delete (e as Partial<LabelElement>).locked;
+    const missing = Object.entries(p.assets ?? {}).filter(([k]) => !this.template.value.assets?.[k]);
+    const accepted: [string, Asset][] = [];
+    for (const [k, v] of missing) {
+      if (!v.data) {
+        accepted.push([k, v]);
+        continue;
+      }
+      try {
+        const { mime } = assertImagePayload(v.data);
+        accepted.push([k, { ...v, type: 'image', mime }]);
+      } catch (e) {
+        this.toast(`图片资源 ${k} 未粘贴：${e instanceof Error ? e.message : String(e)}`, 'error');
+      }
+    }
+    if (accepted.length) {
+      this.history.begin('粘贴');
+      this.edit((d) => {
+        d.assets ??= {};
+        for (const [k, v] of accepted) d.assets[k] = v;
+      });
+      this.insertElements(els);
+      this.history.commit();
+      this.syncFlags();
+    } else this.insertElements(els);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Selection and scope
+
+  setSelection(ids: string[]) {
+    const same = ids.length === this.selection.value.length && ids.every((id, i) => id === this.selection.value[i]);
+    if (same) return;
+    this.selection.value = ids;
+    if (this.editingId.value && !ids.includes(this.editingId.value)) this.exitTextEdit();
+    if (ids.length) this.ui.rightTab = 'props';
+    this.events.emit('selectionChange', { ids, elements: this.selectedElements.value });
+  }
+
+  toggleSelection(id: string) {
+    const s = this.selection.value;
+    this.setSelection(s.includes(id) ? s.filter((x) => x !== id) : [...s, id]);
+  }
+
+  selectAll() {
+    this.setSelection(this.container.value.elements.filter((e) => !e.locked && !e.hidden).map((e) => e.id));
+  }
+
+  enterList(listId: string, section: SectionName = 'row') {
+    const list = findList(this.template.value, listId);
+    if (!list) return;
+    if (!list.props[section]) {
+      if (section === 'row') return;
+      this.edit(
+        (d) => {
+          const l = findList(d, listId)!;
+          l.props[section] = { height: l.props.rowHeight, elements: [] };
+        },
+        { label: section === 'header' ? '添加表头' : '添加表尾' },
+      );
+    }
+    this.exitTextEdit();
+    this.selection.value = [];
+    this.scope.value = { listId, section };
+    this.events.emit('selectionChange', { ids: [], elements: [] });
+  }
+
+  exitList() {
+    const sc = this.scope.value;
+    if (!sc) return;
+    this.exitTextEdit();
+    this.scope.value = null;
+    this.selection.value = [sc.listId];
+    this.events.emit('selectionChange', { ids: [sc.listId], elements: this.selectedElements.value });
+  }
+
+  startTextEdit(id: string) {
+    const el = this.container.value.elements.find((e) => e.id === id);
+    if (!el || el.type !== 'text' || el.locked || this.readonly) return;
+    this.setSelection([id]);
+    this.editingId.value = id;
+  }
+
+  exitTextEdit() {
+    if (this.editingId.value) {
+      this.editingId.value = null;
+      this.history.seal();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Variables and data
+
+  /** Path to insert for a variable, relative to the current scope (list rows use the alias). */
+  bindingPath(path: string): string {
+    const c = this.container.value;
+    if (c.list && c.section === 'row') {
+      const src = c.list.props.source;
+      const alias = c.list.props.itemAlias ?? 'item';
+      if (path.startsWith(src + '[].')) return alias + '.' + path.slice(src.length + 3);
+    }
+    return path.replace(/\[\]/g, '[0]');
+  }
+
+  /** Bind a variable: replace content of the selected element, or create a text element. */
+  bindVariable(path: string, field: VariableField, at?: Point) {
+    if (this.readonly) return;
+    if (field.type === 'list') {
+      this.insertListForGroup(path, field, at);
+      return;
+    }
+    const expr = `{{${this.bindingPath(path)}}}`;
+    const sel = this.selectedElements.value;
+    if (!at && sel.length === 1 && !sel[0].locked) {
+      const el = sel[0];
+      if (el.type === 'text' || el.type === 'barcode' || el.type === 'qrcode') {
+        this.setProp([el.id], ['props', 'content'], expr, '绑定变量');
+        this.history.seal();
+        return;
+      }
+      if (el.type === 'image') {
+        this.setProp([el.id], ['props', 'src'], expr, '绑定变量');
+        this.history.seal();
+        return;
+      }
+    }
+    const type: ElementType = field.type === 'image' ? 'image' : 'text';
+    const el = this.addElement(type, at, { select: false });
+    if (!el) return;
+    if (el.type === 'text') this.setProp([el.id], ['props', 'content'], expr, '绑定变量');
+    else if (el.type === 'image') this.setProp([el.id], ['props', 'src'], expr, '绑定变量');
+    this.history.seal();
+    this.setSelection([el.id]);
+  }
+
+  /** Create a list element whose row shows the group's fields as columns. */
+  insertListForGroup(path: string, group: VariableField, at?: Point) {
+    if (this.scope.value) {
+      this.toast('列表内不能再嵌套列表', 'error');
+      return;
+    }
+    const t = this.template.value;
+    const m = t.page.margin ?? {};
+    const width = r2(t.page.width - (m.left ?? 0) - (m.right ?? 0));
+    const fields = (group.fields ?? []).filter((f) => f.type !== 'list' && f.type !== 'object' && f.type !== 'image').slice(0, 4);
+    const rowH = 4;
+    const family = this.fonts.defaultFamily;
+    const weights = fields.map((_, i) => (i === 0 ? 2 : 1));
+    const total = weights.reduce((a, b) => a + b, 0) || 1;
+    let x = 0;
+    const cells: TextElement[] = [];
+    const headers: TextElement[] = [];
+    fields.forEach((f, i) => {
+      const w = i === fields.length - 1 ? r2(width - x) : r2((width * weights[i]) / total);
+      const numeric = f.type === 'number';
+      cells.push({
+        id: `c_${f.key}`.replace(/[^A-Za-z0-9_.-]/g, '_'),
+        type: 'text',
+        x,
+        y: 0,
+        width: w,
+        height: rowH,
+        props: { content: `{{item.${f.key}}}`, font: { family, size: 8 }, vAlign: 'middle', align: numeric ? 'right' : 'left', overflow: 'ellipsis' },
+      });
+      headers.push({
+        id: `h_${f.key}`.replace(/[^A-Za-z0-9_.-]/g, '_'),
+        type: 'text',
+        x,
+        y: 0,
+        width: w,
+        height: rowH,
+        props: { content: f.label ?? f.key, font: { family, size: 8, weight: 700 }, vAlign: 'middle', align: numeric ? 'right' : 'left', overflow: 'ellipsis' },
+      });
+      x = r2(x + w);
+    });
+    const rows = 3;
+    const height = rowH * (rows + 1);
+    const list: ListElement = {
+      id: uniqueId('list', collectIds(this.template.value.elements)),
+      type: 'list',
+      name: group.label ?? group.key,
+      x: m.left ?? 0,
+      y: at ? r2(clamp(at.y - height / 2, 0, t.page.height - height)) : r2(Math.max(0, (t.page.height - height) / 2)),
+      width,
+      height,
+      props: {
+        source: path.replace(/\[\]$/, ''),
+        itemAlias: 'item',
+        direction: 'vertical',
+        rowHeight: rowH,
+        overflow: 'truncate',
+        header: { height: rowH, elements: headers },
+        row: { elements: cells },
+        rowSeparator: { thickness: 0.125, style: 'dashed' },
+        truncateIndicator: { content: '… 共 {{$count}} 项', font: { family, size: 8 }, align: 'left' },
+      },
+    };
+    this.insertElements([list]);
+  }
+
+  setVariables(vars: VariableField[]) {
+    this.variables.value = vars;
+    this.renderVersion.value++;
+  }
+
+  setHostData(data: unknown) {
+    this.hostData.value = data;
+    if (data !== undefined) this.dataSource.value = 'host';
+    this.renderVersion.value++;
+  }
+
+  setManualData(text: string): boolean {
+    this.manualData.value = text;
+    try {
+      if (text.trim()) JSON.parse(text);
+      this.manualDataError.value = '';
+      this.dataSource.value = 'manual';
+      this.renderVersion.value++;
+      return true;
+    } catch (e) {
+      this.manualDataError.value = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  setDataSource(s: DataSource) {
+    this.dataSource.value = s;
+    this.renderVersion.value++;
+  }
+
+  now(): Date {
+    return this.env.now?.() ?? new Date();
+  }
+
+  /** Expression scope used by the design view: first record, first perItem item, page 1. */
+  designScope(warn?: (w: Warning) => void): EvalScope {
+    const data = this.testData.value;
+    const root = Array.isArray(data) ? (data[0] ?? {}) : (data ?? {});
+    let locals: Record<string, unknown> | undefined;
+    const db = this.template.value.dataBinding;
+    if (db?.mode === 'perItem' && db.source) {
+      try {
+        const r = resolvePath(parsePathString(db.source).segments, { data: root });
+        if (Array.isArray(r) && r.length) locals = { [db.itemAlias ?? 'item']: r[0] };
+      } catch {
+        /* invalid source path: reported by validation */
+      }
+    }
+    return { data: root, locals, system: { $now: toRfc3339(this.now()), $page: 1, $pages: 1, $copy: 1 }, warn };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Guides (stored in template.extensions["labelkit.designer"])
+
+  private editGuides(fn: (g: Guides) => void, label: string) {
+    this.edit(
+      (d) => {
+        d.extensions ??= {};
+        const ext = ((d.extensions[EXT_KEY] as Record<string, unknown>) ??= {});
+        const g = ((ext.guides as Guides) ??= { x: [], y: [] });
+        g.x ??= [];
+        g.y ??= [];
+        fn(g);
+      },
+      { label },
+    );
+  }
+
+  addGuide(axis: 'x' | 'y', pos: number): number {
+    let idx = -1;
+    this.editGuides((g) => {
+      g[axis].push(r2(pos));
+      idx = g[axis].length - 1;
+    }, '添加参考线');
+    return idx;
+  }
+
+  moveGuide(axis: 'x' | 'y', idx: number, pos: number) {
+    this.editGuides((g) => {
+      if (idx < g[axis].length) g[axis][idx] = r2(pos);
+    }, '移动参考线');
+  }
+
+  removeGuide(axis: 'x' | 'y', idx: number) {
+    this.editGuides((g) => {
+      g[axis].splice(idx, 1);
+    }, '删除参考线');
+  }
+
+  // ---------------------------------------------------------------------------
+  // View
+
+  get scale(): number {
+    return this.view.zoom * PX_PER_MM;
+  }
+
+  zoomAt(zoom: number, sx = this.view.width / 2, sy = this.view.height / 2) {
+    const z = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+    const mx = (sx - this.view.panX) / this.scale;
+    const my = (sy - this.view.panY) / this.scale;
+    this.view.zoom = z;
+    this.view.panX = sx - mx * this.scale;
+    this.view.panY = sy - my * this.scale;
+  }
+
+  zoomStep(dir: 1 | -1) {
+    const steps = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+    const z = this.view.zoom;
+    const next = dir > 0 ? (steps.find((s) => s > z + 1e-6) ?? MAX_ZOOM) : ([...steps].reverse().find((s) => s < z - 1e-6) ?? MIN_ZOOM);
+    this.zoomAt(next);
+  }
+
+  fit() {
+    const { width, height } = this.view;
+    if (!width || !height) return;
+    const p = this.template.value.page;
+    const pad = 48;
+    const z = clamp(Math.min((width - pad * 2) / (p.width * PX_PER_MM), (height - pad * 2) / (p.height * PX_PER_MM)), MIN_ZOOM, MAX_ZOOM);
+    this.view.zoom = z;
+    this.center();
+  }
+
+  actualSize() {
+    this.view.zoom = 1;
+    this.center();
+  }
+
+  center() {
+    const p = this.template.value.page;
+    this.view.panX = (this.view.width - p.width * this.scale) / 2;
+    this.view.panY = (this.view.height - p.height * this.scale) / 2;
+  }
+
+  screenToPage(sx: number, sy: number): Point {
+    return { x: (sx - this.view.panX) / this.scale, y: (sy - this.view.panY) / this.scale };
+  }
+
+  pageToScreen(x: number, y: number): Point {
+    return { x: this.view.panX + x * this.scale, y: this.view.panY + y * this.scale };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Import / export / validation
+
+  importJson(text: string): boolean {
+    try {
+      const { template, notes } = importTemplate(text);
+      this.setTemplate(template, { jpegNotice: false });
+      const jpeg = this.noteJpegPreview(template);
+      if (jpeg) notes.push(jpeg);
+      this.events.emit('import', { template, notes });
+      if (notes.length) this.showDialog('导入完成', jpeg && notes.length === 1 ? jpeg : '模板已导入，并做了以下处理：', jpeg && notes.length === 1 ? undefined : notes);
+      else this.toast('模板已导入');
+      return true;
+    } catch (e) {
+      const err = e as Error & { errors?: Array<{ path: string; message: string }> };
+      this.showDialog('导入失败', err.message, err.errors?.slice(0, 30).map((x) => `${x.path || '/'}：${x.message}`));
+      this.events.emit('error', { message: err.message, error: e });
+      return false;
+    }
+  }
+
+  usedFontRefs(t: LabelTemplate): FontRef[] {
+    const fams = new Set<string>();
+    walkElements(t.elements, (el) => {
+      if (el.type === 'text') fams.add(el.props.font.family);
+      if (el.type === 'barcode' && el.props.humanReadable?.font) fams.add(el.props.humanReadable.font.family);
+      if (el.type === 'list' && el.props.truncateIndicator?.font) fams.add(el.props.truncateIndicator.font.family);
+    });
+    const existing = new Map((t.fonts ?? []).map((f) => [f.family, f]));
+    const out: FontRef[] = [];
+    for (const fam of fams) {
+      const d = this.fonts.descriptors().find((x) => x.family === fam);
+      if (d)
+        out.push({
+          family: d.family,
+          ...(d.displayName ? { displayName: d.displayName } : {}),
+          faces: d.faces.map((f) => ({ weight: f.weight, style: f.style ?? 'normal', ...(f.sha256 ? { sha256: f.sha256 } : {}) })),
+          ...(d.fallback?.length ? { fallback: d.fallback } : {}),
+        });
+      else if (existing.has(fam)) out.push(existing.get(fam)!);
+    }
+    return out;
+  }
+
+  /** Template prepared for saving/export: timestamps, required variables, font fingerprints. */
+  exportTemplate(): LabelTemplate {
+    const t = deepClone(this.template.value);
+    t.meta = { ...(t.meta ?? {}), updatedAt: toRfc3339(this.now(), 0).replace('+00:00', 'Z'), generator: GENERATOR, requiredVariables: referencedVariables(t) };
+    if (this.variables.value.length) t.variableSchema = deepClone(this.variables.value);
+    const used = this.usedFontRefs(t);
+    const kept = [...(t.fonts ?? [])];
+    const have = new Set(kept.map((f) => f.family));
+    for (const f of used) if (!have.has(f.family)) kept.push(f);
+    t.fonts = kept;
+    return t;
+  }
+
+  exportTestBundle(extra?: Record<string, Uint8Array>): Uint8Array {
+    const template = this.exportTemplate();
+    const bytes = buildTestBundle({ template, data: this.testData.value, extra, printerName: this.printer.value?.name });
+    this.events.emit('export', { kind: 'testBundle', template });
+    return bytes;
+  }
+
+  validate(): Issue[] {
+    const issues = validateTemplate(this.template.value, {
+      variables: this.effectiveVariables.value.length ? this.effectiveVariables.value : undefined,
+      maxPrintWidthDots: this.printer.value?.maxPrintWidthDots,
+    });
+    const seen = new Set(issues.map((i) => `${i.code}|${i.elementId ?? ''}|${i.message}`));
+    for (const w of this.renderWarnings.value) {
+      const level: Issue['level'] = w.code === 'barcode-invalid' || w.code === 'expression-error' || w.code === 'image-load-failed' || w.code === 'render-error' ? 'error' : 'warning';
+      const k = `${w.code}|${w.elementId ?? ''}|${w.message}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      issues.push({ level, code: w.code, message: w.message, elementId: w.elementId });
+    }
+    this.events.emit('validate', { issues });
+    return issues;
+  }
+
+  reportRenderWarnings(ws: Warning[]) {
+    this.renderWarnings.value = ws;
+    for (const w of ws) {
+      if (w.code !== 'font-fallback') continue;
+      const fam = /字体 (.+?) 不可用/.exec(w.message)?.[1] ?? w.message;
+      if (this.reportedFonts.has(fam)) continue;
+      this.reportedFonts.add(fam);
+      this.events.emit('fontMissing', { family: fam, message: w.message });
+    }
+  }
+
+  async save(): Promise<boolean> {
+    if (this.options.features?.save === false) return false;
+    this.exitTextEdit();
+    const savedVersion = this.history.version;
+    const template = this.exportTemplate();
+    const results = this.events.emit('save', { template });
+    try {
+      const values = await Promise.all(results);
+      if (values.some((v) => v === false)) return false;
+      if (this.history.version === savedVersion) this.markSaved();
+      return true;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      this.toast(`保存失败：${message}`, 'error');
+      this.events.emit('error', { message, error: e });
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Page settings
+
+  setPageSize(width: number, height: number) {
+    this.edit(
+      (d) => {
+        d.page.width = r2(width);
+        d.page.height = r2(height);
+        d.page.orientation = width >= height ? 'landscape' : 'portrait';
+      },
+      { label: '修改标签尺寸', key: 'page-size' },
+    );
+    this.fitSoon();
+  }
+
+  swapOrientation() {
+    const p = this.template.value.page;
+    this.setPageSize(p.height, p.width);
+    this.history.seal();
+  }
+
+  resolveUrl(src: string): string {
+    return this.options.assets?.resolveUrl?.(src) ?? src;
+  }
+
+  // ---------------------------------------------------------------------------
+  // UI helpers
+
+  toast(message: string, kind: 'info' | 'error' = 'info') {
+    this.ui.toast = { message, kind, at: Date.now() };
+  }
+
+  showDialog(title: string, message: string, details?: string[]) {
+    this.ui.dialog = { title, message, details };
+  }
+
+  setMode(mode: DesignerMode) {
+    this.exitTextEdit();
+    this.mode.value = mode;
+    if (mode === 'preview') this.ui.previewOpen = true;
+  }
+
+  sectionRect(listId: string, section: SectionName): Rect | null {
+    const list = findList(this.template.value, listId);
+    if (!list || !list.props[section]) return null;
+    const g = sectionGeometry(list, section);
+    return { x: g.origin.x, y: g.origin.y, w: g.size.w, h: g.size.h };
+  }
+}
