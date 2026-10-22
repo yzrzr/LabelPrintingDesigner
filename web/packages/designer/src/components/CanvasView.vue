@@ -94,6 +94,7 @@ watch(
     ed.view.panY,
     ed.renderVersion.value,
     ed.ui.showGrid,
+    ed.ui.renderMode,
     ed.ui.gridSize,
     ed.ui.touch,
     ed.ui.coarse,

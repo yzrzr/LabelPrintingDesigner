@@ -302,27 +302,27 @@ describe('import / export', () => {
     expect(ed.exportTemplate().variableSchema).toEqual(vars);
   });
 
-  it('round-trips every spec fixture through import → export', () => {
+  it('round-trips every spec fixture through import → export', async () => {
     for (const name of fs.readdirSync(FIXTURES)) {
       const file = path.join(FIXTURES, name, 'template.json');
       if (!fs.existsSync(file)) continue;
       const ed = editor();
-      expect(ed.importJson(fs.readFileSync(file, 'utf8')), name).toBe(true);
+      expect(await ed.importJson(fs.readFileSync(file, 'utf8')), name).toBe(true);
       expect(validateSchema(ed.exportTemplate()), name).toEqual([]);
     }
   });
 
-  it('warns once when a template still embeds a JPEG', () => {
+  it('warns once when a template still embeds a JPEG', async () => {
     const t = order();
     t.assets = { logo: { type: 'image', mime: 'image/jpeg', data: 'data:image/jpeg;base64,/9j/xx' } };
     const opened = editor(t);
     expect(opened.ui.dialog?.title).toBe('图片预览');
     expect(opened.ui.dialog?.message).toContain('近似');
     const ed = editor();
-    expect(ed.importJson(JSON.stringify(t))).toBe(true);
+    expect(await ed.importJson(JSON.stringify(t))).toBe(true);
     expect(ed.ui.dialog?.message).toContain('JPEG');
     const seen = ed.ui.dialog;
-    expect(ed.importJson(JSON.stringify(t))).toBe(true);
+    expect(await ed.importJson(JSON.stringify(t))).toBe(true);
     expect(ed.ui.dialog).toBe(seen);
   });
 
@@ -334,11 +334,11 @@ describe('import / export', () => {
     expect(asset.data.startsWith('data:image/png;base64,')).toBe(true);
   });
 
-  it('reports import errors in a dialog instead of throwing', () => {
+  it('reports import errors in a dialog instead of throwing', async () => {
     const ed = editor();
-    expect(ed.importJson('{"schemaVersion":"1.0"}')).toBe(false);
+    expect(await ed.importJson('{"schemaVersion":"1.0"}')).toBe(false);
     expect(ed.ui.dialog?.title).toBe('导入失败');
-    expect(ed.importJson('nope')).toBe(false);
+    expect(await ed.importJson('nope')).toBe(false);
   });
 
   it('builds a test bundle zip', () => {

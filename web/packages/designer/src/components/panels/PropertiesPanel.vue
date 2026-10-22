@@ -34,8 +34,19 @@ const fontOptions = computed(() => {
   void ed.renderVersion.value;
   const fams = ed.fonts.descriptors().map((d) => ({ value: d.family, label: d.displayName ?? d.family }));
   const cur = g<string>('props', 'font', 'family');
-  if (cur && !fams.some((f) => f.value === cur)) fams.push({ value: cur, label: `${cur}（未加载）` });
+  if (cur && !fams.some((f) => f.value === cur)) {
+    const used = ed.fonts.fallbackChain(cur).find((f) => ed.fonts.hasFamily(f));
+    fams.push({ value: cur, label: `${cur}（未注册${used ? '，回退到 ' + used : ''}）` });
+  }
   return fams;
+});
+
+const fontInfo = computed(() => {
+  void ed.renderVersion.value;
+  const fam = g<string>('props', 'font', 'family');
+  const d = ed.fonts.descriptors().find((x) => x.family === fam);
+  if (!d) return fam ? { warn: true, text: '该字体未注册，打印时回退到默认字体' } : null;
+  return { warn: false, text: d.license ? `授权：${d.license}` : '未提供授权说明，商用前请确认授权' };
 });
 
 function insertAtCaret(text: string, path: (string | number)[] = ['props', 'content']) {
@@ -167,6 +178,7 @@ const moduleDots = computed(() => Math.max(1, Math.round(((g<number>('props', 'm
         <textarea ref="contentRef" class="ld-input ld-textarea" rows="3" :value="g<string>('props', 'content')" :disabled="ro" data-testid="prop-content" @input="s(['props', 'content'], ($event.target as HTMLTextAreaElement).value, '编辑文字')"></textarea>
       </div>
       <SelectField label="字体" :model-value="g<string>('props', 'font', 'family')" :options="fontOptions" :disabled="ro" @update:model-value="s(['props', 'font', 'family'], $event, '字体')" />
+      <p v-if="fontInfo" class="ld-hint" :class="{ 'ld-error': fontInfo.warn }" data-testid="prop-font-info">{{ fontInfo.text }}</p>
       <div class="ld-grid2">
         <NumField :model-value="g('props', 'font', 'size')" label="字号" suffix="pt" :step="0.5" :min="1" :max="300" :disabled="ro" testid="prop-font-size" @update:model-value="s(['props', 'font', 'size'], $event ?? 9, '字号')" />
         <Seg label="字重" :model-value="g<number>('props', 'font', 'weight') ?? 400" :options="[{ value: 400, label: '常规' }, { value: 700, label: '粗体' }]" :disabled="ro" @update:model-value="s(['props', 'font', 'weight'], $event === 400 ? undefined : $event, '字重')" />

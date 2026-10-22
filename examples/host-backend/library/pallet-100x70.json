@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "wms_pallet_100x70",
+    "name": "托盘标签 100×70",
+    "description": "托盘标签：托盘号、货品、数量、二维码。需要 100mm 宽的标签机。",
+    "version": "1.0.0",
+    "tags": ["托盘", "二维码"],
+    "origin": { "libraryId": "wms", "templateId": "pallet-100x70", "version": "1.0.0" },
+    "requiredVariables": ["pallet.no", "pallet.qty", "sku.name", "sku.code"],
+    "minPrintWidth": 100
+  },
+  "unit": "mm",
+  "page": {
+    "width": 100, "height": 70, "orientation": "landscape", "printDirection": 0,
+    "margin": { "top": 1, "right": 1, "bottom": 1, "left": 1 },
+    "media": { "type": "gap", "gap": 2, "offset": 0 }
+  },
+  "printProfile": { "dpi": 203, "density": 8, "speed": 4, "copies": 1, "threshold": 128 },
+  "dataBinding": { "mode": "single", "copies": "1" },
+  "variableSchema": [
+    {
+      "key": "pallet", "label": "托盘", "type": "object",
+      "fields": [
+        { "key": "no", "label": "托盘号", "type": "string", "sample": "PLT-20261021-0007" },
+        { "key": "qty", "label": "数量", "type": "number", "sample": 48 }
+      ]
+    },
+    {
+      "key": "sku", "label": "货品", "type": "object",
+      "fields": [
+        { "key": "code", "label": "货品编码", "type": "string", "sample": "SKU-100234" },
+        { "key": "name", "label": "品名", "type": "string", "sample": "不锈钢保温杯 500ml" }
+      ]
+    }
+  ],
+  "fonts": [
+    {
+      "family": "SourceHanSansSC", "displayName": "思源黑体",
+      "faces": [
+        { "weight": 400, "style": "normal", "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4" },
+        { "weight": 700, "style": "normal", "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6" }
+      ]
+    }
+  ],
+  "elements": [
+    {
+      "id": "no", "type": "text", "x": 3, "y": 3, "width": 62, "height": 12,
+      "props": { "content": "{{pallet.no}}", "font": { "family": "SourceHanSansSC", "size": 20, "weight": 700 }, "vAlign": "middle", "overflow": "shrink", "minFontSize": 10 }
+    },
+    {
+      "id": "sku", "type": "text", "x": 3, "y": 18, "width": 62, "height": 18,
+      "props": { "content": "{{sku.name}}\n{{sku.code}}", "font": { "family": "SourceHanSansSC", "size": 12 }, "lineHeight": 1.2, "overflow": "shrink", "minFontSize": 8 }
+    },
+    {
+      "id": "qty", "type": "text", "x": 3, "y": 40, "width": 62, "height": 14,
+      "props": { "content": "数量：{{pallet.qty}}", "font": { "family": "SourceHanSansSC", "size": 18, "weight": 700 }, "vAlign": "middle" }
+    },
+    {
+      "id": "qr", "type": "qrcode", "x": 70, "y": 6, "width": 26, "height": 26,
+      "props": { "content": "{{pallet.no}}", "ecLevel": "M" }
+    }
+  ]
+}

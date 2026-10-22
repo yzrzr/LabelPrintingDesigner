@@ -1,4 +1,4 @@
-import { renderAny, type LabelElement, type PageMask, type RenderContext, type Warning } from '@labelkit/core';
+import { renderAny, type GlyphPlacement, type LabelElement, type PageMask, type RenderContext, type TextRun, type Warning } from '@labelkit/core';
 import { maskToCanvas } from '../editor/browser';
 import type { Editor } from '../editor/editor';
 
@@ -10,6 +10,48 @@ export interface CachedElement {
   error?: string;
   pending?: boolean;
   warnings: Warning[];
+  /** Rendered with a fallback font or a face whose fingerprint differs from the template (FT-05). */
+  fontWarn?: string;
+  /** Smooth display: text drawn as vector outlines on top of `canvas` (which then has no glyph ink). */
+  runs?: Array<{ run: TextRun; path: Path2D }>;
+}
+
+/** Glyph outlines → one Path2D in text-box dots, same transform as the 1-bit rasterizer. */
+export function glyphPath(glyphs: GlyphPlacement[]): Path2D {
+  const path = new Path2D();
+  for (const g of glyphs) {
+    const tx = (x: number, y: number): [number, number] => {
+      const X = g.penX + x * g.scale;
+      const Y = g.baseline - y * g.scale;
+      return [g.shear ? X + 0.2 * (g.baseline - Y) : X, Y];
+    };
+    for (const c of g.cmds) {
+      if (c.type === 'Z') {
+        path.closePath();
+        continue;
+      }
+      const [x, y] = tx(c.x, c.y);
+      if (c.type === 'M') path.moveTo(x, y);
+      else if (c.type === 'L') path.lineTo(x, y);
+      else if (c.type === 'Q') {
+        const [x1, y1] = tx(c.x1, c.y1);
+        path.quadraticCurveTo(x1, y1, x, y);
+      } else if (c.type === 'C') {
+        const [x1, y1] = tx(c.x1, c.y1);
+        const [x2, y2] = tx(c.x2, c.y2);
+        path.bezierCurveTo(x1, y1, x2, y2, x, y);
+      }
+    }
+    path.closePath();
+  }
+  return path;
+}
+
+const FONT_WARNINGS = new Set(['font-fallback', 'font-fingerprint-mismatch']);
+
+function fontWarning(ws: Warning[]): string | undefined {
+  const w = ws.find((x) => FONT_WARNINGS.has(x.code));
+  return w ? (w.code === 'font-fallback' ? '字体回退' : '字体指纹不符') : undefined;
 }
 
 function sameExceptPosition(a: LabelElement, b: LabelElement): boolean {
@@ -61,9 +103,13 @@ export class RenderCache {
       warn,
       irPayloads: false,
     };
+    const runs: TextRun[] = [];
+    if (this.editor.ui.renderMode === 'smooth') ctx.textSink = (r) => runs.push(r);
     try {
       const r = renderAny(el, ctx, { page: 1, pages: 1, design: true });
-      return { el, version, mask: r.mask, canvas: r.mask ? maskToCanvas(r.mask) : null, error: r.error, pending: r.pending, warnings };
+      const fontWarn = this.editor.fontState.status === 'ready' ? fontWarning(warnings) : undefined;
+      const vec = runs.length && typeof Path2D !== 'undefined' ? runs.map((run) => ({ run, path: glyphPath(run.glyphs) })) : undefined;
+      return { el, version, mask: r.mask, canvas: r.mask ? maskToCanvas(r.mask) : null, error: r.error, pending: r.pending, warnings, fontWarn, runs: vec };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       return { el, version, mask: null, canvas: null, error: message, warnings: [...warnings, { code: 'render-error', message, elementId: el.id }] };

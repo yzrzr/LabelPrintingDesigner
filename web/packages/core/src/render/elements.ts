@@ -2,9 +2,10 @@
 import { BarcodeError, elementDots, encodeLinear } from '../barcode/linear';
 import { encodeQr } from '../barcode/qr';
 import { ExprError, renderTemplate, type EvalScope, type Warning } from '../expr';
-import type { FontRegistry, GlyphCommand } from '../font/registry';
+import type { FontRegistry, GlyphCommand, ResolvedFace } from '../font/registry';
 import { layoutText, Measurer, type TextLayout } from '../layout/text';
 import type {
+  Rotation,
   BarcodeElement,
   FontSpec,
   ImageElement,
@@ -35,6 +36,57 @@ export interface RenderContext {
   irPayloads?: boolean;
   /** List row cap (layout-rules §11). Default 200. */
   maxRows?: number;
+  /** Face fingerprints already compared with `template.fonts` in this render (warn once per face, like Go). */
+  fontChecked?: Set<string>;
+  /**
+   * Designer smooth display: receive laid-out text as glyph outlines instead of rasterizing glyphs
+   * into the mask (decorations and reverse backgrounds stay in the mask). Layout is unchanged.
+   */
+  textSink?: (run: TextRun) => void;
+}
+
+/** One glyph outline positioned in text-box dots (same transform the rasterizer uses). */
+export interface GlyphPlacement {
+  cmds: GlyphCommand[];
+  penX: number;
+  baseline: number;
+  scale: number;
+  /** Synthetic italic: x += 0.2 · (baseline − y). */
+  shear: boolean;
+}
+
+/**
+ * Laid-out text for vector display. Glyphs are in `box`-local dots; `box` is relative to `frame`,
+ * the element box (page dots) that `rotation` turns around (layout-rules §3, see `frameMatrix`).
+ */
+export interface TextRun {
+  elementId?: string;
+  frame: { x0: number; y0: number; w: number; h: number };
+  rotation: Rotation;
+  box: { x: number; y: number; w: number; h: number };
+  reverse: boolean;
+  lines: number;
+  glyphs: GlyphPlacement[];
+}
+
+/**
+ * Affine map [a, b, c, d, e, f] from frame-local dots (u, v) to page dots, equal to the pixel
+ * mapping of `placeMask` (pixel (u, v) lands on the page pixel whose area the mapped square covers).
+ */
+export function frameMatrix(frame: TextRun['frame'], rotation: Rotation = 0): [number, number, number, number, number, number] {
+  const { x0, y0, w: bw, h: bh } = frame;
+  const tlx = x0 + Math.floor((bw - bh) / 2);
+  const tly = y0 + Math.floor((bh - bw) / 2);
+  switch (rotation) {
+    case 90:
+      return [0, 1, -1, 0, tlx + bh, tly];
+    case 180:
+      return [-1, 0, 0, -1, x0 + bw, y0 + bh];
+    case 270:
+      return [0, -1, 1, 0, tlx, tly + bw];
+    default:
+      return [1, 0, 0, 1, x0, y0];
+  }
 }
 
 export interface ElementResult {
@@ -124,8 +176,24 @@ export interface TextBoxSpec {
   strikethrough?: boolean;
 }
 
+/** Warn when the face used differs from the fingerprint recorded in `template.fonts` (FT-05, Go `font-fingerprint-mismatch`). */
+function checkFingerprint(r: ResolvedFace, ctx: RenderContext) {
+  const sha = r.face.sha256;
+  if (!sha) return;
+  if (ctx.fontChecked) {
+    if (ctx.fontChecked.has(sha)) return;
+    ctx.fontChecked.add(sha);
+  }
+  for (const fr of ctx.template.fonts ?? []) {
+    if (fr.family !== r.family) continue;
+    for (const fc of fr.faces ?? [])
+      if (fc.weight === r.face.weight && fc.sha256 && fc.sha256 !== sha)
+        ctx.warn({ code: 'font-fingerprint-mismatch', message: `字体 ${r.family} ${fc.weight} 与模板记录的指纹不一致（模板 ${fc.sha256.slice(0, 12)}…，本机 ${sha.slice(0, 12)}…）` });
+  }
+}
+
 export function layoutTextBox(spec: TextBoxSpec, ctx: RenderContext): TextLayout | null {
-  return layoutText(
+  const layout = layoutText(
     {
       text: spec.text,
       family: spec.font.family || ctx.fonts.defaultFamily,
@@ -147,30 +215,44 @@ export function layoutTextBox(spec: TextBoxSpec, ctx: RenderContext): TextLayout
     ctx.fonts,
     ctx.warn,
   );
+  if (layout) checkFingerprint(layout.primary, ctx);
+  return layout;
 }
 
-/** Rasterize laid-out lines (glyphs + decorations) into a w × h 0/1 buffer. */
+/** Glyph outlines of a layout in text-box dots, in drawing order (spaces skipped). */
+export function textGlyphs(layout: TextLayout, fonts: FontRegistry): GlyphPlacement[] {
+  const out: GlyphPlacement[] = [];
+  const m = new Measurer(fonts, layout.primary, layout.sizeDots, layout.weight, layout.italic, layout.letterSpacingDots);
+  const s = layout.sizeDots;
+  const shear = layout.italic && !layout.primary.face.italic;
+  for (const line of layout.lines) {
+    let pen = line.x;
+    for (const ch of line.text) {
+      const cp = ch.codePointAt(0)!;
+      const face = m.faceFor(cp);
+      if (cp !== 0x20) out.push({ cmds: face.outline(cp), penX: pen, baseline: line.baseline, scale: s / face.unitsPerEm, shear });
+      pen += m.advance(cp) + m.ls + (line.extraSpacing ?? 0);
+    }
+  }
+  return out;
+}
+
+/**
+ * Rasterize laid-out lines (glyphs + decorations) into a w × h 0/1 buffer. With `glyphs: false`
+ * only decorations are drawn (smooth display draws the glyphs as vectors).
+ */
 export function drawTextLayout(
   layout: TextLayout,
   w: number,
   h: number,
   fonts: FontRegistry,
-  deco: { underline?: boolean; strikethrough?: boolean } = {},
+  deco: { underline?: boolean; strikethrough?: boolean; glyphs?: boolean } = {},
 ): Uint8Array {
   const out = new Uint8Array(Math.max(0, w * h));
-  const m = new Measurer(fonts, layout.primary, layout.sizeDots, layout.weight, layout.italic, layout.letterSpacingDots);
   const s = layout.sizeDots;
-  const italicShear = layout.italic && !layout.primary.face.italic;
+  if (deco.glyphs !== false) for (const g of textGlyphs(layout, fonts)) drawGlyph(out, w, h, g.cmds, g.penX, g.baseline, g.scale, g.shear);
   for (const line of layout.lines) {
-    let pen = line.x;
     const baseline = line.baseline;
-    for (const ch of line.text) {
-      const cp = ch.codePointAt(0)!;
-      const face = m.faceFor(cp);
-      const scale = s / face.unitsPerEm;
-      if (cp !== 0x20) drawGlyph(out, w, h, face.outline(cp), pen, baseline, scale, italicShear);
-      pen += m.advance(cp) + m.ls + (line.extraSpacing ?? 0);
-    }
     const t = Math.max(1, roundHalfAway(s * 0.06));
     const x0 = line.x;
     const x1 = line.x + roundHalfAway(line.width);
@@ -187,6 +269,20 @@ export function drawTextLayout(
     }
   }
   return out;
+}
+
+/** Rasterize glyph placements into a w × h 0/1 buffer (exactly what `drawTextLayout` does for glyphs). */
+export function rasterizeGlyphs(glyphs: GlyphPlacement[], w: number, h: number): Uint8Array {
+  const out = new Uint8Array(Math.max(0, w * h));
+  for (const g of glyphs) drawGlyph(out, w, h, g.cmds, g.penX, g.baseline, g.scale, g.shear);
+  return out;
+}
+
+/** Hand a layout to `ctx.textSink` (smooth display); returns whether glyph rasterization should be skipped. */
+export function emitTextRun(ctx: RenderContext, layout: TextLayout, run: Omit<TextRun, 'glyphs' | 'lines'>): boolean {
+  if (!ctx.textSink) return false;
+  ctx.textSink({ ...run, lines: layout.lines.length, glyphs: textGlyphs(layout, ctx.fonts) });
+  return true;
 }
 
 function drawGlyph(
@@ -306,7 +402,8 @@ function renderText(el: TextElement, origin: { x: number; y: number }, ctx: Rend
   const layout = layoutTextBox({ ...p, text, w: box.w, h: box.h }, ctx);
   if (!layout) return { mask: null, ops: [], error: '没有可用字体' };
   warnFingerprint(layout, ctx);
-  const glyphs = drawTextLayout(layout, box.w, box.h, ctx.fonts, p);
+  const vector = emitTextRun(ctx, layout, { elementId: el.id, frame: { x0: box.x0, y0: box.y0, w: box.w, h: box.h }, rotation: el.rotation ?? 0, box: { x: 0, y: 0, w: box.w, h: box.h }, reverse: !!p.reverse });
+  const glyphs = drawTextLayout(layout, box.w, box.h, ctx.fonts, { underline: p.underline, strikethrough: p.strikethrough, glyphs: !vector });
   const local = new LocalMask(box.w, box.h, 0, 0, !!p.reverse);
   if (p.reverse) {
     for (let i = 0; i < glyphs.length; i++) local.ink[i] = glyphs[i] ? 0 : 1;
@@ -386,7 +483,8 @@ function renderBarcode(el: BarcodeElement, origin: { x: number; y: number }, ctx
     );
     if (layout) {
       warnFingerprint(layout, ctx);
-      const glyphs = drawTextLayout(layout, W, hriH, ctx.fonts);
+      const vector = emitTextRun(ctx, layout, { elementId: el.id, frame: { x0: box.x0, y0: box.y0, w: box.w, h: box.h }, rotation: el.rotation ?? 0, box: { x: offX, y: textY, w: W, h: hriH }, reverse: false });
+      const glyphs = drawTextLayout(layout, W, hriH, ctx.fonts, { glyphs: !vector });
       for (let j = 0; j < hriH; j++)
         for (let i = 0; i < W; i++) if (glyphs[j * W + i]) local.set(offX + i, textY + j);
       ops.push(textOp(layout, { x: box.x0 + offX, y: box.y0 + textY, w: W, h: hriH }, { elementId: el.id, role: 'hri' }, hriFont));

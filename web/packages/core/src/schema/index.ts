@@ -17,8 +17,13 @@ const validateFn = validateGenerated as ((data: unknown) => boolean) & { errors?
 /** Validate against spec/schema/label-template-1.0.json. */
 export function validateSchema(data: unknown): SchemaError[] {
   if (validateFn(data)) return [];
+  return schemaErrors(validateFn.errors ?? []);
+}
+
+/** Ajv errors → deduplicated, localized messages. */
+export function schemaErrors(raw: unknown[]): SchemaError[] {
   // `if` errors only repeat the failing `then` branch.
-  const errors = (validateFn.errors ?? []).filter((e) => e.keyword !== 'if');
+  const errors = (raw as AjvError[]).filter((e) => e.keyword !== 'if');
   const seen = new Set<string>();
   const out: SchemaError[] = [];
   for (const e of errors) {

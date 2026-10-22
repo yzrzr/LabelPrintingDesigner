@@ -1,4 +1,4 @@
-import { decodeImage, ImageDecodeError, loadManifest, MAX_DATA_URL_CHARS, MAX_IMAGE_BYTES, sniffImage, transcodeJpegToPng, type FontDescriptor, type FontManifest, type GrayImage, type ImageMime, type PageMask } from '@labelkit/core';
+import { decodeImage, FontRegistry, ImageDecodeError, loadManifest, MAX_DATA_URL_CHARS, MAX_IMAGE_BYTES, sniffImage, transcodeJpegToPng, type FontDescriptor, type FontFaceDescriptor, type FontManifest, type GrayImage, type ImageMime, type PageMask } from '@labelkit/core';
 import type { DesignerOptions } from '../types';
 import type { Editor } from './editor';
 
@@ -43,6 +43,8 @@ function manifestFrom(opt: NonNullable<DesignerOptions['fonts']>['manifest']): F
 
 /** Load the font manifest (same file as the Go side) into the editor's registry. */
 export async function loadEditorFonts(editor: Editor): Promise<void> {
+  const gen = editor.fontGeneration;
+  const current = () => gen === editor.fontGeneration;
   const fo = editor.options.fonts ?? {};
   let manifest = manifestFrom(fo.manifest);
   const docBase = typeof document !== 'undefined' ? document.baseURI : 'http://localhost/';
@@ -54,29 +56,49 @@ export async function loadEditorFonts(editor: Editor): Promise<void> {
       if (!res.ok) throw new Error(`字体清单加载失败：HTTP ${res.status}`);
       manifest = (await res.json()) as FontManifest;
     }
+    if (!current()) return;
     if (!manifest) {
+      editor.fonts.replaceWith(new FontRegistry());
       editor.fontState.status = 'error';
       editor.fontState.message = '未配置字体清单（fonts.manifest / fonts.manifestUrl），文字无法渲染';
       return;
     }
     if (fo.defaultFamily) manifest = { ...manifest, defaultFamily: fo.defaultFamily };
     const base = new URL(fo.baseUrl ?? '.', docBase).href;
+    const faceUrl = (face: FontFaceDescriptor) => {
+      const url = face.url ?? face.file;
+      return url ? new URL(url, base).href : undefined;
+    };
+    editor.fontFaces.value = manifest.fonts.flatMap((f) => f.faces.map((face) => ({ family: f.family, weight: face.weight, style: face.style ?? 'normal', url: faceUrl(face), status: 'loading' as const, ...(face.sha256 ? { expectedSha256: face.sha256 } : {}) })));
+    const scratch = new FontRegistry(editor.fonts.defaultFamily);
     const results = await loadManifest(
-      editor.fonts,
+      scratch,
       manifest,
       async (face) => {
-        const url = face.url ?? face.file;
+        const url = faceUrl(face);
         if (!url) throw new Error('字体文件缺少 url');
-        const res = await fetch(new URL(url, base).href);
+        const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.arrayBuffer();
       },
-      { verifySha256: fo.verify !== false, onLoaded: () => editor.renderVersion.value++ },
+      {
+        verifySha256: fo.verify !== false,
+        onLoaded: (r) => {
+          if (!current()) return;
+          editor.fontFaces.value = editor.fontFaces.value.map((f) =>
+            f.family === r.family && f.weight === r.weight && f.style === r.style
+              ? { ...f, status: !r.ok ? 'failed' : r.sha256Mismatch ? 'mismatch' : 'ok', actualSha256: r.actualSha256, bytes: r.bytes, error: r.error }
+              : f,
+          );
+          editor.renderVersion.value++;
+        },
+      },
     );
+    if (!current()) return;
+    editor.fonts.replaceWith(scratch);
+    for (const f of editor.fontFaces.value) editor.reportFontLoad(f);
     const failed = results.filter((r) => !r.ok);
     const mismatch = results.filter((r) => r.sha256Mismatch);
-    for (const r of mismatch) editor.events.emit('fontMissing', { family: r.family, message: `字体 ${r.family} ${r.weight} 指纹与清单不一致` });
-    for (const r of failed) editor.events.emit('fontMissing', { family: r.family, message: `字体 ${r.family} ${r.weight} 加载失败：${r.error}` });
     if (editor.fonts.isEmpty()) {
       editor.fontState.status = 'error';
       editor.fontState.message = '字体全部加载失败，文字无法渲染';
@@ -86,10 +108,22 @@ export async function loadEditorFonts(editor: Editor): Promise<void> {
     }
     editor.renderVersion.value++;
   } catch (e) {
+    if (!current()) return;
+    editor.fonts.replaceWith(new FontRegistry());
     editor.fontState.status = 'error';
     editor.fontState.message = e instanceof Error ? e.message : String(e);
     editor.events.emit('error', { message: editor.fontState.message, error: e });
   }
+}
+
+/** Replace the registered fonts (host `setFonts`), e.g. after the host added a font to its manifest. */
+export function setEditorFonts(editor: Editor, fonts: NonNullable<DesignerOptions['fonts']>): Promise<void> {
+  editor.fontGeneration++;
+  (editor.options as DesignerOptions).fonts = { ...editor.options.fonts, manifest: undefined, manifestUrl: undefined, ...fonts };
+  editor.fontFaces.value = [];
+  editor.resetFontReports();
+  editor.renderVersion.value++;
+  return loadEditorFonts(editor);
 }
 
 /** Page mask → canvas: ink black, cover-only white, rest transparent. */

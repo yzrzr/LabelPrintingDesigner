@@ -1,6 +1,7 @@
 export * from './model/types';
 export * from './model/factory';
 export * from './model/io';
+export * from './model/catalog';
 export * from './units';
 export * from './expr';
 export * from './schema';

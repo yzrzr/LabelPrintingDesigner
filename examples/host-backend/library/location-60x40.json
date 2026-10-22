@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "wms_location_60x40",
+    "name": "库位标签 60×40",
+    "description": "仓储库位标签：库位编码（宿主注册字体 JetBrains Mono）、库区、Code 128。",
+    "version": "1.0.0",
+    "tags": ["库位", "Code128"],
+    "origin": { "libraryId": "wms", "templateId": "location-60x40", "version": "1.0.0" },
+    "requiredVariables": ["location.code", "location.zone"],
+    "minPrintWidth": 60
+  },
+  "unit": "mm",
+  "page": {
+    "width": 60, "height": 40, "orientation": "landscape", "printDirection": 0,
+    "margin": { "top": 1, "right": 1, "bottom": 1, "left": 1 },
+    "media": { "type": "gap", "gap": 2, "offset": 0 }
+  },
+  "printProfile": { "dpi": 203, "density": 8, "speed": 4, "copies": 1, "threshold": 128 },
+  "dataBinding": { "mode": "single", "copies": "1" },
+  "variableSchema": [
+    {
+      "key": "location", "label": "库位", "type": "object",
+      "fields": [
+        { "key": "code", "label": "库位编码", "type": "string", "sample": "A-03-12-2" },
+        { "key": "zone", "label": "库区", "type": "string", "sample": "常温区" }
+      ]
+    }
+  ],
+  "fonts": [
+    {
+      "family": "SourceHanSansSC", "displayName": "思源黑体",
+      "faces": [
+        { "weight": 400, "style": "normal", "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4" },
+        { "weight": 700, "style": "normal", "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6" }
+      ]
+    },
+    {
+      "family": "JetBrainsMono", "displayName": "JetBrains Mono（宿主注册）",
+      "faces": [{ "weight": 700, "style": "normal", "sha256": "587fe1c01c3c1a8c579edd0d213476b3db625269bd5f43a7ec4ead6826f64557" }]
+    }
+  ],
+  "elements": [
+    {
+      "id": "zone", "type": "text", "x": 2, "y": 2, "width": 56, "height": 5,
+      "props": { "content": "库区：{{location.zone}}", "font": { "family": "SourceHanSansSC", "size": 9 }, "vAlign": "middle", "overflow": "ellipsis" }
+    },
+    {
+      "id": "code", "type": "text", "name": "库位编码", "x": 2, "y": 7.5, "width": 56, "height": 11,
+      "props": {
+        "content": "{{location.code}}",
+        "font": { "family": "JetBrainsMono", "size": 24, "weight": 700 },
+        "align": "center", "vAlign": "middle", "overflow": "shrink", "minFontSize": 12
+      }
+    },
+    {
+      "id": "barcode", "type": "barcode", "x": 2, "y": 20, "width": 56, "height": 18,
+      "props": {
+        "symbology": "code128", "content": "{{location.code}}", "moduleWidth": 0.375, "barHeight": 13,
+        "humanReadable": { "show": true, "position": "bottom", "font": { "family": "SourceHanSansSC", "size": 8 }, "gap": 0.4 }
+      }
+    }
+  ]
+}

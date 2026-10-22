@@ -1,5 +1,5 @@
 import type { LabelTemplate, VariableField } from '@labelkit/core';
-import { LabelDesigner } from '@labelkit/designer';
+import { createIndexedDbStore, LabelDesigner } from '@labelkit/designer';
 
 interface Fixture {
   name: string;
@@ -22,153 +22,101 @@ const order = fixtures.find((f) => f.name === 'order-60x40');
 const hostVariables: VariableField[] = order?.template.variableSchema ?? [];
 const hostData = order?.data;
 
-const AUTOSAVE = 'labelkit.playground.autosave';
-const LIBRARY = 'labelkit.playground.templates';
-
-type Library = Record<string, { name: string; template: LabelTemplate; savedAt: string }>;
-
-function loadLibrary(): Library {
-  try {
-    return JSON.parse(localStorage.getItem(LIBRARY) ?? '{}') as Library;
-  } catch {
-    return {};
-  }
-}
-
-function saveLibrary(lib: Library) {
-  localStorage.setItem(LIBRARY, JSON.stringify(lib));
-}
+const AUTOSAVE = 'autosave';
+/** Pre-M7 localStorage keys, migrated into IndexedDB once. */
+const LEGACY_AUTOSAVE = 'labelkit.playground.autosave';
+const LEGACY_LIBRARY = 'labelkit.playground.templates';
 
 const params = new URLSearchParams(location.search);
 const fixtureParam = params.get('fixture');
 const fresh = params.has('fresh');
+const store = createIndexedDbStore(params.get('db') ?? 'labelkit-playground');
 
-let initial: LabelTemplate | undefined;
-let initialVars = hostVariables;
-let initialData = hostData;
-const fx = fixtureParam ? fixtures.find((f) => f.name === fixtureParam) : undefined;
-if (fx) {
-  initial = fx.template;
-  initialVars = fx.template.variableSchema?.length ? fx.template.variableSchema : hostVariables;
-  initialData = fx.data;
-} else if (!fresh) {
+async function migrateLocalStorage() {
   try {
-    const raw = localStorage.getItem(AUTOSAVE);
-    if (raw) initial = JSON.parse(raw) as LabelTemplate;
+    const lib = JSON.parse(localStorage.getItem(LEGACY_LIBRARY) ?? 'null') as Record<string, { template: LabelTemplate }> | null;
+    if (lib) for (const [id, e] of Object.entries(lib)) await store.save({ ...e.template, meta: { ...e.template.meta, id } });
+    const draft = localStorage.getItem(LEGACY_AUTOSAVE);
+    if (draft && !(await store.getItem(AUTOSAVE))) await store.setItem(AUTOSAVE, JSON.parse(draft));
+    localStorage.removeItem(LEGACY_LIBRARY);
+    localStorage.removeItem(LEGACY_AUTOSAVE);
   } catch {
-    /* corrupt draft */
+    /* corrupt legacy data: ignore */
   }
 }
 
-const designer = LabelDesigner.create('#designer', {
-  template: initial,
-  variables: initialVars,
-  sampleData: initialData,
-  layout: (params.get('layout') as 'auto' | 'touch' | 'desktop' | null) ?? 'auto',
-  fonts: { manifestUrl: '/fonts/manifest.json', baseUrl: '/' },
-});
+async function main() {
+  let initial: LabelTemplate | undefined;
+  let initialVars = hostVariables;
+  let initialData = hostData;
+  const fx = fixtureParam ? fixtures.find((f) => f.name === fixtureParam) : undefined;
+  if (fx) {
+    initial = fx.template;
+    initialVars = fx.template.variableSchema?.length ? fx.template.variableSchema : hostVariables;
+    initialData = fx.data;
+  } else if (!fresh) {
+    await migrateLocalStorage();
+    initial = (await store.getItem<LabelTemplate>(AUTOSAVE).catch(() => undefined)) ?? undefined;
+  }
 
-(window as unknown as { designer: LabelDesigner }).designer = designer;
+  const designer = LabelDesigner.create('#designer', {
+    template: initial,
+    variables: initialVars,
+    sampleData: initialData,
+    layout: (params.get('layout') as 'auto' | 'touch' | 'desktop' | null) ?? 'auto',
+    fonts: { manifestUrl: '/fonts/manifest.json', baseUrl: '/' },
+    // Standalone mode (TL-12): built-in samples + "我的模板" and imported library packs in IndexedDB.
+    templateLibrary: { userTemplates: store, catalogStore: store },
+  });
 
-// Draft autosave (ED-12) and "my templates" (TL-12, localStorage stand-in for IndexedDB).
-let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
-designer.on('change', ({ template }) => {
-  if (autosaveTimer) clearTimeout(autosaveTimer);
-  autosaveTimer = setTimeout(() => {
-    try {
-      localStorage.setItem(AUTOSAVE, JSON.stringify(template));
-    } catch {
-      /* quota */
-    }
-  }, 500);
-});
+  (window as unknown as { designer: LabelDesigner }).designer = designer;
 
-designer.on('save', ({ template }) => {
-  const lib = loadLibrary();
-  const id = template.meta?.id ?? `tpl_${Date.now()}`;
-  lib[id] = { name: template.meta?.name ?? id, template, savedAt: new Date().toISOString() };
-  saveLibrary(lib);
-  renderDrafts(id);
-  note(`已保存到本地：${lib[id].name}`);
-  return true;
-});
+  // Draft autosave (ED-12).
+  let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  designer.on('change', ({ template }) => {
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => void store.setItem(AUTOSAVE, template).catch(() => undefined), 500);
+  });
 
-window.addEventListener('beforeunload', (e) => {
-  if (designer.isDirty()) e.preventDefault();
-});
+  designer.on('save', async ({ template }) => {
+    await store.save(template);
+    await designer.editor.library.refreshUser();
+    note(`已保存到本地（IndexedDB）：${template.meta?.name ?? ''}`);
+    return true;
+  });
 
-const fixtureSel = document.getElementById('fixtures') as HTMLSelectElement;
-const draftSel = document.getElementById('drafts') as HTMLSelectElement;
+  window.addEventListener('beforeunload', (e) => {
+    if (designer.isDirty()) e.preventDefault();
+  });
+
+  const fixtureSel = document.getElementById('fixtures') as HTMLSelectElement;
+  fixtureSel.replaceChildren();
+  const fixtureHead = document.createElement('option');
+  fixtureHead.value = '';
+  fixtureHead.textContent = '— 打开测试样例 —';
+  fixtureSel.append(fixtureHead);
+  for (const f of fixtures) {
+    const opt = document.createElement('option');
+    opt.value = f.name;
+    opt.textContent = `${f.template.meta?.name ?? f.name}（${f.name}）`;
+    fixtureSel.append(opt);
+  }
+  fixtureSel.addEventListener('change', () => {
+    const f = fixtures.find((x) => x.name === fixtureSel.value);
+    fixtureSel.value = '';
+    if (!f) return;
+    if (designer.isDirty() && !confirm('当前模板有未保存的修改，确定打开示例吗？')) return;
+    designer.setVariables(f.template.variableSchema?.length ? f.template.variableSchema : hostVariables);
+    designer.setSampleData(f.data);
+    designer.setTemplate(f.template);
+  });
+
+  document.getElementById('mine')!.addEventListener('click', () => designer.openLibrary('mine'));
+}
+
 const noteEl = document.getElementById('note')!;
-
 function note(text: string) {
   noteEl.textContent = text;
 }
 
-fillSelect(
-  fixtureSel,
-  '— 打开示例 —',
-  fixtures.map((f) => ({ value: f.name, label: `${f.template.meta?.name ?? f.name}（${f.name}）` })),
-);
-fixtureSel.addEventListener('change', () => {
-  const f = fixtures.find((x) => x.name === fixtureSel.value);
-  fixtureSel.value = '';
-  if (!f) return;
-  if (designer.isDirty() && !confirm('当前模板有未保存的修改，确定打开示例吗？')) return;
-  designer.setVariables(f.template.variableSchema?.length ? f.template.variableSchema : hostVariables);
-  designer.setSampleData(f.data);
-  designer.setTemplate(f.template);
-});
-
-function fillSelect(sel: HTMLSelectElement, placeholder: string, options: { value: string; label: string; selected?: boolean }[]) {
-  sel.replaceChildren();
-  const head = document.createElement('option');
-  head.value = '';
-  head.textContent = placeholder;
-  sel.append(head);
-  for (const o of options) {
-    const opt = document.createElement('option');
-    opt.value = o.value;
-    opt.textContent = o.label;
-    if (o.selected) opt.selected = true;
-    sel.append(opt);
-  }
-}
-
-function renderDrafts(selected = '') {
-  const lib = loadLibrary();
-  const entries = Object.entries(lib).sort((a, b) => b[1].savedAt.localeCompare(a[1].savedAt));
-  const options = entries.map(([id, e]) => ({ value: id, label: e.name, selected: id === selected }));
-  if (entries.length) options.push({ value: '__delete', label: '删除当前所选…', selected: false });
-  fillSelect(draftSel, entries.length ? `— ${entries.length} 个本地模板 —` : '— 暂无 —', options);
-}
-
-let lastDraft = '';
-draftSel.addEventListener('change', () => {
-  const lib = loadLibrary();
-  if (draftSel.value === '__delete') {
-    if (lastDraft && lib[lastDraft] && confirm(`删除本地模板「${lib[lastDraft].name}」？`)) {
-      delete lib[lastDraft];
-      saveLibrary(lib);
-    }
-    renderDrafts();
-    return;
-  }
-  const e = lib[draftSel.value];
-  if (!e) return;
-  if (designer.isDirty() && !confirm('当前模板有未保存的修改，确定切换吗？')) return renderDrafts(lastDraft);
-  lastDraft = draftSel.value;
-  designer.setTemplate(e.template);
-});
-
-document.getElementById('saveAs')!.addEventListener('click', () => {
-  const t = designer.getTemplate();
-  const name = prompt('模板名称', `${t.meta?.name ?? '标签'} 副本`);
-  if (!name) return;
-  const id = `tpl_${Date.now().toString(36)}`;
-  t.meta = { ...t.meta, id, name };
-  designer.setTemplate(t);
-  void designer.editor.save();
-});
-
-renderDrafts();
+void main();

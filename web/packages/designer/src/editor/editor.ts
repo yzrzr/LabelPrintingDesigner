@@ -15,6 +15,7 @@ import {
   History,
   embeddedImageIsJpeg,
   importTemplate,
+  newId,
   JPEG_PREVIEW_NOTE,
   parsePathString,
   referencedVariables,
@@ -47,6 +48,7 @@ import { alignItems, distributeItems, type AlignKind } from './align';
 import { Emitter } from './emitter';
 import { boundsOf, r2, unionRects, type Point, type Rect } from './geometry';
 import { containerInfo, draftElements, findList, sectionGeometry, type ContainerInfo, type ListScope, type SectionName } from './scope';
+import { TemplateLibrary } from '../library/library';
 
 export const EXT_KEY = 'labelkit.designer';
 export const PX_PER_MM = 96 / 25.4;
@@ -86,18 +88,81 @@ export interface UiState {
   leftTab: 'insert' | 'layers' | 'variables' | 'data';
   rightTab: 'props' | 'page';
   previewOpen: boolean;
+  /** Canvas display: anti-aliased vector text (layout from core) or the 1-bit print bitmap. */
+  renderMode: RenderMode;
+  libraryOpen: boolean;
+  libraryTab: 'library' | 'mine';
+  fontsOpen: boolean;
   alignTo: 'auto' | 'page' | 'selection';
   printerId: string;
   menu: { x: number; y: number; items: ContextMenuItem[] } | null;
   toast: { message: string; kind: 'info' | 'error'; at: number } | null;
-  dialog: { title: string; message: string; details?: string[] } | null;
+  dialog: { title: string; message: string; details?: string[]; actions?: DialogAction[] } | null;
+}
+
+export interface DialogAction {
+  id: string;
+  label: string;
+  primary?: boolean;
 }
 
 export type DataSource = 'sample' | 'host' | 'manual';
 
+export type RenderMode = 'smooth' | 'dots';
+
+export const RENDER_MODE_KEY = 'labelkit.designer.renderMode';
+
+function storage(): Storage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remembered canvas display mode; editing defaults to smooth. */
+export function loadRenderMode(store = storage()): RenderMode {
+  try {
+    return store?.getItem(RENDER_MODE_KEY) === 'dots' ? 'dots' : 'smooth';
+  } catch {
+    return 'smooth';
+  }
+}
+
 export interface FontState {
   status: 'idle' | 'loading' | 'ready' | 'error';
   message: string;
+}
+
+/** One manifest face as loaded by the designer (font management panel). */
+export interface FontFaceState {
+  family: string;
+  weight: number;
+  style: string;
+  url?: string;
+  status: 'loading' | 'ok' | 'mismatch' | 'failed';
+  expectedSha256?: string;
+  actualSha256?: string;
+  bytes?: number;
+  error?: string;
+}
+
+export interface FontProblem {
+  kind: 'missing' | 'fingerprint' | 'failed';
+  family: string;
+  weight?: number;
+  /** Family actually used instead. */
+  usedFamily?: string;
+  templateSha256?: string;
+  localSha256?: string;
+  elementIds: string[];
+  message: string;
+}
+
+export interface FontReport {
+  /** Family → ids of elements using it (list children included). */
+  usage: Map<string, string[]>;
+  problems: FontProblem[];
 }
 
 interface ClipboardPayload {
@@ -143,6 +208,9 @@ export class Editor {
   /** Bumped when fonts, images or test data change: invalidates render caches. */
   readonly renderVersion = ref(0);
   readonly fontState = reactive<FontState>({ status: 'idle', message: '' });
+  readonly fontFaces = ref<FontFaceState[]>([]);
+  readonly fontReport: ComputedRef<FontReport>;
+  readonly library: TemplateLibrary;
   readonly view = reactive({ zoom: 1, panX: 0, panY: 0, width: 0, height: 0 });
   readonly ui: UiState;
   readonly variables = shallowRef<VariableField[]>([]);
@@ -165,6 +233,8 @@ export class Editor {
   private clipboard: ClipboardPayload | null = null;
   private pasteCount = 0;
   private reportedFonts = new Set<string>();
+  /** Bumped by setFonts() so a superseded manifest load does not overwrite state. */
+  fontGeneration = 0;
 
   constructor(options: DesignerOptions = {}, env: EditorEnv = {}) {
     this.options = options;
@@ -192,6 +262,10 @@ export class Editor {
       leftTab: 'insert',
       rightTab: 'props',
       previewOpen: false,
+      renderMode: loadRenderMode(),
+      libraryOpen: false,
+      libraryTab: 'library',
+      fontsOpen: false,
       alignTo: 'auto',
       printerId: options.presets?.printerId ?? (options.presets?.printers ?? DEFAULT_PRINTERS)[0]?.id ?? '',
       menu: null,
@@ -235,6 +309,8 @@ export class Editor {
     });
     this.printer = computed(() => this.printers.value.find((p) => p.id === this.ui.printerId));
     this.filteredPresets = computed(() => filterPresets(this.sizePresets.value, this.printer.value));
+    this.fontReport = computed(() => this.computeFontReport());
+    this.library = new TemplateLibrary(this);
   }
 
   // ---------------------------------------------------------------------------
@@ -289,6 +365,7 @@ export class Editor {
   private fitPending = false;
   /** Imported JPEG preview is approximate; say so once per designer. */
   private jpegPreviewNoted = false;
+  private dialogWait: ((id: string) => void) | null = null;
   fitSoon() {
     if (this.fitPending) return;
     this.fitPending = true;
@@ -1087,14 +1164,42 @@ export class Editor {
   // ---------------------------------------------------------------------------
   // Import / export / validation
 
-  importJson(text: string): boolean {
+  async importJson(text: string): Promise<boolean> {
     try {
       const { template, notes } = importTemplate(text);
+      const id = template.meta?.id;
+      const store = this.library.store;
+      if (store && id) {
+        let existing: LabelTemplate | null;
+        try {
+          existing = await store.get(id);
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          this.showDialog('导入失败', `无法确认「我的模板」里是否已有 ${id}：${message}`);
+          this.events.emit('error', { message, error: e });
+          return false;
+        }
+        if (existing) {
+          const choice = await this.chooseDialog('模板已存在', `「我的模板」里已经有编号 ${id} 的模板。要覆盖，还是另存为新编号？`, [
+            { id: 'cancel', label: '取消' },
+            { id: 'rename', label: '另存为新编号' },
+            { id: 'overwrite', label: '覆盖', primary: true },
+          ]);
+          if (choice !== 'overwrite' && choice !== 'rename') return false;
+          if (choice === 'rename') {
+            const next = newId('tpl');
+            template.meta = { ...template.meta, id: next };
+            notes.push(`已改用新编号 ${next}，避免覆盖已有模板`);
+          } else notes.push('保存后会覆盖「我的模板」里的同编号模板');
+        }
+      }
       this.setTemplate(template, { jpegNotice: false });
       const jpeg = this.noteJpegPreview(template);
       if (jpeg) notes.push(jpeg);
-      this.events.emit('import', { template, notes });
-      if (notes.length) this.showDialog('导入完成', jpeg && notes.length === 1 ? jpeg : '模板已导入，并做了以下处理：', jpeg && notes.length === 1 ? undefined : notes);
+      const { missing } = this.library.templateContract(template);
+      this.events.emit('import', { template, notes, missingVariables: missing });
+      const details = [...notes, ...missing.map((p) => `缺少变量：${p}（当前系统未定义，打印时为空）`)];
+      if (details.length) this.showDialog('导入完成', jpeg && details.length === 1 ? jpeg : '模板已导入，请检查以下事项：', jpeg && details.length === 1 ? undefined : details);
       else this.toast('模板已导入');
       return true;
     } catch (e) {
@@ -1167,13 +1272,73 @@ export class Editor {
 
   reportRenderWarnings(ws: Warning[]) {
     this.renderWarnings.value = ws;
-    for (const w of ws) {
-      if (w.code !== 'font-fallback') continue;
-      const fam = /字体 (.+?) 不可用/.exec(w.message)?.[1] ?? w.message;
-      if (this.reportedFonts.has(fam)) continue;
-      this.reportedFonts.add(fam);
-      this.events.emit('fontMissing', { family: fam, message: w.message });
+    if (this.fontState.status !== 'ready') return;
+    for (const p of this.fontReport.value.problems) {
+      if (p.kind === 'failed') continue;
+      const key = `${p.kind}|${p.family}|${p.weight ?? ''}|${p.localSha256 ?? ''}`;
+      if (this.reportedFonts.has(key)) continue;
+      this.reportedFonts.add(key);
+      this.events.emit('fontMissing', { family: p.family, message: p.message, kind: p.kind, elementIds: p.elementIds });
     }
+  }
+
+  /** Report a manifest face that failed to load or does not match its fingerprint. */
+  reportFontLoad(f: FontFaceState) {
+    const key = `load|${f.family}|${f.weight}|${f.status}`;
+    if (this.reportedFonts.has(key)) return;
+    this.reportedFonts.add(key);
+    if (f.status === 'failed') this.events.emit('fontMissing', { family: f.family, message: `字体 ${f.family} ${f.weight} 加载失败：${f.error}`, kind: 'failed' });
+    else if (f.status === 'mismatch')
+      this.events.emit('fontMissing', { family: f.family, message: `字体 ${f.family} ${f.weight} 文件指纹与清单不一致（清单 ${f.expectedSha256?.slice(0, 12)}…，实际 ${f.actualSha256?.slice(0, 12)}…），排版可能与打印端不同`, kind: 'fingerprint' });
+  }
+
+  resetFontReports() {
+    this.reportedFonts.clear();
+  }
+
+  /** FT-05: families the template uses but the designer cannot provide, and fingerprint drift. */
+  private computeFontReport(): FontReport {
+    void this.renderVersion.value;
+    const t = this.template.value;
+    const usage = new Map<string, string[]>();
+    const use = (fam: string | undefined, id: string) => {
+      const f = fam || this.fonts.defaultFamily;
+      const ids = usage.get(f) ?? [];
+      if (!ids.includes(id)) ids.push(id);
+      usage.set(f, ids);
+    };
+    walkElements(t.elements, (el) => {
+      if (el.type === 'text') use(el.props.font.family, el.id);
+      if (el.type === 'barcode' && el.props.humanReadable?.show !== false && el.props.humanReadable?.font) use(el.props.humanReadable.font.family, el.id);
+      if (el.type === 'list' && el.props.truncateIndicator?.font) use(el.props.truncateIndicator.font.family, el.id);
+    });
+    const problems: FontProblem[] = [];
+    if (this.fontState.status !== 'ready') return { usage, problems };
+    for (const [family, ids] of usage) {
+      if (this.fonts.hasFamily(family)) continue;
+      const usedFamily = this.fonts.fallbackChain(family).find((f) => this.fonts.hasFamily(f));
+      problems.push({ kind: 'missing', family, usedFamily, elementIds: ids, message: usedFamily ? `字体 ${family} 未注册，已回退到 ${usedFamily}` : `字体 ${family} 未注册，且没有可用的回退字体` });
+    }
+    for (const fr of t.fonts ?? []) {
+      const ids = usage.get(fr.family);
+      if (!ids || !this.fonts.hasFamily(fr.family)) continue;
+      for (const fc of fr.faces ?? []) {
+        const face = this.fonts.matchFace(fr.family, fc.weight, fc.style === 'italic');
+        if (!fc.sha256 || !face?.sha256 || face.weight !== fc.weight || face.sha256 === fc.sha256) continue;
+        problems.push({
+          kind: 'fingerprint',
+          family: fr.family,
+          weight: fc.weight,
+          templateSha256: fc.sha256,
+          localSha256: face.sha256,
+          elementIds: ids,
+          message: `字体 ${fr.family} ${fc.weight} 与模板记录的指纹不一致（模板 ${fc.sha256.slice(0, 12)}…，本机 ${face.sha256.slice(0, 12)}…），换行和字宽可能与设计时不同`,
+        });
+      }
+    }
+    for (const f of this.fontFaces.value)
+      if (f.status === 'failed') problems.push({ kind: 'failed', family: f.family, weight: f.weight, elementIds: usage.get(f.family) ?? [], message: `字体 ${f.family} ${f.weight} 加载失败：${f.error}` });
+    return { usage, problems };
   }
 
   async save(): Promise<boolean> {
@@ -1223,12 +1388,41 @@ export class Editor {
   // ---------------------------------------------------------------------------
   // UI helpers
 
+  /** Switch the canvas display and remember the choice locally. Preview and export stay 1-bit. */
+  setRenderMode(mode: RenderMode, store = storage()) {
+    if (this.ui.renderMode === mode) return;
+    this.ui.renderMode = mode;
+    this.renderVersion.value++;
+    try {
+      store?.setItem(RENDER_MODE_KEY, mode);
+    } catch {
+      /* storage disabled */
+    }
+  }
+
   toast(message: string, kind: 'info' | 'error' = 'info') {
     this.ui.toast = { message, kind, at: Date.now() };
   }
 
   showDialog(title: string, message: string, details?: string[]) {
+    this.closeDialog('ok');
     this.ui.dialog = { title, message, details };
+  }
+
+  /** Resolves with the chosen action id. Closing the backdrop resolves `cancel`. */
+  chooseDialog(title: string, message: string, actions: DialogAction[], details?: string[]): Promise<string> {
+    this.closeDialog('cancel');
+    return new Promise((resolve) => {
+      this.dialogWait = resolve;
+      this.ui.dialog = { title, message, details, actions };
+    });
+  }
+
+  closeDialog(id = 'ok') {
+    const wait = this.dialogWait;
+    this.dialogWait = null;
+    this.ui.dialog = null;
+    wait?.(id);
   }
 
   setMode(mode: DesignerMode) {

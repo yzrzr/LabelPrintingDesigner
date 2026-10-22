@@ -1,0 +1,5 @@
+[
+  { "sku": { "code": "SKU-100234", "name": "不锈钢保温杯 500ml", "barcode": "6901234567892" }, "location": { "code": "A-03-12-2", "zone": "常温区" }, "pallet": { "no": "PLT-20261021-0007", "qty": 48 } },
+  { "sku": { "code": "SKU-100235", "name": "陶瓷马克杯 350ml 白色", "barcode": "6901234567908" }, "location": { "code": "A-03-12-3", "zone": "常温区" }, "pallet": { "no": "PLT-20261021-0008", "qty": 96 } },
+  { "sku": { "code": "SKU-200117", "name": "冷冻水饺 猪肉白菜 1kg", "barcode": "6901234567915" }, "location": { "code": "F-01-02-1", "zone": "冷冻区" }, "pallet": { "no": "PLT-20261021-0009", "qty": 120 } }
+]

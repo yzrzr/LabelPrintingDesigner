@@ -3,6 +3,13 @@ import type { LabelElement, LabelTemplate } from '../packages/core/src';
 
 export const PLAYGROUND = 'http://127.0.0.1:5173';
 export const HOST_DEMO = 'http://127.0.0.1:5174';
+export const HOST_TOKEN = 'dev-token';
+
+export function hostHeaders(json = false): Record<string, string> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${HOST_TOKEN}` };
+  if (json) headers['Content-Type'] = 'application/json';
+  return headers;
+}
 
 interface DesignerWindow {
   designer: {

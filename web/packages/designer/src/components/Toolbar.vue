@@ -34,7 +34,7 @@ async function doImport() {
     return;
   }
   if (!confirmDiscard()) return;
-  ed.importJson(await f.text());
+  await ed.importJson(await f.text());
 }
 
 function exportJson() {
@@ -78,9 +78,10 @@ const sel = computed(() => ed.selection.value.length);
           <button type="button" class="ld-btn ld-primary ld-block" data-testid="btn-new-custom" @click="newFrom({ width: custom.width, height: custom.height })">新建 {{ custom.width }}×{{ custom.height }} mm</button>
         </Popover>
       </span>
-      <button v-if="!ro" type="button" class="ld-btn" data-testid="btn-import" @click="doImport"><Icon name="import" /><span>导入</span></button>
-      <button type="button" class="ld-btn" data-testid="btn-export" @click="exportJson"><Icon name="export" /><span>导出 JSON</span></button>
-      <button type="button" class="ld-btn" data-testid="btn-bundle" title="模板 JSON + 当前测试数据，供 labelprint 命令行渲染/打印" @click="exportBundle"><Icon name="package" /><span>测试包</span></button>
+      <button v-if="ed.library.enabled" type="button" class="ld-btn" data-testid="btn-library" title="模板库：预设模板与我的模板" @click="ed.ui.libraryOpen = true"><Icon name="library" /><span class="ld-tb-label">模板库</span></button>
+      <button v-if="!ro" type="button" class="ld-btn" data-testid="btn-import" title="导入模板 JSON 或测试包" @click="doImport"><Icon name="import" /><span class="ld-tb-label">导入</span></button>
+      <button type="button" class="ld-btn" data-testid="btn-export" title="导出模板 JSON" @click="exportJson"><Icon name="export" /><span class="ld-tb-label">导出 JSON</span></button>
+      <button type="button" class="ld-btn" data-testid="btn-bundle" title="模板 JSON + 当前测试数据，供 labelprint 命令行渲染/打印" @click="exportBundle"><Icon name="package" /><span class="ld-tb-label">测试包</span></button>
       <button v-if="showSave && !ro" type="button" class="ld-btn" :class="{ 'is-dirty': ed.dirty.value }" data-testid="btn-save" title="保存（Ctrl+S）" @click="ed.save()"><Icon name="save" /><span>保存</span></button>
     </div>
     <div v-if="!ro" class="ld-tb-group">
@@ -89,7 +90,7 @@ const sel = computed(() => ed.selection.value.length);
     </div>
     <div v-if="!ro" class="ld-tb-group">
       <span class="ld-anchor">
-        <button type="button" class="ld-btn" data-testid="btn-align" :disabled="!sel" @click="alignOpen = !alignOpen"><Icon name="alignLeft" /><span>对齐</span></button>
+        <button type="button" class="ld-btn" data-testid="btn-align" title="对齐与分布" :disabled="!sel" @click="alignOpen = !alignOpen"><Icon name="alignLeft" /><span class="ld-tb-label">对齐</span></button>
         <Popover :open="alignOpen" @close="alignOpen = false">
           <div class="ld-pop-title">对齐到</div>
           <div class="ld-seg">
@@ -116,6 +117,12 @@ const sel = computed(() => ed.selection.value.length);
       <button type="button" class="ld-btn ld-icon-btn" :class="{ 'is-active': ed.ui.multiSelect }" title="多选模式：轻点逐个加入/移出选择" data-testid="btn-multi" @click="ed.ui.multiSelect = !ed.ui.multiSelect"><Icon name="multi" /></button>
     </div>
     <div class="ld-tb-group">
+      <div class="ld-seg" role="radiogroup" aria-label="画布显示" title="画布显示方式（只影响编辑画布；预览与导出始终是 1-bit 点阵）">
+        <button type="button" role="radio" class="ld-seg-btn" :class="{ 'is-active': ed.ui.renderMode === 'smooth' }" :aria-checked="ed.ui.renderMode === 'smooth'" data-testid="render-smooth" title="平滑：抗锯齿显示文字，换行与外框和打印一致" @click="ed.setRenderMode('smooth')">平滑</button>
+        <button type="button" role="radio" class="ld-seg-btn" :class="{ 'is-active': ed.ui.renderMode === 'dots' }" :aria-checked="ed.ui.renderMode === 'dots'" data-testid="render-dots" title="点阵：显示打印机实际输出的 1-bit 点阵" @click="ed.setRenderMode('dots')">点阵</button>
+      </div>
+    </div>
+    <div class="ld-tb-group">
       <button type="button" class="ld-btn ld-icon-btn" title="缩小" data-testid="btn-zoom-out" :disabled="ed.view.zoom <= MIN_ZOOM" @click="ed.zoomStep(-1)"><Icon name="zoomOut" /></button>
       <NumField class="ld-zoom" :model-value="zoomPct" :min="10" :max="800" suffix="%" :step="10" :decimals="0" testid="zoom-input" @update:model-value="zoomInput" />
       <button type="button" class="ld-btn ld-icon-btn" title="放大" data-testid="btn-zoom-in" :disabled="ed.view.zoom >= MAX_ZOOM" @click="ed.zoomStep(1)"><Icon name="zoomIn" /></button>
@@ -124,6 +131,7 @@ const sel = computed(() => ed.selection.value.length);
     </div>
     <div class="ld-tb-spacer"></div>
     <div class="ld-tb-group">
+      <button v-if="ed.options.features?.panels?.fonts !== false" type="button" class="ld-btn" data-testid="btn-fonts" title="字体管理" @click="ed.ui.fontsOpen = true"><Icon name="font" /><span class="ld-tb-label">字体</span></button>
       <button type="button" class="ld-btn ld-primary" data-testid="btn-preview" @click="ed.ui.previewOpen = true"><Icon name="preview" /><span>预览</span></button>
     </div>
   </header>

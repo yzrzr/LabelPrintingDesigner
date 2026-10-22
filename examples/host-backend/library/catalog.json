@@ -1,0 +1,31 @@
+{
+  "catalogVersion": "1.0",
+  "libraryId": "wms",
+  "name": "仓储共享模板",
+  "version": "1.0.0",
+  "readonly": true,
+  "categories": [
+    { "id": "warehouse", "name": "仓储", "children": [{ "id": "location", "name": "库位" }, { "id": "goods", "name": "货品" }] },
+    { "id": "logistics", "name": "物流" }
+  ],
+  "templates": [
+    {
+      "id": "location-60x40", "name": "库位标签 60×40", "categoryId": "location", "tags": ["库位", "Code128"],
+      "size": { "width": 60, "height": 40 }, "minPrintWidth": 60, "printers": ["4barcode-3b-t362u"], "version": "1.0.0",
+      "requiredVariables": ["location.code", "location.zone"],
+      "templateUrl": "/api/library/location-60x40.json"
+    },
+    {
+      "id": "sku-60x40", "name": "货品标签 60×40", "categoryId": "goods", "tags": ["货品", "EAN-13"],
+      "size": { "width": 60, "height": 40 }, "minPrintWidth": 60, "printers": ["4barcode-3b-t362u"], "version": "1.0.0",
+      "requiredVariables": ["sku.code", "sku.name", "sku.barcode"],
+      "templateUrl": "/api/library/sku-60x40.json"
+    },
+    {
+      "id": "pallet-100x70", "name": "托盘标签 100×70", "categoryId": "logistics", "tags": ["托盘", "二维码"],
+      "size": { "width": 100, "height": 70 }, "minPrintWidth": 100, "version": "1.0.0",
+      "requiredVariables": ["pallet.no", "pallet.qty", "sku.name", "sku.code"],
+      "templateUrl": "/api/library/pallet-100x70.json"
+    }
+  ]
+}

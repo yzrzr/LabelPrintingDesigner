@@ -1,9 +1,9 @@
-import { mmToUnit, type DisplayUnit, type LabelElement, type ListElement } from '@labelkit/core';
+import { frameMatrix, mmToUnit, type DisplayUnit, type LabelElement, type ListElement } from '@labelkit/core';
 import type { Editor } from '../editor/editor';
 import { BOX_HANDLES, boundsOf, handlePoint, unionRects, type HandleId, type Point, type Rect } from '../editor/geometry';
 import type { SnapGuide } from '../editor/snap';
 import type { SectionName } from '../editor/scope';
-import type { RenderCache } from './cache';
+import type { CachedElement, RenderCache } from './cache';
 
 export const COLORS = {
   bg: '#e4e7ec',
@@ -18,6 +18,7 @@ export const COLORS = {
   guide: '#00a3d9',
   list: '#2da44e',
   error: '#d1242f',
+  fontWarn: '#bc4c00',
 };
 
 export interface Overlay {
@@ -87,6 +88,24 @@ function listBands(list: ListElement): Array<{ section: SectionName | 'rows'; y:
   return bands;
 }
 
+/** Smooth display: anti-aliased glyph outlines placed exactly where the 1-bit rasterizer puts them. */
+function drawTextRuns(ctx: CanvasRenderingContext2D, editor: Editor, runs: NonNullable<CachedElement['runs']>, dotMm: number, dx: number, dy: number) {
+  const k = dotMm * editor.scale;
+  const o = editor.pageToScreen(dx, dy);
+  for (const { run, path } of runs) {
+    const [a, b, c, d, e, f] = frameMatrix(run.frame, run.rotation);
+    ctx.save();
+    ctx.transform(k * a, k * b, k * c, k * d, o.x + k * e, o.y + k * f);
+    ctx.translate(run.box.x, run.box.y);
+    ctx.beginPath();
+    ctx.rect(0, 0, run.box.w, run.box.h);
+    ctx.clip();
+    ctx.fillStyle = run.reverse ? '#fff' : '#000';
+    ctx.fill(path, 'nonzero');
+    ctx.restore();
+  }
+}
+
 export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: RenderCache, ov: Overlay, dpr: number) {
   const { width, height } = editor.view;
   const t = editor.template.value;
@@ -154,6 +173,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
 
   // Elements
   const devicePxPerDot = dotMm * s * dpr;
+  const smooth = editor.ui.renderMode === 'smooth';
   ctx.imageSmoothingEnabled = devicePxPerDot < 1;
   ctx.imageSmoothingQuality = 'high';
   const seen = new Set<string>();
@@ -170,13 +190,15 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
       ctx.restore();
     }
     const { entry, dx, dy } = cache.get(el, ov.dragging);
+    ctx.globalAlpha = el.printable === false ? 0.4 : 1;
     if (entry.canvas && entry.mask) {
       const mk = entry.mask;
       const p = editor.pageToScreen(mk.x * dotMm + dx, mk.y * dotMm + dy);
-      ctx.globalAlpha = el.printable === false ? 0.4 : 1;
+      ctx.imageSmoothingEnabled = devicePxPerDot < 1 || (smooth && el.type === 'image');
       ctx.drawImage(entry.canvas, p.x, p.y, mk.w * dotMm * s, mk.h * dotMm * s);
-      ctx.globalAlpha = 1;
     }
+    if (entry.runs) drawTextRuns(ctx, editor, entry.runs, dotMm, dx, dy);
+    ctx.globalAlpha = 1;
     if (entry.error) {
       ctx.save();
       ctx.strokeStyle = COLORS.error;
@@ -205,6 +227,22 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('图片', br.x + br.w / 2, br.y + br.h / 2, br.w);
+      ctx.restore();
+    }
+    if (entry.fontWarn && !entry.error) {
+      ctx.save();
+      ctx.strokeStyle = COLORS.fontWarn;
+      ctx.setLineDash([4, 2]);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(br.x + 0.5, br.y + 0.5, Math.max(4, br.w - 1), Math.max(4, br.h - 1));
+      ctx.font = '600 10px system-ui, sans-serif';
+      const label = '⚠ ' + entry.fontWarn;
+      const tw = ctx.measureText(label).width + 6;
+      ctx.fillStyle = COLORS.fontWarn;
+      ctx.fillRect(br.x + br.w - tw, br.y - 14, tw, 14);
+      ctx.fillStyle = '#fff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, br.x + br.w - tw + 3, br.y - 7);
       ctx.restore();
     }
     if (el.type === 'list') drawListBands(ctx, editor, el, editor.scope.value?.listId === el.id);

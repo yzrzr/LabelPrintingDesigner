@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "wms_sku_60x40",
+    "name": "货品标签 60×40",
+    "description": "货品标签：品名、货品编码、EAN-13 条码。",
+    "version": "1.0.0",
+    "tags": ["货品", "EAN-13"],
+    "origin": { "libraryId": "wms", "templateId": "sku-60x40", "version": "1.0.0" },
+    "requiredVariables": ["sku.code", "sku.name", "sku.barcode"],
+    "minPrintWidth": 60
+  },
+  "unit": "mm",
+  "page": {
+    "width": 60, "height": 40, "orientation": "landscape", "printDirection": 0,
+    "margin": { "top": 1, "right": 1, "bottom": 1, "left": 1 },
+    "media": { "type": "gap", "gap": 2, "offset": 0 }
+  },
+  "printProfile": { "dpi": 203, "density": 8, "speed": 4, "copies": 1, "threshold": 128 },
+  "dataBinding": { "mode": "single", "copies": "1" },
+  "variableSchema": [
+    {
+      "key": "sku", "label": "货品", "type": "object",
+      "fields": [
+        { "key": "code", "label": "货品编码", "type": "string", "sample": "SKU-100234" },
+        { "key": "name", "label": "品名", "type": "string", "sample": "不锈钢保温杯 500ml" },
+        { "key": "barcode", "label": "条码", "type": "string", "sample": "6901234567892" }
+      ]
+    }
+  ],
+  "fonts": [
+    {
+      "family": "SourceHanSansSC", "displayName": "思源黑体",
+      "faces": [
+        { "weight": 400, "style": "normal", "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4" },
+        { "weight": 700, "style": "normal", "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6" }
+      ]
+    }
+  ],
+  "elements": [
+    {
+      "id": "border", "type": "rect", "x": 0.8, "y": 0.8, "width": 58.4, "height": 38.4,
+      "props": { "borderWidth": 0.3, "fill": "none", "radius": 1 }
+    },
+    {
+      "id": "name", "type": "text", "name": "品名", "x": 2.5, "y": 2.2, "width": 55, "height": 9,
+      "props": {
+        "content": "{{sku.name}}",
+        "font": { "family": "SourceHanSansSC", "size": 12, "weight": 700 },
+        "lineHeight": 1.1, "vAlign": "middle", "overflow": "shrink", "minFontSize": 7
+      }
+    },
+    {
+      "id": "code", "type": "text", "x": 2.5, "y": 11.5, "width": 55, "height": 4.5,
+      "props": { "content": "编码：{{sku.code}}", "font": { "family": "SourceHanSansSC", "size": 9 }, "vAlign": "middle", "overflow": "ellipsis" }
+    },
+    {
+      "id": "ean", "type": "barcode", "x": 12, "y": 17.5, "width": 36, "height": 20,
+      "props": {
+        "symbology": "ean13", "content": "{{sku.barcode}}", "moduleWidth": 0.375, "barHeight": 15,
+        "humanReadable": { "show": true, "position": "bottom", "font": { "family": "SourceHanSansSC", "size": 9 }, "gap": 0.4 }
+      }
+    }
+  ]
+}
