@@ -1,0 +1,296 @@
+{
+  "description": "表达式边界。Go 与 TS 都读这份表，比较 output/outputs/copies 和 warnings（告警码，顺序一致）。kind 缺省 expr。$now 固定为 2026-10-21T10:00:00+08:00，时区 Asia/Shanghai。见 spec/docs/expression.md §8。",
+  "cases": [
+    {
+      "name": "mask-default",
+      "template": "{{phone|mask}}",
+      "data": {
+        "phone": "13812345678"
+      },
+      "output": "138****5678",
+      "warnings": []
+    },
+    {
+      "name": "mask-negative",
+      "template": "{{phone|mask(-1, 4)}}",
+      "data": {
+        "phone": "13812345678"
+      },
+      "output": "*******5678",
+      "warnings": []
+    },
+    {
+      "name": "mask-out-of-int32",
+      "template": "{{phone|mask(1e300, 1)}}",
+      "data": {
+        "phone": "13812345678"
+      },
+      "output": "138*******8",
+      "warnings": [
+        "filter-input"
+      ]
+    },
+    {
+      "name": "pad-empty-fill",
+      "template": "{{n|pad(4, '')}}",
+      "data": {
+        "n": "7"
+      },
+      "output": "0007",
+      "warnings": []
+    },
+    {
+      "name": "pad-multirune-fill",
+      "template": "{{n|pad(5, 'ab')}}",
+      "data": {
+        "n": "7"
+      },
+      "output": "aaaa7",
+      "warnings": []
+    },
+    {
+      "name": "pad-length-clamp",
+      "template": "{{n|pad(100000)}}",
+      "data": {
+        "n": "7"
+      },
+      "output": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007",
+      "warnings": [
+        "filter-input"
+      ]
+    },
+    {
+      "name": "number-string-decimals",
+      "template": "{{v|number('2')}}",
+      "data": {
+        "v": 1.5
+      },
+      "output": "1.50",
+      "warnings": []
+    },
+    {
+      "name": "number-nan-string",
+      "template": "{{v|number}}",
+      "data": {
+        "v": "NaN"
+      },
+      "output": "NaN",
+      "warnings": [
+        "filter-input"
+      ]
+    },
+    {
+      "name": "number-inf-string",
+      "template": "{{v|number}}",
+      "data": {
+        "v": "Inf"
+      },
+      "output": "Inf",
+      "warnings": [
+        "filter-input"
+      ]
+    },
+    {
+      "name": "number-bool",
+      "template": "{{v|number}}",
+      "data": {
+        "v": true
+      },
+      "output": "true",
+      "warnings": [
+        "filter-type"
+      ]
+    },
+    {
+      "name": "date-rfc3339",
+      "template": "{{v|date('YYYY-MM-DD')}}",
+      "data": {
+        "v": "2026-10-21T09:30:00+08:00"
+      },
+      "output": "2026-10-21",
+      "warnings": []
+    },
+    {
+      "name": "date-feb30",
+      "template": "{{v|date('YYYY-MM-DD')}}",
+      "data": {
+        "v": "2026-02-30"
+      },
+      "output": "2026-02-30",
+      "warnings": [
+        "filter-input"
+      ]
+    },
+    {
+      "name": "date-no-colon-zone",
+      "template": "{{v|date('YYYY-MM-DD')}}",
+      "data": {
+        "v": "2026-10-21T09:30:00+0800"
+      },
+      "output": "2026-10-21T09:30:00+0800",
+      "warnings": [
+        "filter-input"
+      ]
+    },
+    {
+      "name": "brace-inside-string",
+      "template": "{{ \"a}}\" }}",
+      "data": {},
+      "output": "a}}",
+      "warnings": []
+    },
+    {
+      "name": "substr-negative-start",
+      "template": "{{v|substr(-3, 2)}}",
+      "data": {
+        "v": "abcdef"
+      },
+      "output": "ab",
+      "warnings": []
+    },
+    {
+      "name": "substr-length-overflow",
+      "template": "{{v|substr(0, 1e300)}}",
+      "data": {
+        "v": "abcdef"
+      },
+      "output": "abcdef",
+      "warnings": [
+        "filter-input"
+      ]
+    },
+    {
+      "name": "copies-empty",
+      "kind": "copies",
+      "input": "",
+      "copies": 1,
+      "warnings": []
+    },
+    {
+      "name": "copies-digits",
+      "kind": "copies",
+      "input": "3",
+      "copies": 3,
+      "warnings": []
+    },
+    {
+      "name": "copies-trim",
+      "kind": "copies",
+      "input": " 3 ",
+      "copies": 3,
+      "warnings": []
+    },
+    {
+      "name": "copies-trailing-junk",
+      "kind": "copies",
+      "input": "3abc",
+      "copies": 1,
+      "warnings": [
+        "copies-invalid"
+      ]
+    },
+    {
+      "name": "copies-exponent",
+      "kind": "copies",
+      "input": "1e3",
+      "copies": 1,
+      "warnings": [
+        "copies-invalid"
+      ]
+    },
+    {
+      "name": "copies-decimal",
+      "kind": "copies",
+      "input": "1.5",
+      "copies": 1,
+      "warnings": [
+        "copies-invalid"
+      ]
+    },
+    {
+      "name": "copies-negative",
+      "kind": "copies",
+      "input": "-1",
+      "copies": 1,
+      "warnings": [
+        "copies-invalid"
+      ]
+    },
+    {
+      "name": "copies-zero",
+      "kind": "copies",
+      "input": "0",
+      "copies": 1,
+      "warnings": [
+        "copies-invalid"
+      ]
+    },
+    {
+      "name": "copies-at-limit",
+      "kind": "copies",
+      "input": "500",
+      "copies": 500,
+      "warnings": []
+    },
+    {
+      "name": "copies-over-limit",
+      "kind": "copies",
+      "input": "501",
+      "error": "limit-labels",
+      "warnings": []
+    },
+    {
+      "name": "copies-99999",
+      "kind": "copies",
+      "input": "99999",
+      "error": "limit-labels",
+      "warnings": []
+    },
+    {
+      "name": "copies-over-int64",
+      "kind": "copies",
+      "input": "99999999999999999999",
+      "error": "limit-labels",
+      "warnings": []
+    },
+    {
+      "name": "number-1e300",
+      "template": "{{1e300}}",
+      "output": "1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "warnings": []
+    },
+    {
+      "name": "copies-1e300",
+      "kind": "copies",
+      "input": "1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "error": "limit-labels",
+      "warnings": []
+    },
+    {
+      "name": "peritem-index",
+      "kind": "perItem",
+      "template": "{{$index}}/{{$count}}",
+      "items": [
+        "a",
+        "b"
+      ],
+      "outputs": [
+        "1/2",
+        "2/2"
+      ],
+      "warnings": []
+    },
+    {
+      "name": "peritem-not-array",
+      "kind": "perItem",
+      "template": "{{$index}}",
+      "items": {
+        "not": "array"
+      },
+      "outputs": [],
+      "warnings": [
+        "list-source"
+      ]
+    }
+  ]
+}

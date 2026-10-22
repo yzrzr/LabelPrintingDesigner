@@ -1,0 +1,32 @@
+{
+  "$schema": "../schema/template-catalog-1.0.json",
+  "catalogVersion": "1.0",
+  "libraryId": "builtin",
+  "name": "内置通用示例",
+  "version": "1.0.0",
+  "readonly": true,
+  "categories": [
+    { "id": "order", "name": "订单" },
+    { "id": "retail", "name": "零售", "children": [{ "id": "price-tag", "name": "价签" }] }
+  ],
+  "templates": [
+    {
+      "id": "order-60x40", "name": "订单标签 60×40", "categoryId": "order", "tags": ["订单", "条码", "二维码"],
+      "size": { "width": 60, "height": 40 }, "minPrintWidth": 60, "printers": ["4barcode-3b-t362u"], "version": "1.0.0",
+      "requiredVariables": ["order.orderNo", "order.isUrgent", "order.totalAmount", "order.receiver.name", "order.receiver.phone", "order.receiver.address", "items"],
+      "templateUrl": "order-60x40/template.json"
+    },
+    {
+      "id": "product-60x40", "name": "商品价签 60×40", "categoryId": "price-tag", "tags": ["价签", "EAN-13"],
+      "size": { "width": 60, "height": 40 }, "minPrintWidth": 60, "printers": ["4barcode-3b-t362u"], "version": "1.0.0",
+      "requiredVariables": ["item.name", "item.spec", "item.price", "item.memberPrice", "item.barcode"],
+      "templateUrl": "product-60x40/template.json"
+    },
+    {
+      "id": "order-70x100", "name": "订单标签 70×100（明细分页）", "categoryId": "order", "tags": ["订单", "列表", "分页"],
+      "size": { "width": 70, "height": 100 }, "minPrintWidth": 70, "printers": ["4barcode-3b-t362u"], "version": "1.0.0",
+      "requiredVariables": ["order.orderNo", "order.createdAt", "order.totalAmount", "order.isUrgent", "items"],
+      "templateUrl": "order-70x100/template.json"
+    }
+  ]
+}

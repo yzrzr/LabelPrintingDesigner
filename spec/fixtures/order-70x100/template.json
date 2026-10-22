@@ -1,0 +1,99 @@
+{
+  "$schema": "../../schema/label-template-1.0.json",
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "tpl_order_70x100",
+    "name": "订单标签 70×100",
+    "description": "需求文档 6.2 节示例：商品明细列表（每张 7 行）自动分页，合计只在末张显示。",
+    "version": "1.0.0",
+    "tags": ["订单", "列表", "分页"],
+    "createdAt": "2026-10-21T07:00:00Z",
+    "updatedAt": "2026-10-21T07:30:00Z",
+    "generator": "handwritten",
+    "origin": { "libraryId": "builtin", "templateId": "order-70x100", "version": "1.0.0" },
+    "requiredVariables": ["order.orderNo", "order.createdAt", "order.totalAmount", "order.isUrgent", "items"],
+    "minPrintWidth": 70
+  },
+  "unit": "mm",
+  "page": {
+    "width": 70, "height": 100, "orientation": "portrait", "printDirection": 0,
+    "margin": { "top": 2, "right": 2, "bottom": 2, "left": 2 },
+    "media": { "type": "gap", "gap": 2, "offset": 0 },
+    "columns": { "count": 1, "gap": 0 },
+    "background": null
+  },
+  "printProfile": { "dpi": 203, "language": "tspl", "renderMode": "bitmap", "density": 8, "speed": 4, "copies": 1, "threshold": 128 },
+  "dataBinding": { "mode": "single", "copies": "1" },
+  "variableSchema": [
+    {
+      "key": "order", "label": "订单", "type": "object",
+      "fields": [
+        { "key": "orderNo", "label": "订单编号", "type": "string", "sample": "SO202610210001" },
+        { "key": "createdAt", "label": "下单时间", "type": "datetime", "sample": "2026-10-21T09:30:00+08:00" },
+        { "key": "totalAmount", "label": "订单金额", "type": "number", "sample": 299.5 },
+        { "key": "isUrgent", "label": "是否加急", "type": "boolean", "sample": true }
+      ]
+    },
+    {
+      "key": "items", "label": "商品", "type": "list",
+      "fields": [
+        { "key": "name", "label": "商品名称", "type": "string", "sample": "无线鼠标" },
+        { "key": "qty", "label": "数量", "type": "number", "sample": 2 },
+        { "key": "price", "label": "单价", "type": "number", "sample": 99.5 }
+      ]
+    }
+  ],
+  "fonts": [
+    {
+      "family": "SourceHanSansSC", "displayName": "思源黑体",
+      "faces": [
+        { "weight": 400, "style": "normal", "sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4" },
+        { "weight": 700, "style": "normal", "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6" }
+      ],
+      "fallback": []
+    }
+  ],
+  "assets": {
+    "logo": { "type": "image", "mime": "image/png", "name": "logo.png", "width": 120, "height": 60, "data": "data:image/png;base64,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" }
+  },
+  "elements": [
+    { "id": "logo", "type": "image", "x": 2, "y": 2, "width": 20, "height": 8,
+      "props": { "src": "asset:logo", "fit": "contain", "dither": "floyd-steinberg" } },
+    { "id": "orderNo", "type": "text", "x": 24, "y": 2, "width": 44, "height": 5,
+      "props": { "content": "订单号：{{order.orderNo}}", "font": { "family": "SourceHanSansSC", "size": 9, "weight": 700 },
+                 "align": "left", "vAlign": "middle", "overflow": "shrink", "minFontSize": 7 } },
+    { "id": "createdAt", "type": "text", "x": 24, "y": 7, "width": 44, "height": 4,
+      "props": { "content": "下单：{{order.createdAt | date('YYYY-MM-DD HH:mm')}}", "font": { "family": "SourceHanSansSC", "size": 8 } } },
+    { "id": "urgent", "type": "text", "x": 54, "y": 13, "width": 14, "height": 6, "visibleIf": "order.isUrgent",
+      "props": { "content": "加急", "font": { "family": "SourceHanSansSC", "size": 10, "weight": 700 },
+                 "align": "center", "vAlign": "middle", "reverse": true } },
+    { "id": "barcode", "type": "barcode", "x": 2, "y": 12, "width": 50, "height": 13,
+      "props": { "symbology": "code128", "content": "{{order.orderNo}}", "moduleWidth": 0.25, "barHeight": 9,
+                 "humanReadable": { "show": true, "position": "bottom", "font": { "family": "SourceHanSansSC", "size": 8 } } } },
+    { "id": "sep1", "type": "line", "x": 2, "y": 26, "width": 66, "height": 0,
+      "props": { "x2": 66, "y2": 0, "thickness": 0.25, "style": "solid" } },
+    { "id": "itemList", "type": "list", "x": 2, "y": 27, "width": 66, "height": 47,
+      "props": {
+        "source": "items", "itemAlias": "item", "direction": "vertical",
+        "rowHeight": 6, "overflow": "paginate",
+        "header": { "height": 5, "elements": [
+          { "id": "h1", "type": "text", "x": 0, "y": 0, "width": 40, "height": 5, "props": { "content": "商品", "font": { "family": "SourceHanSansSC", "size": 8, "weight": 700 }, "vAlign": "middle" } },
+          { "id": "h2", "type": "text", "x": 40, "y": 0, "width": 10, "height": 5, "props": { "content": "数量", "font": { "family": "SourceHanSansSC", "size": 8, "weight": 700 }, "align": "right", "vAlign": "middle" } },
+          { "id": "h3", "type": "text", "x": 50, "y": 0, "width": 16, "height": 5, "props": { "content": "单价", "font": { "family": "SourceHanSansSC", "size": 8, "weight": 700 }, "align": "right", "vAlign": "middle" } }
+        ]},
+        "row": { "elements": [
+          { "id": "r1", "type": "text", "x": 0, "y": 0, "width": 40, "height": 6, "props": { "content": "{{$index}}. {{item.name}}", "font": { "family": "SourceHanSansSC", "size": 8 }, "overflow": "ellipsis", "vAlign": "middle" } },
+          { "id": "r2", "type": "text", "x": 40, "y": 0, "width": 10, "height": 6, "props": { "content": "{{item.qty}}", "font": { "family": "SourceHanSansSC", "size": 8 }, "align": "right", "vAlign": "middle" } },
+          { "id": "r3", "type": "text", "x": 50, "y": 0, "width": 16, "height": 6, "props": { "content": "{{item.price | currency('¥', 2)}}", "font": { "family": "SourceHanSansSC", "size": 8 }, "align": "right", "vAlign": "middle" } }
+        ]},
+        "rowSeparator": { "thickness": 0.125, "style": "dashed" }
+      } },
+    { "id": "total", "type": "text", "x": 2, "y": 76, "width": 46, "height": 5, "showOn": "lastPage",
+      "props": { "content": "合计：{{order.totalAmount | currency('¥', 2)}}", "font": { "family": "SourceHanSansSC", "size": 10, "weight": 700 }, "vAlign": "middle" } },
+    { "id": "pageNo", "type": "text", "x": 2, "y": 82, "width": 46, "height": 5,
+      "props": { "content": "第 {{$page}}/{{$pages}} 张", "font": { "family": "SourceHanSansSC", "size": 8 }, "vAlign": "middle" } },
+    { "id": "qr", "type": "qrcode", "x": 50, "y": 78, "width": 18, "height": 18,
+      "props": { "content": "https://example.com/o/{{order.orderNo}}", "ecLevel": "M", "moduleSize": 0.5 } }
+  ],
+  "extensions": {}
+}

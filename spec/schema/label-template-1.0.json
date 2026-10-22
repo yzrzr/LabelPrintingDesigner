@@ -1,0 +1,430 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://labelkit.internal/schemas/label-template/1.0.json",
+  "title": "LabelKit 标签模板 v1.0",
+  "description": "标签模板 JSON。单位一律为毫米（mm），坐标原点为标签左上角；字号单位为 pt。未知字段必须原样保留（向前兼容），宿主/插件私有数据放在 extensions。可绑定字段均为模板字符串（见 spec/docs/expression.md）。",
+  "type": "object",
+  "required": ["schemaVersion", "page", "elements"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": {
+      "description": "主.次。1.0 读取方忽略未知属性并原样保留，但元素 type 等 enum 必须是本版列出的值，未知枚举拒绝整份模板（不能跳过）。主版本更高时必须报错。",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "meta": { "$ref": "#/$defs/meta" },
+    "unit": { "const": "mm", "default": "mm" },
+    "page": { "$ref": "#/$defs/page" },
+    "printProfile": { "$ref": "#/$defs/printProfile" },
+    "dataBinding": { "$ref": "#/$defs/dataBinding" },
+    "variableSchema": {
+      "description": "变量定义快照（宿主传入的分组变量），用于离线校验与还原。",
+      "type": "array",
+      "items": { "$ref": "#/$defs/variableField" }
+    },
+    "fonts": {
+      "description": "模板用到的字体（family + 字重/样式 + 指纹）。元素只引用 family。",
+      "type": "array",
+      "items": { "$ref": "#/$defs/fontRef" }
+    },
+    "assets": {
+      "description": "内嵌或引用的资源，键为资源 ID，元素中以 asset:<id> 引用。",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/identifier" },
+      "additionalProperties": { "$ref": "#/$defs/asset" }
+    },
+    "elements": {
+      "description": "元素列表，数组顺序即绘制顺序（后者在上）。",
+      "type": "array",
+      "items": { "$ref": "#/$defs/element" }
+    },
+    "extensions": { "$ref": "#/$defs/extensions" }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$"
+    },
+    "exprName": {
+      "description": "表达式路径的一段。不含 . 和 -，否则无法在模板字符串里引用。",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+    },
+    "templateString": {
+      "description": "模板字符串：不含 {{ }} 即固定值；{{ path | filter(args) }} 为插值；字面量 {{ 写作 \\{{。",
+      "type": "string",
+      "maxLength": 4096
+    },
+    "mm": { "type": "number", "minimum": -1000, "maximum": 1000 },
+    "mmPositive": { "type": "number", "minimum": 0, "maximum": 1000 },
+    "extensions": {
+      "description": "宿主或插件私有数据，两端原样保留，不参与渲染。",
+      "type": "object"
+    },
+    "meta": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "version": { "type": "string", "maxLength": 32 },
+        "tags": { "type": "array", "items": { "type": "string", "maxLength": 64 } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "generator": { "type": "string", "maxLength": 128 },
+        "origin": {
+          "description": "从模板库预设新建时记录来源。",
+          "type": "object",
+          "required": ["libraryId", "templateId"],
+          "properties": {
+            "libraryId": { "type": "string" },
+            "templateId": { "type": "string" },
+            "version": { "type": "string" }
+          }
+        },
+        "requiredVariables": {
+          "description": "变量契约：模板依赖的变量路径，如 order.orderNo、item.price。",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "minPrintWidth": {
+          "description": "适用打印机的最小打印宽度（mm），用于打印机适配提示。",
+          "$ref": "#/$defs/mmPositive"
+        }
+      }
+    },
+    "page": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000, "description": "标签宽度（mm，送纸方向的横向）。" },
+        "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000, "description": "标签高度（mm，送纸方向）。" },
+        "orientation": {
+          "description": "仅用于设计器显示与预设；width/height 已是实际排版尺寸。",
+          "enum": ["portrait", "landscape"],
+          "default": "portrait"
+        },
+        "printDirection": {
+          "description": "打印方向，对应 TSPL DIRECTION（0 → 0，180 → 1）。",
+          "enum": [0, 180],
+          "default": 0
+        },
+        "margin": {
+          "description": "页边距（mm），仅用于设计器越界提示，不影响坐标。",
+          "type": "object",
+          "properties": {
+            "top": { "$ref": "#/$defs/mmPositive" },
+            "right": { "$ref": "#/$defs/mmPositive" },
+            "bottom": { "$ref": "#/$defs/mmPositive" },
+            "left": { "$ref": "#/$defs/mmPositive" }
+          }
+        },
+        "media": {
+          "type": "object",
+          "properties": {
+            "type": { "enum": ["gap", "blackmark", "continuous"], "default": "gap", "description": "间隙纸 / 黑标纸（P1）/ 连续纸（P1）。" },
+            "gap": { "$ref": "#/$defs/mmPositive", "default": 2, "description": "间隙或黑标高度（mm）。" },
+            "offset": { "$ref": "#/$defs/mm", "default": 0, "description": "间隙/黑标偏移（mm）。" }
+          }
+        },
+        "columns": {
+          "description": "多列标签（P1）。1.0 的渲染端只支持 count = 1。",
+          "type": "object",
+          "properties": {
+            "count": { "type": "integer", "minimum": 1, "maximum": 10, "default": 1 },
+            "gap": { "$ref": "#/$defs/mmPositive", "default": 0 },
+            "leftOffset": { "$ref": "#/$defs/mm", "default": 0 }
+          }
+        },
+        "background": {
+          "description": "设计时底图（P1），永不打印。",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["src"],
+              "properties": {
+                "src": { "type": "string" },
+                "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "printProfile": {
+      "description": "打印参数（随模板保存，打印时可被调用方或打印机配置档覆盖）。",
+      "type": "object",
+      "properties": {
+        "dpi": { "enum": [203, 300, 600], "default": 203 },
+        "language": { "enum": ["tspl"], "default": "tspl", "description": "仅供参考，实际编码器由打印机配置档决定。" },
+        "renderMode": { "enum": ["bitmap", "native"], "default": "bitmap", "description": "native 为 P2，1.0 渲染端按 bitmap 处理。" },
+        "density": { "type": "integer", "minimum": 0, "maximum": 15, "description": "TSPL DENSITY；缺省用打印机配置档默认值。" },
+        "speed": { "type": "number", "minimum": 0.5, "maximum": 18, "description": "TSPL SPEED（英寸/秒）；缺省用打印机配置档默认值。" },
+        "copies": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 1 },
+        "threshold": { "type": "integer", "minimum": 0, "maximum": 255, "default": 128, "description": "图片二值化阈值（灰度 < 阈值 → 黑）。" }
+      }
+    },
+    "dataBinding": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "description": "single：数据为一条记录（数组则每个元素一条记录）；perItem（P1）：按 source 列表逐条出标签。",
+          "enum": ["single", "perItem"],
+          "default": "single"
+        },
+        "source": { "type": "string", "description": "perItem 模式的列表路径，如 items。" },
+        "itemAlias": { "$ref": "#/$defs/exprName", "default": "item" },
+        "copies": { "$ref": "#/$defs/templateString", "default": "1", "description": "每条记录的份数，可绑定变量，如 {{item.qty}}。" }
+      }
+    },
+    "variableField": {
+      "type": "object",
+      "required": ["key", "type"],
+      "properties": {
+        "key": { "$ref": "#/$defs/exprName" },
+        "label": { "type": "string" },
+        "type": { "enum": ["string", "number", "boolean", "date", "datetime", "image", "list", "object"] },
+        "sample": {},
+        "format": { "type": "string" },
+        "description": { "type": "string" },
+        "fields": {
+          "description": "object / list 的子字段。",
+          "type": "array",
+          "items": { "$ref": "#/$defs/variableField" }
+        }
+      }
+    },
+    "fontRef": {
+      "type": "object",
+      "required": ["family"],
+      "properties": {
+        "family": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string" },
+        "faces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["weight"],
+            "properties": {
+              "weight": { "$ref": "#/$defs/fontWeight" },
+              "style": { "enum": ["normal", "italic"], "default": "normal" },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          }
+        },
+        "fallback": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "fontWeight": { "type": "integer", "minimum": 100, "maximum": 900, "multipleOf": 100 },
+    "fontSpec": {
+      "type": "object",
+      "required": ["family", "size"],
+      "properties": {
+        "family": { "type": "string", "minLength": 1 },
+        "size": { "type": "number", "minimum": 1, "maximum": 300, "description": "字号（pt）。dots = size × dpi / 72。" },
+        "weight": { "$ref": "#/$defs/fontWeight", "default": 400 },
+        "italic": { "type": "boolean", "default": false }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "image" },
+        "mime": { "enum": ["image/png", "image/jpeg", "image/webp", "image/gif"] },
+        "name": { "type": "string" },
+        "data": { "type": "string", "maxLength": 6000000, "pattern": "^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$", "description": "PNG、JPEG、WebP 或 GIF 的 base64 data URL，最长约 4MiB 解码后。" },
+        "url": { "type": "string", "description": "外部 URL（与 data 二选一）。" },
+        "width": { "type": "integer", "minimum": 1, "description": "原始像素宽（可选，仅供参考）。" },
+        "height": { "type": "integer", "minimum": 1 }
+      },
+      "anyOf": [{ "required": ["data"] }, { "required": ["url"] }]
+    },
+    "elementCommon": {
+      "type": "object",
+      "required": ["id", "type", "x", "y", "width", "height"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier", "description": "稳定 ID，模板内唯一（列表内子元素在所属区域内唯一）。" },
+        "type": { "enum": ["text", "image", "barcode", "qrcode", "line", "rect", "list"] },
+        "name": { "type": "string", "maxLength": 128 },
+        "x": { "$ref": "#/$defs/mm" },
+        "y": { "$ref": "#/$defs/mm" },
+        "width": { "$ref": "#/$defs/mmPositive" },
+        "height": { "$ref": "#/$defs/mmPositive" },
+        "rotation": { "enum": [0, 90, 180, 270], "default": 0, "description": "绕元素中心顺时针旋转；width/height 为旋转前尺寸。" },
+        "locked": { "type": "boolean", "default": false },
+        "hidden": { "type": "boolean", "default": false, "description": "隐藏：设计时不显示，也不打印。" },
+        "printable": { "type": "boolean", "default": true, "description": "false：设计时可见但不打印（参考线、注释）。" },
+        "visibleIf": { "type": "string", "maxLength": 1024, "description": "条件显示。1.0 渲染端支持变量路径与 !路径 的真值判断；完整表达式为 P1。" },
+        "showOn": { "enum": ["all", "firstPage", "lastPage"], "default": "all", "description": "分页时的显示规则。" },
+        "renderHint": { "enum": ["bitmap", "native"], "description": "原生指令优化提示（P2），1.0 忽略。" },
+        "extensions": { "$ref": "#/$defs/extensions" },
+        "props": { "type": "object" }
+      }
+    },
+    "element": {
+      "allOf": [
+        { "$ref": "#/$defs/elementCommon" },
+        { "$ref": "#/$defs/elementByType" }
+      ]
+    },
+    "childElement": {
+      "description": "列表区域内的子元素：不能再嵌套列表；坐标相对所在区域（表头/行/表尾）的左上角。",
+      "allOf": [
+        { "$ref": "#/$defs/elementCommon" },
+        { "$ref": "#/$defs/elementByType" },
+        { "not": { "properties": { "type": { "const": "list" } }, "required": ["type"] } }
+      ]
+    },
+    "elementByType": {
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "text" } }, "required": ["type"] },
+          "then": { "required": ["props"], "properties": { "props": { "$ref": "#/$defs/textProps" } } } },
+        { "if": { "properties": { "type": { "const": "image" } }, "required": ["type"] },
+          "then": { "required": ["props"], "properties": { "props": { "$ref": "#/$defs/imageProps" } } } },
+        { "if": { "properties": { "type": { "const": "barcode" } }, "required": ["type"] },
+          "then": { "required": ["props"], "properties": { "props": { "$ref": "#/$defs/barcodeProps" } } } },
+        { "if": { "properties": { "type": { "const": "qrcode" } }, "required": ["type"] },
+          "then": { "required": ["props"], "properties": { "props": { "$ref": "#/$defs/qrcodeProps" } } } },
+        { "if": { "properties": { "type": { "const": "line" } }, "required": ["type"] },
+          "then": { "required": ["props"], "properties": { "props": { "$ref": "#/$defs/lineProps" } } } },
+        { "if": { "properties": { "type": { "const": "rect" } }, "required": ["type"] },
+          "then": { "properties": { "props": { "$ref": "#/$defs/rectProps" } } } },
+        { "if": { "properties": { "type": { "const": "list" } }, "required": ["type"] },
+          "then": { "required": ["props"], "properties": { "props": { "$ref": "#/$defs/listProps" } } } }
+      ]
+    },
+    "textProps": {
+      "type": "object",
+      "required": ["content", "font"],
+      "properties": {
+        "content": { "$ref": "#/$defs/templateString" },
+        "font": { "$ref": "#/$defs/fontSpec" },
+        "underline": { "type": "boolean", "default": false },
+        "strikethrough": { "type": "boolean", "default": false },
+        "letterSpacing": { "type": "number", "minimum": -10, "maximum": 50, "default": 0, "description": "字间距（mm），加在每个字符之后（行末字符除外）。" },
+        "lineHeight": { "type": "number", "minimum": 0.5, "maximum": 5, "default": 1.2, "description": "行高 = lineHeight × 字号。" },
+        "align": { "enum": ["left", "center", "right", "justify"], "default": "left" },
+        "vAlign": { "enum": ["top", "middle", "bottom"], "default": "top" },
+        "overflow": {
+          "description": "wrap：自动换行，超出框高的行丢弃；ellipsis：单行，超长截断加 …；shrink：自动换行并逐步缩小字号直到放下（不小于 minFontSize）；clip：单行不换行，超出部分裁掉。",
+          "enum": ["wrap", "ellipsis", "shrink", "clip"],
+          "default": "wrap"
+        },
+        "minFontSize": { "type": "number", "minimum": 1, "maximum": 300, "default": 6, "description": "shrink 的最小字号（pt）。" },
+        "maxLines": { "type": "integer", "minimum": 1, "maximum": 100, "description": "最大行数，超出时最后一行加 …。" },
+        "padding": { "$ref": "#/$defs/mmPositive", "default": 0, "description": "四周内边距（mm）。" },
+        "reverse": { "type": "boolean", "default": false, "description": "反白：整个元素框涂黑，文字为白。" }
+      }
+    },
+    "imageProps": {
+      "type": "object",
+      "required": ["src"],
+      "properties": {
+        "src": { "$ref": "#/$defs/templateString", "description": "asset:<id>、data: URL、http(s) URL，或绑定变量。" },
+        "fit": { "enum": ["contain", "cover", "fill", "none"], "default": "contain", "description": "none 为原始大小（按 1 像素 = 1 点）。contain/none 时图片在框内居中。" },
+        "dither": { "enum": ["none", "floyd-steinberg", "ordered"], "default": "floyd-steinberg", "description": "none = 按阈值二值化。" },
+        "threshold": { "type": "integer", "minimum": 0, "maximum": 255, "description": "缺省取 printProfile.threshold（128）。" },
+        "invert": { "type": "boolean", "default": false }
+      }
+    },
+    "barcodeProps": {
+      "type": "object",
+      "required": ["symbology", "content"],
+      "properties": {
+        "symbology": { "enum": ["code128", "code39", "ean13", "ean8", "upca"] },
+        "content": { "$ref": "#/$defs/templateString", "description": "ean13 给 12 位（自动补校验位）或 13 位（校验）；ean8 给 7/8 位；upca 给 11/12 位。" },
+        "moduleWidth": { "type": "number", "exclusiveMinimum": 0, "maximum": 5, "default": 0.25, "description": "窄条/模块宽度（mm），四舍五入为整数点，至少 1 点。" },
+        "ratio": { "type": "number", "minimum": 2, "maximum": 3, "default": 2.5, "description": "Code39 宽窄比。" },
+        "checksum": { "type": "boolean", "default": false, "description": "Code39 是否附加 Mod43 校验字符。" },
+        "barHeight": { "$ref": "#/$defs/mmPositive", "description": "条高（mm）；缺省 = 元素高度 − 人眼可读文字区高度。" },
+        "quietZone": { "type": "boolean", "default": false, "description": "true 时在条码两侧各留 10 个模块空白（计入条码宽度）。" },
+        "align": { "enum": ["left", "center", "right"], "default": "left", "description": "条码在元素框内的水平对齐。" },
+        "humanReadable": {
+          "type": "object",
+          "properties": {
+            "show": { "type": "boolean", "default": true },
+            "position": { "enum": ["bottom", "top"], "default": "bottom" },
+            "font": { "$ref": "#/$defs/fontSpec" },
+            "gap": { "$ref": "#/$defs/mmPositive", "default": 0.5, "description": "文字与条之间的距离（mm）。" }
+          }
+        }
+      }
+    },
+    "qrcodeProps": {
+      "type": "object",
+      "required": ["content"],
+      "properties": {
+        "content": { "$ref": "#/$defs/templateString" },
+        "ecLevel": { "enum": ["L", "M", "Q", "H"], "default": "M" },
+        "version": { "type": "integer", "minimum": 0, "maximum": 40, "default": 0, "description": "0 = 自动（最小可容纳版本）。" },
+        "moduleSize": { "type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "模块尺寸（mm），取整为整数点；缺省时取能放进元素框的最大整数点。" },
+        "quietZone": { "type": "integer", "minimum": 0, "maximum": 10, "default": 0, "description": "四周静区（模块数）。" },
+        "encoding": { "enum": ["utf8", "gbk"], "default": "utf8", "description": "gbk 为 P1。" }
+      }
+    },
+    "lineProps": {
+      "type": "object",
+      "required": ["x2", "y2"],
+      "properties": {
+        "x2": { "$ref": "#/$defs/mm", "description": "终点相对元素 (x, y) 的偏移（mm）；起点即 (x, y)。" },
+        "y2": { "$ref": "#/$defs/mm" },
+        "thickness": { "type": "number", "exclusiveMinimum": 0, "maximum": 50, "default": 0.25, "description": "线宽（mm），取整为整数点，至少 1 点。水平线向下、竖直线向右加粗。" },
+        "style": { "enum": ["solid", "dashed", "dotted"], "default": "solid" },
+        "dash": {
+          "description": "虚线段长与间隔（mm），覆盖默认值。",
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 }
+        }
+      }
+    },
+    "rectProps": {
+      "type": "object",
+      "properties": {
+        "borderWidth": { "type": "number", "minimum": 0, "maximum": 50, "default": 0.25, "description": "边框线宽（mm），0 为无边框；边框画在框内侧。" },
+        "fill": { "enum": ["none", "black", "white"], "default": "none" },
+        "radius": { "$ref": "#/$defs/mmPositive", "default": 0 }
+      }
+    },
+    "listSection": {
+      "type": "object",
+      "required": ["elements"],
+      "properties": {
+        "height": { "$ref": "#/$defs/mmPositive" },
+        "elements": { "type": "array", "items": { "$ref": "#/$defs/childElement" } }
+      }
+    },
+    "listProps": {
+      "type": "object",
+      "required": ["source", "rowHeight", "row"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1, "description": "列表变量路径，如 items。" },
+        "itemAlias": { "$ref": "#/$defs/exprName", "default": "item" },
+        "direction": { "const": "vertical", "default": "vertical" },
+        "rowHeight": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+        "overflow": { "enum": ["truncate", "paginate"], "default": "truncate" },
+        "header": { "$ref": "#/$defs/listSection", "description": "每页都显示的表头，需给 height。" },
+        "row": { "$ref": "#/$defs/listSection", "description": "行模板，子元素可用 {{item.xxx}} 与 $index。" },
+        "footer": { "$ref": "#/$defs/listSection", "description": "表尾，需给 height；空间每页预留，只在最后一页显示。" },
+        "rowSeparator": {
+          "type": "object",
+          "properties": {
+            "thickness": { "type": "number", "exclusiveMinimum": 0, "maximum": 10, "default": 0.125 },
+            "style": { "enum": ["solid", "dashed", "dotted"], "default": "solid" }
+          }
+        },
+        "truncateIndicator": {
+          "description": "截断时用最后一个可见行位置显示的提示，如 …共 {{$count}} 件。",
+          "type": "object",
+          "required": ["content", "font"],
+          "properties": {
+            "content": { "$ref": "#/$defs/templateString" },
+            "font": { "$ref": "#/$defs/fontSpec" },
+            "align": { "enum": ["left", "center", "right"], "default": "left" }
+          }
+        }
+      }
+    }
+  }
+}

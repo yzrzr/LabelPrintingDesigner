@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schema/label-template-1.0.json",
+  "schemaVersion": "1.0",
+  "meta": { "id": "fx_calib_60x40", "name": "实机校准 60×40", "description": "M0 实机校准：外框贴边（第 0 点起 2 点宽）、四角 L 形标记、左上实心方块、中心十字、1mm 刻度、方向文字。尺量外框应为 60×40mm。", "version": "1.0.0", "tags": ["fixture", "calibration"] },
+  "unit": "mm",
+  "page": { "width": 60, "height": 40, "media": { "type": "gap", "gap": 2 } },
+  "printProfile": { "dpi": 203, "density": 8, "speed": 4 },
+  "elements": [
+    { "id": "edge", "type": "rect", "x": 0, "y": 0, "width": 60, "height": 40, "props": { "borderWidth": 0.25 } },
+    { "id": "inner", "type": "rect", "x": 2, "y": 2, "width": 56, "height": 36, "props": { "borderWidth": 0.125 } },
+    { "id": "tlBlock", "type": "rect", "x": 3, "y": 3, "width": 6, "height": 6, "props": { "fill": "black", "borderWidth": 0 } },
+    { "id": "trL1", "type": "line", "x": 52, "y": 3, "width": 5, "height": 0, "props": { "x2": 5, "y2": 0, "thickness": 0.5 } },
+    { "id": "trL2", "type": "line", "x": 56.5, "y": 3, "width": 0, "height": 5, "props": { "x2": 0, "y2": 5, "thickness": 0.5 } },
+    { "id": "blL1", "type": "line", "x": 3, "y": 36.5, "width": 5, "height": 0, "props": { "x2": 5, "y2": 0, "thickness": 0.5 } },
+    { "id": "blL2", "type": "line", "x": 3, "y": 32, "width": 0, "height": 5, "props": { "x2": 0, "y2": 5, "thickness": 0.5 } },
+    { "id": "brL1", "type": "line", "x": 52, "y": 36.5, "width": 5, "height": 0, "props": { "x2": 5, "y2": 0, "thickness": 0.5 } },
+    { "id": "brL2", "type": "line", "x": 56.5, "y": 32, "width": 0, "height": 5, "props": { "x2": 0, "y2": 5, "thickness": 0.5 } },
+    { "id": "crossH", "type": "line", "x": 25, "y": 20, "width": 10, "height": 0, "props": { "x2": 10, "y2": 0, "thickness": 0.125 } },
+    { "id": "crossV", "type": "line", "x": 30, "y": 15, "width": 0, "height": 10, "props": { "x2": 0, "y2": 10, "thickness": 0.125 } },
+    { "id": "title", "type": "text", "x": 11, "y": 3, "width": 38, "height": 5,
+      "props": { "content": "LabelKit 校准 60×40mm", "font": { "family": "SourceHanSansSC", "size": 9, "weight": 700 }, "align": "center", "vAlign": "middle" } },
+    { "id": "tl", "type": "text", "x": 3, "y": 10, "width": 20, "height": 4,
+      "props": { "content": "← 左上角", "font": { "family": "SourceHanSansSC", "size": 7 }, "vAlign": "middle" } },
+    { "id": "info", "type": "text", "x": 6, "y": 25, "width": 48, "height": 10,
+      "props": { "content": "外框应贴齐标签四边；方块在左上角。\n{{note | default('203 DPI · 480×320 点')}}", "font": { "family": "SourceHanSansSC", "size": 7 }, "align": "center", "vAlign": "middle" } }
+  ]
+}
