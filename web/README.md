@@ -32,6 +32,8 @@ pnpm e2e                          # Playwright，仅 Chrome：1920×950 主视�
 
 ## 接入
 
+嵌入其他前端的步骤（构建产物、元素高度、保存失败、字体、打印、认证）见 [接入手册](embed.md)。下面三段是三种入口。`fetch` 在 HTTP 4xx/5xx 时仍然 resolve，保存必须看 `res.ok`。
+
 ### Web Component（任意框架 / 原生 JS）
 
 ```html
@@ -40,7 +42,18 @@ pnpm e2e                          # Playwright，仅 Chrome：1920×950 主视�
   defineLabelDesignerElement(); // <label-designer>
   const el = document.querySelector('label-designer');
   el.options = { variables, sampleData, template };
-  el.addEventListener('save', (e) => e.detail.waitUntil(fetch('/api/templates', { method: 'POST', body: JSON.stringify(e.detail.template) })));
+  el.addEventListener('save', (e) => {
+    const t = e.detail.template;
+    e.detail.waitUntil(
+      fetch(`/api/templates/${encodeURIComponent(t.meta.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(t),
+      }).then((res) => {
+        if (!res.ok) return false;
+      }),
+    );
+  });
 </script>
 <label-designer fonts-manifest="/fonts/manifest.json" fonts-base="/"></label-designer>
 ```

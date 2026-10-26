@@ -9,4 +9,4 @@ Web 标签打印设计器（Vue 3）+ Go 打印 SDK / 命令行工具 `labelprin
 | `printers/` | 打印机配置档 Schema 与 4BARCODE 3B-T362U 配置档 |
 | `go/` | Go SDK 与 `labelprint` 命令行工具（独立 Go module，见 [go/README.md](go/README.md)） |
 | `scripts/` | `sync-go-assets`（把 Schema、配置档、fixtures 同步进 `go/`）、`build-labelprint`（交叉编译内嵌字体的 `labelprint`） |
-| `web/` | Vue 3 设计器（待建） |
+| `web/` | Vue 3 设计器。嵌入其他前端见 [web/embed.md](web/embed.md) |
