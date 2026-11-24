@@ -183,6 +183,7 @@ cd examples/host-backend && go run . -addr 127.0.0.1:8090 -data ./data
 - `features.shortcuts`：整组快捷键开关，不能逐条改绑定。
 - `features.allowCreate` / `features.allowDelete`：能否新建、删除。
 - `features.save`：是否显示保存按钮以及响应 Ctrl+S。默认显示。设 `false` 时 `save()` 直接返回，不发 `save` 事件。
+- `features.jpegPreviewNotice`：加载仍含 JPEG 的模板时，是否在设计器底部显示一条不抢焦点的提示。默认显示。设 `false` 只关掉这条提示，`jpegPreviewNotice` 事件仍会发出。要在挂载前设置。
 
 ## 5. 保存和保存失败
 
@@ -399,6 +400,8 @@ Go 侧用同一份字体。[`go/README.md`](../go/README.md) 里是 `fontreg` �
 
 默认把图片嵌进模板的 `assets`，元素 `src` 写成 `asset:{键}`。接受 PNG、JPEG、GIF、WebP。文件超过 8MB 会拒绝。JPEG 会转成 PNG 再嵌入。data URL 还有长度上限（600 万字符）。
 
+已经带有 JPEG 的模板（外部导入，或宿主用初始 `template` / `setTemplate` 传入）预览只是近似。设计器不再为此弹出必须点掉的对话框，改为底部一条提示，放在设计器自己的浮层里（Shadow DOM 内，样式不漏到页面）。它不抢焦点：出现时不会把焦点移走，「关闭」按钮在 Tab 序里，快捷键开着时按 Esc 也能关掉。提示不自动消失。每个设计器实例只提示一次。`features.jpegPreviewNotice: false` 关掉这条界面提示。无论是否显示，都会发 `jpegPreviewNotice`（见「事件和实例方法」）。
+
 要改成宿主保存文件，在**挂载前**传入：
 
 ```js
@@ -441,9 +444,11 @@ el.options = {
 
 ## 15. 事件和实例方法
 
-事件：`ready`、`change`、`dirtyChange`、`save`、`selectionChange`、`elementAdd`、`elementRemove`、`templateCreateFromPreset`、`import`、`export`、`fontMissing`、`validate`、`error`。
+事件：`ready`、`change`、`dirtyChange`、`save`、`selectionChange`、`elementAdd`、`elementRemove`、`templateCreateFromPreset`、`import`、`export`、`fontMissing`、`jpegPreviewNotice`、`validate`、`error`。
 
 Web Component 上是 `CustomEvent`，`detail` 为载荷；`save` 的 detail 多一个 `waitUntil`。Vue 组件的回调参数是载荷本身（`save` 就是 `{ template }`），不是 `CustomEvent`。JS API 的 `on` 也是载荷本身。
+
+`jpegPreviewNotice` 的载荷是 `{ message: string }`。当前设计器第一次加载到仍嵌入 JPEG 的模板时发出，只发一次。事件放在微任务里：`LabelDesigner.create` 返回后的同一段同步代码里 `on('jpegPreviewNotice', …)` 收得到；自定义元素在连接到文档之前 `addEventListener` 也收得到。它排在 `ready` 前面。写在 `ready` 回调里才开始听，会错过。`features.jpegPreviewNotice: false` 时界面不显示，事件照发，宿主可以自己提示。
 
 实例方法：
 

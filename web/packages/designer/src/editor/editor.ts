@@ -97,6 +97,8 @@ export interface UiState {
   printerId: string;
   menu: { x: number; y: number; items: ContextMenuItem[] } | null;
   toast: { message: string; kind: 'info' | 'error'; at: number } | null;
+  /** Non-modal notice. Rendered in the overlay stack; must not take focus. */
+  notice: { message: string } | null;
   dialog: { title: string; message: string; details?: string[]; actions?: DialogAction[] } | null;
 }
 
@@ -270,6 +272,7 @@ export class Editor {
       printerId: options.presets?.printerId ?? (options.presets?.printers ?? DEFAULT_PRINTERS)[0]?.id ?? '',
       menu: null,
       toast: null,
+      notice: null,
       dialog: null,
     });
     this.variables.value = options.variables ?? [];
@@ -280,8 +283,7 @@ export class Editor {
     this.history = new History<LabelTemplate>(initial, { limit: 200 });
     this.template.value = initial;
     this.history.onChange((e) => this.onHistoryChange(e));
-    const jpegNote = this.noteJpegPreview(initial);
-    if (jpegNote) this.showDialog('图片预览', jpegNote);
+    this.noteJpegPreview(initial);
 
     this.container = computed(() => containerInfo(this.template.value, this.scope.value));
     this.selectedElements = computed(() => {
@@ -340,19 +342,23 @@ export class Editor {
     if (opts.markSaved === false) this.history.markUnsaved();
     this.syncFlags();
     this.fitSoon();
-    if (opts.jpegNotice !== false) {
-      const note = this.noteJpegPreview(t);
-      if (note) this.showDialog('图片预览', note);
-    }
+    if (opts.jpegNotice !== false) this.noteJpegPreview(t);
   }
 
-  /** One notice when a loaded template still embeds a JPEG. Uploaded JPEGs are stored as PNG. */
+  /**
+   * One notice when a loaded template still embeds a JPEG. Uploaded JPEGs are stored as PNG.
+   * The event is deferred to a microtask so a host can subscribe in the same synchronous turn
+   * as `create()` / `setTemplate()` (the same window as `ready`).
+   */
   private noteJpegPreview(t: LabelTemplate): string | null {
     if (this.jpegPreviewNoted) return null;
     const jpeg = Object.values(t.assets ?? {}).some((a) => embeddedImageIsJpeg(a));
     if (!jpeg) return null;
     this.jpegPreviewNoted = true;
-    return JPEG_PREVIEW_NOTE;
+    if (this.options.features?.jpegPreviewNotice !== false) this.ui.notice = { message: JPEG_PREVIEW_NOTE };
+    const message = JPEG_PREVIEW_NOTE;
+    queueMicrotask(() => this.events.emit('jpegPreviewNotice', { message }));
+    return message;
   }
 
   newTemplate(preset: SizePreset | { width: number; height: number } | null) {
@@ -366,6 +372,9 @@ export class Editor {
   /** Imported JPEG preview is approximate; say so once per designer. */
   private jpegPreviewNoted = false;
   private dialogWait: ((id: string) => void) | null = null;
+  /** Ordinary dialogs requested while a choice dialog is open. */
+  private dialogQueue: { title: string; message: string; details?: string[] }[] = [];
+  private dialogFlushQueued = false;
   fitSoon() {
     if (this.fitPending) return;
     this.fitPending = true;
@@ -1198,8 +1207,9 @@ export class Editor {
       if (jpeg) notes.push(jpeg);
       const { missing } = this.library.templateContract(template);
       this.events.emit('import', { template, notes, missingVariables: missing });
-      const details = [...notes, ...missing.map((p) => `缺少变量：${p}（当前系统未定义，打印时为空）`)];
-      if (details.length) this.showDialog('导入完成', jpeg && details.length === 1 ? jpeg : '模板已导入，请检查以下事项：', jpeg && details.length === 1 ? undefined : details);
+      // The JPEG sentence is the non-modal notice (and the event), not another dialog.
+      const details = [...notes.filter((n) => n !== jpeg), ...missing.map((p) => `缺少变量：${p}（当前系统未定义，打印时为空）`)];
+      if (details.length) this.showDialog('导入完成', '模板已导入，请检查以下事项：', details);
       else this.toast('模板已导入');
       return true;
     } catch (e) {
@@ -1404,14 +1414,26 @@ export class Editor {
     this.ui.toast = { message, kind, at: Date.now() };
   }
 
+  dismissNotice() {
+    this.ui.notice = null;
+  }
+
   showDialog(title: string, message: string, details?: string[]) {
-    this.closeDialog('ok');
+    // Closing a choice here used to resolve it with `ok`, and importJson treated that as cancel.
+    if (this.dialogWait) {
+      this.dialogQueue.push({ title, message, details });
+      return;
+    }
     this.ui.dialog = { title, message, details };
   }
 
   /** Resolves with the chosen action id. Closing the backdrop resolves `cancel`. */
   chooseDialog(title: string, message: string, actions: DialogAction[], details?: string[]): Promise<string> {
-    this.closeDialog('cancel');
+    if (this.dialogWait) {
+      const wait = this.dialogWait;
+      this.dialogWait = null;
+      wait('cancel');
+    }
     return new Promise((resolve) => {
       this.dialogWait = resolve;
       this.ui.dialog = { title, message, details, actions };
@@ -1423,6 +1445,19 @@ export class Editor {
     this.dialogWait = null;
     this.ui.dialog = null;
     wait?.(id);
+    this.scheduleDialogFlush();
+  }
+
+  /** Show the next queued dialog only once the choice (and any dialog it opened) has closed. */
+  private scheduleDialogFlush() {
+    if (this.dialogFlushQueued) return;
+    this.dialogFlushQueued = true;
+    queueMicrotask(() => {
+      this.dialogFlushQueued = false;
+      if (this.dialogWait || this.ui.dialog || !this.dialogQueue.length) return;
+      const next = this.dialogQueue.shift()!;
+      this.ui.dialog = next;
+    });
   }
 
   setMode(mode: DesignerMode) {

@@ -134,6 +134,7 @@ function onKeyDown(e: KeyboardEvent) {
     if (!ro) ed.deleteSelection();
   } else if (k === 'escape') {
     if (ed.ui.menu) ed.ui.menu = null;
+    else if (ed.ui.notice) ed.dismissNotice();
     else if (ed.selection.value.length) ed.setSelection([]);
     else if (ed.scope.value) ed.exitList();
   } else if (k === 'enter') {
@@ -352,7 +353,14 @@ const pageInfo = computed(() => `${ed.template.value.page.width} × ${ed.templat
       </div>
     </div>
 
-    <div v-if="ed.ui.toast" class="ld-toast" :class="{ 'is-error': ed.ui.toast.kind === 'error' }" role="status" data-testid="toast">{{ ed.ui.toast.message }}</div>
+    <div class="ld-overlay-stack">
+      <!-- Do not autofocus: the close button stays in the tab order, but the notice must not move focus. -->
+      <div v-if="ed.ui.notice" class="ld-toast ld-notice" role="status" data-testid="notice">
+        <p class="ld-notice-text">{{ ed.ui.notice.message }}</p>
+        <button type="button" class="ld-btn ld-btn-sm" data-testid="notice-dismiss" aria-label="关闭预览提示" @click="ed.dismissNotice()" @keydown.enter.stop @keydown.space.stop>关闭</button>
+      </div>
+      <div v-if="ed.ui.toast" class="ld-toast" :class="{ 'is-error': ed.ui.toast.kind === 'error' }" role="status" data-testid="toast">{{ ed.ui.toast.message }}</div>
+    </div>
     <div v-if="tooSmall" class="ld-small-note">窗口小于 1280×720，部分面板可能显示不全</div>
     <div ref="floatLayer" class="ld-float-layer"></div>
   </div>
