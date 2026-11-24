@@ -135,18 +135,18 @@ func TestCopyAndListLimits(t *testing.T) {
 	if len(doc.Warnings) != 1 || doc.Warnings[0].Code != "copies-invalid" {
 		t.Fatalf("warnings %+v", doc.Warnings)
 	}
-	two, err := template.Load([]byte(`{"schemaVersion":"1.0","page":{"width":20,"height":10},"dataBinding":{"copies":"300"},"elements":[]}`))
+	two, err := template.Load([]byte(`{"schemaVersion":"1.0","page":{"width":20,"height":10},"dataBinding":{"copies":"100"},"elements":[]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	records := []any{map[string]any{}, map[string]any{}}
 	_, err = layout.Layout(two, records, layout.Options{Fonts: fonts})
 	if !errors.Is(err, layout.ErrLimitExceeded) || !strings.Contains(err.Error(), "limit-labels") {
-		t.Fatalf("300 copies × 2 records: err = %v", err)
+		t.Fatalf("100 copies × 2 records: err = %v", err)
 	}
 	ok, err := layout.Layout(two, records[:1], layout.Options{Fonts: fonts})
-	if err != nil || len(ok.Pages) != 1 || ok.Pages[0].Copies != 300 {
-		t.Fatalf("300 copies × 1 record: pages=%v err=%v", ok, err)
+	if err != nil || len(ok.Pages) != 1 || ok.Pages[0].Copies != 100 {
+		t.Fatalf("100 copies × 1 record: pages=%v err=%v", ok, err)
 	}
 
 	huge, err := template.Load([]byte(`{"schemaVersion":"1.0","page":{"width":1000,"height":1000},"elements":[]}`))

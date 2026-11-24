@@ -228,14 +228,14 @@
     {
       "name": "copies-at-limit",
       "kind": "copies",
-      "input": "500",
-      "copies": 500,
+      "input": "100",
+      "copies": 100,
       "warnings": []
     },
     {
       "name": "copies-over-limit",
       "kind": "copies",
-      "input": "501",
+      "input": "101",
       "error": "limit-labels",
       "warnings": []
     },

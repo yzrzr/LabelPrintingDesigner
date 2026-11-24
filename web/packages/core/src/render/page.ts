@@ -17,7 +17,7 @@ export interface RenderOptions {
   tzOffsetMinutes?: number;
   /** Include base64 payloads in IR bitmap ops. Default true. */
   irPayloads?: boolean;
-  /** Safety cap on generated labels, including copies (layout-rules §11). Default 500. */
+  /** Safety cap on generated labels, including copies (layout-rules §11). Default 100. */
   maxLabels?: number;
   /** Overrides `printProfile.copies` when > 0. */
   copies?: number;

@@ -121,8 +121,11 @@ func TestEncodeJobWithoutTransport(t *testing.T) {
 	if err != nil || len(w) != 2 || w[0] == "enc" {
 		t.Fatalf("width warning missing: %v %v", w, err)
 	}
-	if _, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 501}}}, EncodeOptions{Registry: reg}); err == nil {
-		t.Fatal("expected the default 500-label limit")
+	if _, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 100}}}, EncodeOptions{Registry: reg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 101}}}, EncodeOptions{Registry: reg}); err == nil {
+		t.Fatal("expected the default 100-label limit")
 	}
 	if _, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 9}}}, EncodeOptions{Registry: reg, MaxLabels: 9}); err != nil {
 		t.Fatal(err)
@@ -167,7 +170,7 @@ func TestDPIMismatchAndNilJob(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "bitmap") {
 		t.Fatalf("nil bitmap err = %v", err)
 	}
-	_, _, err = EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 501}}}, EncodeOptions{Registry: reg})
+	_, _, err = EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 101}}}, EncodeOptions{Registry: reg})
 	if !errors.Is(err, ErrLimitExceeded) {
 		t.Fatalf("limit err = %v", err)
 	}
