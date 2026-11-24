@@ -8,6 +8,10 @@
   "g4-w7.png": "1133557799bbdd",
   "g8-adam7.png": "0011223344556677880d1e2f4051627384951a2b3c4d5e6f8091a22738495a6b7c8d9eaf3445566778899aabbc415263748596a7b8c94e5f708192a3b4c5d6",
   "g8.png": "0001407f80c8feff01407f80c8feff00407f80c8feff00017f80c8feff00014080c8feff0001407fc8feff0001407f80feff0001407f80c8ff0001407f80c8fe",
+  "ga16.png": "fffdffff",
   "pal-oob-plain.png": "ff1dff00bf7fffff001dbfff7f00ff1dffbf007f",
-  "pal-oob.png": "ff1dff00bf7fffff001dbfff7f00ff1dffbf007f"
+  "pal-oob.png": "ff1dff00bf7fffff001dbfff7f00ff1dffbf007f",
+  "rgb-plte.png": "961de202",
+  "rgb16-plte.png": "4d",
+  "rgba16.png": "fd44ff"
 }

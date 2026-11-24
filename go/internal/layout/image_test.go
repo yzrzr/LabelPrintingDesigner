@@ -145,6 +145,30 @@ func pngChunk(typ string, data []byte) []byte {
 	return buf
 }
 
+func TestToGrayNRGBA64UsesHighByte(t *testing.T) {
+	// R16=0x7fff, A16=0x03fc is one of the pixels where NRGBAModel's
+	// premultiply round-trip changes the high byte. Go 1.24.5:
+	// high byte composites to 253, NRGBAModel to 252.
+	example := color.NRGBA64{R: 0x7fff, G: 0x2aaa, B: 0x8000, A: 0x03fc}
+	opaque := color.NRGBA64{R: 0x80ff, G: 0x01ff, B: 0xfe10, A: 0xffff}
+	img := image.NewNRGBA64(image.Rect(0, 0, 3, 1))
+	img.SetNRGBA64(1, 0, example)
+	img.SetNRGBA64(2, 0, opaque)
+	sub := img.SubImage(image.Rect(1, 0, 3, 1)).(*image.NRGBA64)
+	got := toGray(sub)
+	if y := got.GrayAt(0, 0).Y; y != 253 {
+		t.Fatalf("partial 16-bit gray = %d, want 253", y)
+	}
+	via := color.NRGBAModel.Convert(example).(color.NRGBA)
+	if compositeGray(int(via.R), int(via.G), int(via.B), int(via.A)) == got.GrayAt(0, 0).Y {
+		t.Fatal("NRGBAModel round-trip matched the high byte; this sample no longer shows the difference")
+	}
+	wantOpaque := color.NRGBAModel.Convert(opaque).(color.NRGBA)
+	if got.GrayAt(1, 0).Y != compositeGray(int(wantOpaque.R), int(wantOpaque.G), int(wantOpaque.B), int(wantOpaque.A)) {
+		t.Fatalf("opaque 16-bit gray = %d", got.GrayAt(1, 0).Y)
+	}
+}
+
 func quote(s string) string {
 	b, err := json.Marshal(s)
 	if err != nil {
