@@ -377,19 +377,35 @@ func looksLikeSVG(b []byte) bool {
 }
 
 // toGray composites onto white and converts with Y = (299R+587G+114B+500)/1000.
-// Components are read as non-premultiplied NRGBA (layout-rules §9).
+// Samples stay non-premultiplied (layout-rules §9). A 16-bit NRGBA64 image
+// contributes the high byte of each channel. color.NRGBAModel.Convert goes
+// through a premultiply round-trip and can change that byte by 1.
 func toGray(img image.Image) *image.Gray {
 	b := img.Bounds()
 	g := image.NewGray(image.Rect(0, 0, b.Dx(), b.Dy()))
+	if src, ok := img.(*image.NRGBA64); ok {
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			row := (y - b.Min.Y) * g.Stride
+			for x := b.Min.X; x < b.Max.X; x++ {
+				i := src.PixOffset(x, y)
+				g.Pix[row+(x-b.Min.X)] = compositeGray(int(src.Pix[i]), int(src.Pix[i+2]), int(src.Pix[i+4]), int(src.Pix[i+6]))
+			}
+		}
+		return g
+	}
 	for y := b.Min.Y; y < b.Max.Y; y++ {
+		row := (y - b.Min.Y) * g.Stride
 		for x := b.Min.X; x < b.Max.X; x++ {
 			p := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
-			a := int(p.A)
-			r := (int(p.R)*a + 255*(255-a) + 127) / 255
-			gg := (int(p.G)*a + 255*(255-a) + 127) / 255
-			bb := (int(p.B)*a + 255*(255-a) + 127) / 255
-			g.Pix[(y-b.Min.Y)*g.Stride+(x-b.Min.X)] = uint8((299*r + 587*gg + 114*bb + 500) / 1000)
+			g.Pix[row+(x-b.Min.X)] = compositeGray(int(p.R), int(p.G), int(p.B), int(p.A))
 		}
 	}
 	return g
+}
+
+func compositeGray(r, g, b, a int) uint8 {
+	r = (r*a + 255*(255-a) + 127) / 255
+	g = (g*a + 255*(255-a) + 127) / 255
+	b = (b*a + 255*(255-a) + 127) / 255
+	return uint8((299*r + 587*g + 114*b + 500) / 1000)
 }

@@ -32,8 +32,8 @@ function readU32(bytes: Uint8Array, off: number): number {
   return ((bytes[off] << 24) | (bytes[off + 1] << 16) | (bytes[off + 2] << 8) | bytes[off + 3]) >>> 0;
 }
 
-/** Remove colour-management chunks. Other chunks, including their CRCs, stay intact. */
-export function stripPngColorChunks(bytes: Uint8Array): Uint8Array {
+/** Drop PNG chunks whose type `drop` accepts. Other chunks, including their CRCs, stay intact. */
+function stripPngChunks(bytes: Uint8Array, drop: (type: string) => boolean): Uint8Array {
   if (sniffImage(bytes) !== 'image/png') return bytes;
   const parts: Uint8Array[] = [bytes.subarray(0, 8)];
   let off = 8;
@@ -43,7 +43,7 @@ export function stripPngColorChunks(bytes: Uint8Array): Uint8Array {
     const end = off + 12 + len;
     if (end > bytes.length) break;
     const type = String.fromCharCode(bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]);
-    if (PNG_DROP.has(type)) changed = true;
+    if (drop(type)) changed = true;
     else parts.push(bytes.subarray(off, end));
     off = end;
     if (type === 'IEND') break;
@@ -56,6 +56,11 @@ export function stripPngColorChunks(bytes: Uint8Array): Uint8Array {
     p += part.length;
   }
   return out;
+}
+
+/** Remove colour-management chunks. Other chunks, including their CRCs, stay intact. */
+export function stripPngColorChunks(bytes: Uint8Array): Uint8Array {
+  return stripPngChunks(bytes, (type) => PNG_DROP.has(type));
 }
 
 function byteLimitMessage(): string {
@@ -482,9 +487,13 @@ function decodePngBytes(bytes: Uint8Array): GrayImage {
   const info = readPngInfo(bytes);
   const inflated = inflateIdatBounded(info.idat, pngScanlineBytes(info.width, info.height, info.depth, info.channels, info.interlace));
   if (info.depth < 8) return decodeLowBit(info, inflated);
+  // Colour types 2 and 6 may carry a suggested palette. Go ignores it.
+  // fast-png treats any PLTE as indexed and then rejects the pixels.
+  let pngBytes = stripPngColorChunks(bytes);
+  if (info.colorType === 2 || info.colorType === 6) pngBytes = stripPngChunks(pngBytes, (type) => type === 'PLTE');
   let png: DecodedPng;
   try {
-    png = decodePng(stripPngColorChunks(bytes));
+    png = decodePng(pngBytes);
   } catch (e) {
     throw new ImageDecodeError(e instanceof Error ? `PNG 解码失败：${e.message}` : 'PNG 解码失败');
   }
@@ -492,7 +501,7 @@ function decodePngBytes(bytes: Uint8Array): GrayImage {
 }
 
 /** SOF0–SOF15 except DHT, JPG and DAC. Height and width are big-endian, after the sample precision. */
-function jpegDimensions(bytes: Uint8Array): { width: number; height: number } | null {
+export function jpegDimensions(bytes: Uint8Array): { width: number; height: number } | null {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
   let p = 2;
   while (p + 1 < bytes.length) {

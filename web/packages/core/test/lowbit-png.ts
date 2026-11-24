@@ -157,6 +157,70 @@ export function buildLowBitPng(opts: {
   return out;
 }
 
+function channelsFor(colorType: number): number {
+  switch (colorType) {
+    case 0:
+      return 1;
+    case 2:
+      return 3;
+    case 4:
+      return 2;
+    case 6:
+      return 4;
+    default:
+      throw new Error(`unsupported color type ${colorType}`);
+  }
+}
+
+/** 8- or 16-bit gray, gray+alpha, RGB or RGBA. Filter None. Optional PLTE is a suggested palette on truecolor. */
+export function buildChannelPng(opts: {
+  width: number;
+  height: number;
+  depth: 8 | 16;
+  colorType: 0 | 2 | 4 | 6;
+  /** Row-major channel samples. 16-bit values are 0..65535. */
+  samples: number[];
+  palette?: number[][];
+}): Uint8Array {
+  const channels = channelsFor(opts.colorType);
+  if (opts.samples.length !== opts.width * opts.height * channels) throw new Error('sample count does not match the image');
+  const bps = opts.depth === 16 ? 2 : 1;
+  const rowBytes = opts.width * channels * bps;
+  const raw = new Uint8Array(opts.height * (1 + rowBytes));
+  for (let y = 0; y < opts.height; y++) {
+    const row = y * (1 + rowBytes);
+    for (let i = 0; i < opts.width * channels; i++) {
+      const v = opts.samples[y * opts.width * channels + i] ?? 0;
+      const o = row + 1 + i * bps;
+      if (bps === 2) {
+        raw[o] = (v >> 8) & 0xff;
+        raw[o + 1] = v & 0xff;
+      } else raw[o] = v & 0xff;
+    }
+  }
+  const ihdr = new Uint8Array(13);
+  const view = new DataView(ihdr.buffer);
+  view.setUint32(0, opts.width);
+  view.setUint32(4, opts.height);
+  ihdr[8] = opts.depth;
+  ihdr[9] = opts.colorType;
+  const parts: Uint8Array[] = [Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr)];
+  if (opts.palette) {
+    const plte = new Uint8Array(opts.palette.length * 3);
+    opts.palette.forEach((rgb, i) => plte.set(rgb.slice(0, 3), i * 3));
+    parts.push(chunk('PLTE', plte));
+  }
+  parts.push(chunk('IDAT', zlibSync(raw)));
+  parts.push(chunk('IEND', new Uint8Array()));
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
+}
+
 function seq(width: number, height: number, mod: number, at: (x: number, y: number) => number): number[] {
   const samples: number[] = [];
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) samples.push(at(x, y) % mod);
@@ -167,8 +231,9 @@ function seq(width: number, height: number, mod: number, at: (x: number, y: numb
  * PNG samples whose gray pixels are locked by Go `toGray` in
  * `spec/fixtures/image-decode/gray.json`, not by this file.
  * Covers Adam7 and plain layout, every filter, odd widths, a tRNS low byte
- * with a non-zero high byte, an out-of-range gray key, and palette indexes
- * past the palette (with and without a longer tRNS).
+ * with a non-zero high byte, an out-of-range gray key, palette indexes
+ * past the palette (with and without a longer tRNS), 16-bit gray+alpha and
+ * RGBA (including R16=0x7fff, A16=0x03fc), and a suggested PLTE on truecolor.
  */
 export function grayBaselinePngs(): { name: string; bytes: Uint8Array }[] {
   const filters = [0, 1, 2, 3, 4];
@@ -211,6 +276,54 @@ export function grayBaselinePngs(): { name: string; bytes: Uint8Array }[] {
     {
       name: 'g8-adam7.png',
       bytes: buildLowBitPng({ width: 9, height: 7, depth: 8, colorType: 0, samples: seq(9, 7, 256, (x, y) => x * 17 + y * 13), interlace: true, filters }),
+    },
+    {
+      name: 'ga16.png',
+      bytes: buildChannelPng({
+        width: 4,
+        height: 1,
+        depth: 16,
+        colorType: 4,
+        // 0x807f/0x0100 is a gray+alpha pixel whose high byte and Go's old
+        // premultiply round-trip disagree. 0x7fff/0x03fc is the same magnitude
+        // as the RGBA sample below.
+        samples: [0x807f, 0x0100, 0x7fff, 0x03fc, 0xffff, 0xffff, 0x1234, 0x0000],
+      }),
+    },
+    {
+      name: 'rgba16.png',
+      bytes: buildChannelPng({
+        width: 3,
+        height: 1,
+        depth: 16,
+        colorType: 6,
+        samples: [0x7fff, 0x2aaa, 0x8000, 0x03fc, 0x80ff, 0x01ff, 0xfe10, 0xffff, 0x1234, 0x5678, 0x9abc, 0x0000],
+      }),
+    },
+    {
+      name: 'rgb-plte.png',
+      bytes: buildChannelPng({
+        width: 2,
+        height: 2,
+        depth: 8,
+        colorType: 2,
+        samples: [0, 255, 0, 0, 0, 255, 255, 255, 0, 1, 2, 3],
+        palette: [
+          [255, 0, 0],
+          [0, 0, 0],
+        ],
+      }),
+    },
+    {
+      name: 'rgb16-plte.png',
+      bytes: buildChannelPng({
+        width: 1,
+        height: 1,
+        depth: 16,
+        colorType: 2,
+        samples: [0x7fff, 0x2aaa, 0x8000],
+        palette: [[255, 0, 0]],
+      }),
     },
   ];
 }
