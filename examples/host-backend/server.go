@@ -550,12 +550,13 @@ func (s *Server) print(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	limits := label.Limits{MaxLabels: label.DefaultMaxLabels, MaxRowsPerList: 200}
 	ctx := r.Context()
 	res, err := label.Render(t, data, label.Options{
 		Fonts:   s.cfg.Fonts,
 		Copies:  req.Copies,
 		Context: ctx,
-		Limits:  label.Limits{MaxLabels: 500, MaxRowsPerList: 200},
+		Limits:  limits,
 	})
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "render: %v", err)
@@ -590,7 +591,7 @@ func (s *Server) print(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.Labels = labels
-	tspl, encWarnings, err := printer.EncodeJob(s.cfg.Profile, job, printer.EncodeOptions{Registry: s.cfg.Registry})
+	tspl, encWarnings, err := printer.EncodeJob(s.cfg.Profile, job, printer.EncodeOptions{Registry: s.cfg.Registry, MaxLabels: limits.MaxLabels})
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "encode: %v", err)
 		return
@@ -606,7 +607,7 @@ func (s *Server) print(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "%s", err.Error())
 			return
 		}
-		sent, err := s.send(ctx, job, tspl, name)
+		sent, err := s.send(ctx, job, tspl, name, limits.MaxLabels)
 		if err != nil {
 			log.Printf("print send: %v", err)
 			writeJSON(w, http.StatusBadGateway, map[string]any{"error": "打印失败", "result": out})
@@ -634,7 +635,7 @@ func (s *Server) printerName(requested string) (string, error) {
 	return "", fmt.Errorf("printer %q is not allowed", requested)
 }
 
-func (s *Server) send(ctx context.Context, job *printer.Job, tspl []byte, name string) (*sendResult, error) {
+func (s *Server) send(ctx context.Context, job *printer.Job, tspl []byte, name string, maxLabels int) (*sendResult, error) {
 	if name == "" {
 		name = s.cfg.PrinterName
 	}
@@ -657,7 +658,7 @@ func (s *Server) send(ctx context.Context, job *printer.Job, tspl []byte, name s
 		}
 		return &sendResult{Via: "labelprint", Printer: name}, nil
 	}
-	p, err := printer.Open(s.cfg.Profile, printer.Options{Transport: s.cfg.Transport, PrinterName: name, Registry: s.cfg.Registry})
+	p, err := printer.Open(s.cfg.Profile, printer.Options{Transport: s.cfg.Transport, PrinterName: name, Registry: s.cfg.Registry, MaxLabels: maxLabels})
 	if err != nil {
 		return nil, err
 	}

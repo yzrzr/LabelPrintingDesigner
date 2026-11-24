@@ -113,9 +113,14 @@ var (
 	ErrPrinterOffline  = errors.New("printer is offline")
 	ErrUnavailable     = errors.New("transport not available on this platform")
 	// ErrLimitExceeded is wrapped when a job has more labels than the limit.
-	// label.ErrLimitExceeded is this same value.
+	// label.ErrLimitExceeded is this same value. The job is not truncated.
 	ErrLimitExceeded = errors.New("batch limit exceeded")
 )
+
+// DefaultMaxLabels is the per-job label cap, including copies, when
+// Options.MaxLabels or EncodeOptions.MaxLabels is 0 (layout-rules §11).
+// A positive value overrides it. Exceeding the cap returns ErrLimitExceeded.
+const DefaultMaxLabels = 100
 
 // Registry maps languages to encoders and names to transports.
 type Registry struct {
@@ -221,7 +226,7 @@ type Options struct {
 	// PrinterName overrides the profile's printer/queue name.
 	PrinterName string
 	Registry    *Registry
-	// MaxLabels bounds labels per job (default 500).
+	// MaxLabels bounds labels per job (0 = DefaultMaxLabels).
 	MaxLabels int
 	// Log receives one entry per job.
 	Log func(LogEntry)
@@ -243,7 +248,7 @@ func Open(prof *profile.Profile, opt Options) (*Printer, error) {
 		reg = DefaultRegistry
 	}
 	if opt.MaxLabels <= 0 {
-		opt.MaxLabels = 500
+		opt.MaxLabels = DefaultMaxLabels
 	}
 	want := opt.Transport
 	if want == "" {
@@ -343,11 +348,11 @@ type Result struct {
 }
 
 // EncodeOptions configures EncodeJob. The zero value uses DefaultRegistry
-// and the same 500-label limit as Open.
+// and the same DefaultMaxLabels limit as Open.
 type EncodeOptions struct {
 	// Registry selects the encoder (nil = DefaultRegistry).
 	Registry *Registry
-	// MaxLabels bounds labels per job (0 = 500).
+	// MaxLabels bounds labels per job (0 = DefaultMaxLabels).
 	MaxLabels int
 }
 
@@ -382,7 +387,7 @@ func encodeWith(enc Encoder, prof *profile.Profile, job *Job, maxLabels int) ([]
 		return nil, nil, errors.New("printer: job is nil")
 	}
 	if maxLabels <= 0 {
-		maxLabels = 500
+		maxLabels = DefaultMaxLabels
 	}
 	if job.DPI != 0 && prof.DPI != 0 && job.DPI != prof.DPI {
 		return nil, nil, fmt.Errorf("printer: template is %d DPI, profile %s is %d DPI", job.DPI, prof.ID, prof.DPI)
@@ -433,7 +438,7 @@ func (p *Printer) Print(ctx context.Context, job *Job) (*Result, error) {
 	}
 	maxLabels := p.opt.MaxLabels
 	if maxLabels <= 0 {
-		maxLabels = 500
+		maxLabels = DefaultMaxLabels
 	}
 	if n > maxLabels {
 		return nil, fmt.Errorf("printer: job has %d labels, limit is %d: %w", n, maxLabels, ErrLimitExceeded)

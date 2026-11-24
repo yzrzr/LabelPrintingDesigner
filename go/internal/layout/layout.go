@@ -37,7 +37,7 @@ type ImageLoader func(ctx context.Context, src string) ([]byte, error)
 // use the DefaultMax* constants. Mutating a returned DefaultLimits value
 // does not affect later renders.
 type Limits struct {
-	MaxLabels       int // total labels incl. copies; default 500
+	MaxLabels       int // total labels incl. copies; 0 uses DefaultMaxLabels
 	MaxRowsPerList  int // list items per label; default 200
 	MaxImagePixels  int // decoded source pixels; default 4_000_000
 	MaxBitmapPixels int // one page; default 16_777_216
@@ -45,7 +45,7 @@ type Limits struct {
 }
 
 const (
-	DefaultMaxLabels       = 500
+	DefaultMaxLabels       = printer.DefaultMaxLabels
 	DefaultMaxRowsPerList  = 200
 	DefaultMaxImagePixels  = 4_000_000
 	DefaultMaxBitmapPixels = 16_777_216

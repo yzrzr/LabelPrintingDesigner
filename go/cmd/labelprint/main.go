@@ -255,7 +255,7 @@ func (rf *renderFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&rf.fonts, "fonts", "", "字体清单 manifest.json 或其所在目录")
 	fs.StringVar(&rf.now, "now", "", "$now 的值（RFC 3339，缺省为当前时间）")
 	fs.IntVar(&rf.copies, "copies", 0, "每张标签的份数（覆盖模板 printProfile.copies）")
-	fs.IntVar(&rf.maxLabels, "max-labels", 500, "每个作业的最大标签数（含份数，渲染和编码都生效）")
+	fs.IntVar(&rf.maxLabels, "max-labels", label.DefaultMaxLabels, "每个作业的最大标签数（含份数，渲染和编码都生效）")
 	fs.IntVar(&rf.maxRows, "max-rows", 200, "每个列表的最大行数")
 	fs.StringVar(&rf.imageHosts, "allow-image-host", "", "允许下载图片的主机名，逗号分隔；缺省不访问 http(s)")
 	fs.BoolVar(&rf.strictFonts, "strict-fonts", false, "字体缺失或模板指纹不一致时报错而不是回退")

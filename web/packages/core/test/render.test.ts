@@ -223,7 +223,7 @@ describe('primitives', () => {
 
   it('a digit string above MaxLabels is limit-labels, and a literal 1e300 stays one copy', () => {
     const over = createTemplate();
-    over.dataBinding = { copies: '501' };
+    over.dataBinding = { copies: '101' };
     const overOut = renderLabelSync(over, {}, { fonts: reg, now: NOW });
     expect(overOut.pages).toEqual([]);
     expect(overOut.errors[0]?.code).toBe('limit-labels');

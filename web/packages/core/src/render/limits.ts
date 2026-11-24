@@ -1,5 +1,5 @@
 /** layout-rules §11. Shared with the Go SDK defaults. */
-export const MAX_LABELS = 500;
+export const MAX_LABELS = 100;
 export const MAX_LIST_ROWS = 200;
 export const MAX_BITMAP_PIXELS = 16_777_216;
 export const MAX_IMAGE_PIXELS = 4_000_000;

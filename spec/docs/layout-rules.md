@@ -213,7 +213,7 @@
 
 | 限制 | 默认 | 超过时 |
 |---|---|---|
-| 作业标签数 MaxLabels（含每页份数，份数不先夹取） | 500 | 错误 `limit-labels` |
+| 作业标签数 MaxLabels（含每页份数，份数不先夹取） | 100 | 错误 `limit-labels` |
 | 每个列表的行数 MaxRowsPerList | 200 | 错误 `limit-rows` |
 | 单张位图像素数 widthDots × heightDots | 16 777 216 | 错误 `limit-bitmap` |
 | 源图像素数 | 4 000 000，且单边 ≤ 16384 | 错误 `image-too-large` |
