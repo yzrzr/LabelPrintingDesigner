@@ -126,6 +126,84 @@ func TestDiscoverFollowsFontDirSymlink(t *testing.T) {
 	}
 }
 
+func TestDiscoverPrefersListedFileName(t *testing.T) {
+	data := sampleFont(t)
+	dir := t.TempDir()
+	// Walk order would prefer the shorter Droid name ('.' < 'F') and
+	// "Arial Bold.ttf" ('A' < 'a'). The candidate list is the other way.
+	for _, name := range []string{
+		"DroidSansFallback.ttf",
+		"DroidSansFallbackFull.ttf",
+		"Arial Bold.ttf",
+		"arialbd.ttf",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found, err := fontreg.DiscoverSystemFonts([]string{dir}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range found {
+		got[f.Family] = f.FileName
+	}
+	if got["DroidSansFallback"] != "DroidSansFallbackFull.ttf" {
+		t.Fatalf("droid: %q (all %+v)", got["DroidSansFallback"], found)
+	}
+	if got["Arial"] != "arialbd.ttf" {
+		t.Fatalf("arial bold: %q", got["Arial"])
+	}
+
+	early := t.TempDir()
+	later := t.TempDir()
+	if err := os.WriteFile(filepath.Join(early, "DroidSansFallback.ttf"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(later, "DroidSansFallbackFull.ttf"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cands := []fontreg.SystemCandidate{{
+		Files:  []string{"DroidSansFallbackFull.ttf", "DroidSansFallback.ttf"},
+		Family: "DroidSansFallback", DisplayName: "Droid Sans Fallback", Weight: 400,
+	}}
+	found, err = fontreg.DiscoverSystemFonts([]string{early, later}, cands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].FileName != "DroidSansFallback.ttf" || !strings.HasPrefix(found[0].Path, early+string(os.PathSeparator)) {
+		t.Fatalf("earlier dir should win: %+v", found)
+	}
+
+	bad := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bad, "DroidSansFallbackFull.ttf"), []byte("ttcf\x00\x00"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bad, "DroidSansFallback.ttf"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	found, err = fontreg.DiscoverSystemFonts([]string{bad, later}, cands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].FileName != "DroidSansFallback.ttf" {
+		t.Fatalf("rejected preferred name should fall through: %+v", found)
+	}
+
+	onlyBad := t.TempDir()
+	if err := os.WriteFile(filepath.Join(onlyBad, "DroidSansFallbackFull.ttf"), []byte("ttcf\x00\x00"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	found, err = fontreg.DiscoverSystemFonts([]string{onlyBad, later}, cands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].FileName != "DroidSansFallbackFull.ttf" || !strings.HasPrefix(found[0].Path, later+string(os.PathSeparator)) {
+		t.Fatalf("later dir should supply the preferred name: %+v", found)
+	}
+}
+
 func TestSystemFontNotice(t *testing.T) {
 	got := fontreg.SystemFontNotice([]fontreg.SystemFont{
 		{Family: "SimHei", Path: "/fonts/simhei.ttf"},

@@ -362,7 +362,7 @@ Go 侧用同一份字体。[`go/README.md`](../go/README.md) 里是 `fontreg` �
 
 示例后端默认加载仓库根 `fonts/`；若存在 `examples/host-backend/fonts/manifest.json` 再追加（其中有 JetBrains Mono）。对外的 `/api/fonts/manifest.json` 只包含实际加载成功的 face。
 
-这两个目录、`LABELKIT_FONTS` 和程序旁边的 `fonts/` 都找不到时，示例后端改用**它所在那台电脑**上的系统字体，仍然通过 `/api/fonts/manifest.json` 和 `/api/fonts/{套}/{sha256}/{文件}` 把同一份字节交给设计器，预览和打印因此读到同一个文件。只收单个 TTF/OTF，不收 TTC，也不收可变字体。日志里会有一行「使用系统字体 …」。传入 `-fonts` 后只加载指定清单，缺少文件就启动失败，不会改用系统字体。查找顺序和候选文件名见 [`examples/host-backend/README.md`](../examples/host-backend/README.md) 与 [`go/README.md`](../go/README.md)。换一台没有同款字体的机器，排版会不同：字体文件不会被写进模板。
+这两个目录、`LABELKIT_FONTS` 和程序旁边的 `fonts/` 都找不到时，示例后端改用**它所在那台电脑**上的系统字体，仍然通过 `/api/fonts/manifest.json` 和 `/api/fonts/{套}/{sha256}/{文件}` 把同一份字节交给设计器，预览和打印因此读到同一个文件。只收单个 TTF/OTF，不收 WOFF/WOFF2，也不收可变字体。常见中文 TTC（`msyh.ttc`、`simsun.ttc`）不在候选表内。日志里会有一行「使用系统字体 …」。传入 `-fonts` 后只加载指定清单，不会改用系统字体。第一份路径打不开，或一个脸都没加载成功，进程退出；从第二份起，清单能打开但加载失败只记问题。清单在、只是其中某个字体文件缺失时，只要还有别的脸能加载，启动成功。查找顺序和候选文件名见 [`examples/host-backend/README.md`](../examples/host-backend/README.md) 与 [`go/README.md`](../go/README.md)。换一台没有同款字体的机器，排版会不同：字体文件不会被写进模板。
 
 挂载之后换字体调用 `setFonts`，不要改 `fonts-manifest` 属性（见下一节）。`setFonts` 会先清掉已经生效的 `manifest` 和 `manifestUrl`，再套上这次传入的字段。只传 `baseUrl` 或 `verify` 时清单被清掉，界面变成「未配置字体清单」。调用时要带上 `manifest` 或 `manifestUrl`，例如 `setFonts({ manifestUrl, baseUrl })`。`whenFontsReady()` 等到加载结束或失败。`getFontStatus()` 返回每个 face 的状态和当前模板的字体问题。`openFontManager()` 打开字体面板。
 

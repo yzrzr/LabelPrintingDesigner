@@ -28,10 +28,11 @@ const maxSystemFontBytes = 32 << 20
 // systemFontLicense is stored on every face discovered from the OS.
 const systemFontLicense = "本机系统字体（仅 TTF/OTF）。文件留在运行本程序的电脑上，不会随模板复制；商用前请确认该字体的授权。"
 
-// SystemCandidate is one static TTF/OTF file name to look for.
-// Files are base names matched without regard to case. The first readable
-// static font wins; later directories are consulted only when earlier
-// matches are missing, TTC, variable, or not a font.
+// SystemCandidate is one static TTF/OTF face to look for.
+// Files are base names matched without regard to case, in preference order.
+// The first name that yields a readable static font wins; a later name is
+// used only when every earlier name is missing, TTC, WOFF, variable, or not
+// a font. An earlier directory wins over any name in a later directory.
 type SystemCandidate struct {
 	Files       []string
 	Family      string
@@ -153,8 +154,11 @@ func fontDirs(goos, windir, systemRoot, home, xdg, localAppData string) []string
 // TTF/OTF files it could read. dirs == nil uses SystemFontDirs; an empty
 // slice searches nowhere. candidates == nil uses DefaultSystemCandidates;
 // an empty slice returns no fonts. A directory that does not exist is
-// skipped. TTC (ttcf), WOFF and variable fonts (fvar) are skipped. The
-// result is safe to pass to SystemFontManifest and RegisterSystemFonts.
+// skipped. Within one directory, each candidate tries Files from left to
+// right and keeps the first name that is a static TTF/OTF; directory walk
+// order does not choose among those names. An earlier directory still wins
+// over a later one. TTC (ttcf), WOFF and variable fonts (fvar) are skipped.
+// The result is safe to pass to SystemFontManifest and RegisterSystemFonts.
 func DiscoverSystemFonts(dirs []string, candidates []SystemCandidate) ([]SystemFont, error) {
 	if dirs == nil {
 		dirs = SystemFontDirs()
@@ -176,28 +180,32 @@ func DiscoverSystemFonts(dirs []string, candidates []SystemCandidate) ([]SystemF
 		if dir == "" || filled == len(candidates) {
 			continue
 		}
+		hits := map[string][]string{}
 		walkErr := walkFontDir(dir, func(p string, d fs.DirEntry, walkErr error) error {
-			if filled == len(candidates) {
-				return fs.SkipAll
-			}
 			if walkErr != nil || d == nil || d.IsDir() {
 				return nil
 			}
-			idx, hit := index[strings.ToLower(d.Name())]
-			if !hit || ok[idx] {
+			key := strings.ToLower(d.Name())
+			if _, want := index[key]; !want {
 				return nil
 			}
-			font, accept := acceptSystemFont(p, candidates[idx])
-			if !accept {
-				return nil
-			}
-			found[idx] = font
-			ok[idx] = true
-			filled++
+			hits[key] = append(hits[key], p)
 			return nil
 		})
 		if walkErr != nil {
 			return nil, fmt.Errorf("fontreg: %s: %w", dir, walkErr)
+		}
+		for i, c := range candidates {
+			if ok[i] {
+				continue
+			}
+			font, accept := firstListedFont(hits, c)
+			if !accept {
+				continue
+			}
+			found[i] = font
+			ok[i] = true
+			filled++
 		}
 	}
 	out := make([]SystemFont, 0, filled)
@@ -207,6 +215,21 @@ func DiscoverSystemFonts(dirs []string, candidates []SystemCandidate) ([]SystemF
 		}
 	}
 	return out, nil
+}
+
+// firstListedFont returns the first Files entry that has an acceptable file
+// in hits. Paths for one name stay in walk order; a rejected file does not
+// hide a later acceptable file of the same name, and does not outrank the
+// next listed name.
+func firstListedFont(hits map[string][]string, c SystemCandidate) (SystemFont, bool) {
+	for _, name := range c.Files {
+		for _, p := range hits[strings.ToLower(name)] {
+			if font, ok := acceptSystemFont(p, c); ok {
+				return font, true
+			}
+		}
+	}
+	return SystemFont{}, false
 }
 
 // walkFontDir walks dir, following a symlink at the root. Nested directory

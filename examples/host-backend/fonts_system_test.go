@@ -235,6 +235,71 @@ func TestSystemFontsAreServedAndPrintedFromTheSameFile(t *testing.T) {
 	}
 }
 
+func TestServedFontRejectsNonRegularAndOversize(t *testing.T) {
+	data := readJetBrains(t, "JetBrainsMono-Regular.ttf")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "simhei.ttf")
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reg, sets, _, err := loadSystemFonts([]string{dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts, _ := newTestServerCfg(t, Config{Fonts: reg, FontSets: sets})
+	var m fontManifest
+	if code := do(t, "GET", ts.URL+"/api/fonts/manifest.json", nil, &m); code != 200 || len(m.Fonts) != 1 || len(m.Fonts[0].Faces) != 1 {
+		t.Fatalf("manifest %d %+v", code, m)
+	}
+	fontURL := ts.URL + m.Fonts[0].Faces[0].URL
+	res, err := authGet(t, fontURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != 200 || !bytes.Equal(body, data) {
+		t.Fatalf("before replace: %d len %d", res.StatusCode, len(body))
+	}
+
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/dev/null", path); err != nil {
+		t.Fatal(err)
+	}
+	res, err = authGet(t, fontURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if res.StatusCode != 404 || len(body) > 1024 || bytes.Contains(body, data[:8]) {
+		t.Fatalf("device symlink: %d %q", res.StatusCode, body)
+	}
+
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(maxServedFontBytes + 1); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	res, err = authGet(t, fontURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if res.StatusCode != 404 || len(body) > 1024 {
+		t.Fatalf("oversize: %d len %d", res.StatusCode, len(body))
+	}
+}
+
 func readJetBrains(t *testing.T, name string) []byte {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("fonts", name))

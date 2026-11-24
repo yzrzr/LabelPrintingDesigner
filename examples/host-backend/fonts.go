@@ -20,6 +20,10 @@ import (
 	"github.com/yzrzr/LabelPrintingDesigner/go/fontreg"
 )
 
+// maxServedFontBytes is the same ceiling DiscoverSystemFonts uses (32 MiB).
+// A request refuses anything larger, or a path that is no longer a regular file.
+const maxServedFontBytes = 32 << 20
+
 // FontSet is one font directory and the faces actually registered from it.
 type FontSet struct {
 	Dir   string
@@ -324,13 +328,7 @@ func (s *Server) fontFileHandler(w http.ResponseWriter, r *http.Request) {
 	if path == "" {
 		path = filepath.Join(s.cfg.FontSets[i].Dir, file.Name)
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer f.Close()
-	data, err := io.ReadAll(f)
+	data, err := readServedFont(path)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -343,6 +341,32 @@ func (s *Server) fontFileHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", fontContentType(file))
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
+}
+
+// readServedFont reads a registered font again at request time.
+// Non-regular files and files over maxServedFontBytes are refused, including
+// a path replaced with a device or a larger file after startup.
+func readServedFont(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > maxServedFontBytes {
+		return nil, errors.New("font file rejected")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxServedFontBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxServedFontBytes {
+		return nil, errors.New("font file rejected")
+	}
+	return data, nil
 }
 
 func fontContentType(f FontFile) string {
