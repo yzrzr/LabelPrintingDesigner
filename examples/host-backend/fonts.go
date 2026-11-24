@@ -28,9 +28,12 @@ type FontSet struct {
 }
 
 // FontFile is a font file the registry loaded (keyed by the file's sha256).
+// Path, when set, is the absolute file to serve (system fonts). Otherwise
+// the file is Dir/Name.
 type FontFile struct {
 	Name   string
 	Format string
+	Path   string
 }
 
 type familyExtra struct {
@@ -109,6 +112,38 @@ func LoadFonts(paths []string) (*fontreg.Registry, []FontSet, error) {
 		sets = append(sets, set)
 	}
 	return reg, sets, nil
+}
+
+// loadSystemFonts registers static TTF/OTF files discovered in dirs and
+// returns one FontSet that serves those absolute paths. dirs is passed
+// through to fontreg.DiscoverSystemFonts (nil uses the OS directories).
+func loadSystemFonts(dirs []string) (*fontreg.Registry, []FontSet, string, error) {
+	found, err := fontreg.DiscoverSystemFonts(dirs, nil)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if len(found) == 0 {
+		return nil, nil, "", errors.New("找不到字体目录，系统字体目录里也没有可用的 TTF/OTF；请用 -fonts 指定 fonts/manifest.json")
+	}
+	reg := fontreg.New()
+	if err := reg.RegisterSystemFonts(found); err != nil {
+		return nil, nil, "", err
+	}
+	set := FontSet{Files: map[string]FontFile{}, Extra: map[string]familyExtra{}}
+	for _, f := range found {
+		fam := reg.Family(f.Family)
+		if fam == nil {
+			continue
+		}
+		italic := f.Style == "italic"
+		for _, face := range fam.Faces {
+			if face.Weight == f.Weight && face.Italic == italic {
+				set.Files[face.SHA256] = FontFile{Name: f.FileName, Format: f.Format, Path: f.Path}
+			}
+		}
+		set.Extra[f.Family] = familyExtra{License: f.License}
+	}
+	return reg, []FontSet{set}, fontreg.SystemFontNotice(found), nil
 }
 
 // filterFaces drops url-only faces and variable fonts. Missing files stay in the
@@ -285,7 +320,11 @@ func (s *Server) fontFileHandler(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	f, err := os.Open(filepath.Join(s.cfg.FontSets[i].Dir, file.Name))
+	path := file.Path
+	if path == "" {
+		path = filepath.Join(s.cfg.FontSets[i].Dir, file.Name)
+	}
+	f, err := os.Open(path)
 	if err != nil {
 		http.NotFound(w, r)
 		return

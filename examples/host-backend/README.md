@@ -19,3 +19,18 @@ go run . -addr 127.0.0.1:8090 -data ./data
 - 长度短于 32 字节（按 Go 的字符串字节数，不是字符数）
 
 至少 32 字节、且不是 `dev-token` 的 `-token` 或 `HOST_TOKEN` 才能在非回环地址上启动。回环上的默认 `dev-token` 不能原样拿到非回环地址上继续用。
+
+## 字体
+
+未传 `-fonts` 时：
+
+1. 从工作目录的**上级**往上，找到的第一份 `fonts/manifest.json`。在仓库里这是根目录的思源黑体。当前目录自己的 `fonts/` 不算这一步。
+2. 若当前目录还有 `fonts/manifest.json`，再追加一份。本目录的 JetBrains Mono 就是这样叠在思源黑体后面的。
+3. 第 1、2 步都没有时，才看环境变量 `LABELKIT_FONTS`（清单文件或目录），然后是程序旁边的 `fonts/manifest.json`。
+4. 还是没有，才用本机系统字体，并在日志里写一行「使用系统字体 …」。
+
+只用单个 TTF/OTF。TTC（包括常见的微软雅黑 `msyh.ttc`、宋体 `simsun.ttc`）和可变字体不会加载。Windows 查 `%WINDIR%\Fonts`（以及每用户字体目录）；macOS 和 Linux 还会查各自常见的字体目录，方便在开发机上跑起来。候选文件名见 [`go/README.md`](../../go/README.md)。单个文件超过 32MB 的会跳过。
+
+这些系统字体仍走原来的 `GET /api/fonts/manifest.json` 和 `GET /api/fonts/{套}/{sha256}/{文件}`。设计器预览和这份后端的打印读同一份字节。文件只在运行后端的那台电脑上，不会写进模板；换一台没有同款字体的机器，排版会不同。
+
+`-fonts` 可以重复。一旦传入，就只加载这些清单（第一个决定默认字体族）。路径不存在则进程退出，不用系统字体。

@@ -64,6 +64,7 @@ r, err := p.Print(ctx, res.Job("订单 SO123"))        // r.JobID 为 spooler �
 - 错误判断：`errors.Is(err, printer.ErrPrinterNotFound | ErrPrinterOffline | ErrUnavailable)`。
 - 新机型：写一份配置档 JSON（`printers/profile.schema.json`）；新指令语言实现 `printer.Encoder` 并 `RegisterEncoder`；新发送方式实现 `printer.Transport` 并 `RegisterTransport`。
 - 字体：SDK 不内嵌字体，字体清单路径由调用方传入，加载时按 `font-manifest-1.0.json` 校验。模板中的 family 找不到时按 `fallback` → 默认字体回退并告警，`FontStrict` 模式下报错。清单指纹与文件不一致时记录 `fingerprint` 问题并继续使用该文件，**不**因此触发 `FontStrict`。`FontStrict` 拒绝的是：请求的 family 必须回退，或模板 `fonts` 里记录的 sha256 与实际文件不一致。TTC（`ttcf`）和 `collectionIndex ≠ 0` 在 1.0 中拒绝。
+- 系统字体：`fontreg.DiscoverSystemFonts(dirs, nil)` 在目录里按候选文件名找静态 TTF/OTF，计算 sha256，得到一份等价于 font-manifest 1.0 的清单；`RegisterSystemFonts` 把它们注册进 `Registry`。`dirs == nil` 时用 `SystemFontDirs()`（Windows 为 `%WINDIR%\Fonts`，并在设置了 `LOCALAPPDATA` 时加上每用户字体目录；macOS / Linux 还会查常见字体目录，方便开发）。传入空切片则不搜索。TTC、WOFF、带 `fvar` 的可变字体、以及超过 32MB 的文件都不会收。`label.Render` 不会自己去翻系统字体；只有 `labelprint` 和 `examples/host-backend` 在下面的查找都失败时才调用它。指定了清单路径时行为与以前相同。
 - 外部图片：默认不下载。宿主用 `label.HTTPImageLoader` 时必须给出 `AllowedHosts`；拨号阶段拒绝回环、私网和链路本地地址。`labelprint` 只有带 `--allow-image-host` 才访问 http(s)，本地路径限制在模板目录或测试包内。
 - `printer.EncodeJob` 与 `Printer.Encode` 使用同一套标签数上限和打印宽度检查。没有 `lp` / winspool 的机器用 `EncodeJob` 生成指令。直接调用 `tspl.Encode` 不检查这份业务上限：单页份数只要能放进 32 位整数（最大 `math.MaxInt32`）就会写成 `PRINT 1,n`。宿主应使用 `printer.EncodeJob` 或 `Printer.Print`。不把默认的 100 写进 `tspl.Encode`，是因为 `EncodeJob` 允许调用方把 `MaxLabels` 设得更高，而 `Encode` 的签名没有上限参数。
 
@@ -88,8 +89,29 @@ labelprint calib  --out dir
 - Windows 走 `winspool-raw`；macOS/Linux 走 `cups-lp`（`lp -o raw`）。`--printer` 缺省取配置档的打印机名，并在本机打印机/队列中做忽略大小写与标点的匹配（CUPS 队列名如 `_4BARCODE_3B_T362U`）。
 - 设计器导出的测试包（`.test-bundle.zip`）可以用 `--bundle` 给出，也可以直接给 `--template`；包内的 `data.json` 作为数据，`--data` 可覆盖；模板中的相对图片路径先在包内查找。
 - `--invert`、`--offset-x`、`--offset-y` 临时覆盖配置档的极性与原点偏移（实机校准用）。
-- 字体查找顺序：`--fonts` → 环境变量 `LABELKIT_FONTS` → 程序旁的 `fonts/` → 当前目录及上级的 `fonts/` → 内嵌字体（`-tags embedfonts`）。
-- 发布构建：仓库根目录运行 `scripts/build-labelprint [版本]`，产物在 `go/dist/`（内嵌思源黑体，约 24MB）。
+- 字体查找顺序：`--fonts` → 环境变量 `LABELKIT_FONTS` → 程序旁的 `fonts/` → 当前目录及上级的 `fonts/` → 内嵌字体（`-tags embedfonts`）→ 本机系统字体。
+- 只有前面几项都找不到文件时才会用系统字体。`--fonts` 写了路径但文件不存在时直接报错，不会改去用系统字体。内嵌字体优先于系统字体。用到系统字体时向标准错误打印一行「使用系统字体 …」，括号里是这台电脑上的文件路径。这些文件只存在于运行 `labelprint` 的那台机器上；设计器要和打印用同一份字节，需要由本机后端把文件供出去（见 `examples/host-backend`）。只认单个 TTF/OTF，不认 TTC。
+- 发布构建：仓库根目录运行 `scripts/build-labelprint [版本]`，产物在 `go/dist/`（内嵌思源黑体，约 24MB）。内嵌构建不会再用系统字体。
+
+候选文件名（大小写不敏感，按此顺序，先找到的族作为默认字体；没有的名字直接跳过）：
+
+| 族 | 显示名 | 文件 |
+|---|---|---|
+| `SimHei` | 黑体 | `simhei.ttf`（400） |
+| `DengXian` | 等线 | `Deng.ttf`（400）、`Dengb.ttf`（700）、`Dengl.ttf`（300） |
+| `MicrosoftYaHei` | 微软雅黑 | `msyh.ttf` / `msyhbd.ttf` / `msyhl.ttf`。常见的 `msyh.ttc` 不会用 |
+| `KaiTi` | 楷体 | `simkai.ttf` |
+| `FangSong` | 仿宋 | `simfang.ttf` |
+| `NotoSansSC` | Noto Sans SC | `NotoSansSC-Regular.otf` / `.ttf`，`NotoSansSC-Bold.otf` / `.ttf` |
+| `SourceHanSansSC` | 思源黑体 | `SourceHanSansCN-Regular.otf`、`SourceHanSansSC-Regular.otf` 及对应的 Bold |
+| `DroidSansFallback` | Droid Sans Fallback | `DroidSansFallbackFull.ttf`、`DroidSansFallback.ttf` |
+| `ArialUnicode` | Arial Unicode MS | `Arial Unicode.ttf`、`Arial Unicode MS.ttf` |
+| `Arial` | Arial | `arial.ttf`、`arialbd.ttf`、`ariali.ttf`、`arialbi.ttf`，以及 macOS 的 `Arial Bold.ttf`、`Arial Italic.ttf`、`Arial Bold Italic.ttf` |
+| `LiberationSans` | Liberation Sans | `LiberationSans-Regular.ttf`、`LiberationSans-Bold.ttf`、`LiberationSans-Italic.ttf`、`LiberationSans-BoldItalic.ttf` |
+| `NotoSans` | Noto Sans | `NotoSans-Regular.ttf`、`NotoSans-Bold.ttf`、`NotoSans-Italic.ttf`、`NotoSans-BoldItalic.ttf` |
+| `DejaVuSans` | DejaVu Sans | `DejaVuSans.ttf`、`DejaVuSans-Bold.ttf`、`DejaVuSans-Oblique.ttf`、`DejaVuSans-BoldOblique.ttf` |
+
+默认族不是拉丁字体时，回退链会再指向上面表里实际找到的第一个拉丁族（Arial → Liberation Sans → Noto Sans → DejaVu Sans）。宋体 `simsun.ttc` 之类的字体集合不在表内。
 
 ## 测试
 
