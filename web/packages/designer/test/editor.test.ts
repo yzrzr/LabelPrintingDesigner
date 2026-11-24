@@ -391,6 +391,42 @@ describe('import / export', () => {
     await vi.waitFor(() => expect(ed.ui.dialog).toBeNull());
   });
 
+  it('keeps a dequeued dialog when the choice handler shows another after awaiting', async () => {
+    const ed = editor();
+    const pending = ed
+      .chooseDialog('选择', '请选择', [{ id: 'ok', label: '确定', primary: true }])
+      .then(async (id) => {
+        await Promise.resolve();
+        ed.showDialog('稍后', '选择之后');
+        return id;
+      });
+    ed.showDialog('排队', '应保留', ['细节']);
+    ed.closeDialog('ok');
+    expect(await pending).toBe('ok');
+    expect(ed.ui.dialog?.title).toBe('稍后');
+    ed.closeDialog();
+    await vi.waitFor(() => expect(ed.ui.dialog?.title).toBe('排队'));
+    expect(ed.ui.dialog?.message).toBe('应保留');
+    expect(ed.ui.dialog?.details).toEqual(['细节']);
+  });
+
+  it('drops queued dialogs on destroy and does not resolve the open choice', async () => {
+    const ed = editor();
+    let settled = false;
+    void ed.chooseDialog('选择', '请选择', [{ id: 'ok', label: '确定' }]).then(() => {
+      settled = true;
+    });
+    ed.showDialog('排队', 'a');
+    ed.showDialog('再一个', 'b');
+    ed.discardDialogQueue();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(ed.ui.dialog?.title).toBe('选择');
+    ed.closeDialog('ok');
+    await vi.waitFor(() => expect(ed.ui.dialog).toBeNull());
+    expect(settled).toBe(true);
+  });
+
   it('stores an uploaded JPEG as a PNG asset', async () => {
     const jpg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRQBAwQEBQQFCQUFCRQNCw0UFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFP/AABEIAAIAAgMBEQACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AP1ToA//2Q==', 'base64');
     const asset = await readImageAsset(new File([jpg], 'photo.jpg', { type: 'image/jpeg' }));

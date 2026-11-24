@@ -31,3 +31,38 @@ for (const name of names) {
     expect(errors).toEqual([]);
   });
 }
+
+test('jpeg notice paints under a tall dialog', async ({ page }) => {
+  await openDesigner(page, 'fixture=image-decode');
+  await expect(page.getByTestId('notice')).toBeVisible();
+  await page.evaluate(() => {
+    const ed = (window as unknown as { designer: { editor: { showDialog(title: string, message: string, details: string[]): void } } }).designer.editor;
+    ed.showDialog(
+      '导入完成',
+      '模板已导入，请检查以下事项：',
+      Array.from({ length: 48 }, (_, i) => `缺少变量：order.field${i}（当前系统未定义，打印时为空）`),
+    );
+  });
+  const probe = await page.getByTestId('dialog-ok').evaluate((button) => {
+    const root = button.getRootNode() as ShadowRoot;
+    const notice = root.querySelector('[data-testid="notice"]') as HTMLElement | null;
+    const backdrop = button.closest('.ld-modal-backdrop') as HTMLElement | null;
+    if (!notice || !backdrop) return { error: 'missing notice or backdrop' };
+    notice.style.pointerEvents = 'auto';
+    const nb = notice.getBoundingClientRect();
+    const bb = button.getBoundingClientRect();
+    const x = bb.left + bb.width / 2;
+    const y = bb.top + 1;
+    const overlaps = y >= nb.top && y <= nb.bottom && x >= nb.left && x <= nb.right;
+    const hit = root.elementFromPoint(x, y);
+    const hitTestId = hit?.getAttribute('data-testid') ?? hit?.closest('[data-testid]')?.getAttribute('data-testid') ?? null;
+    return {
+      overlaps,
+      hitTestId,
+      zNotice: Number(getComputedStyle(notice).zIndex),
+      zModal: Number(getComputedStyle(backdrop).zIndex),
+    };
+  });
+  expect(probe, JSON.stringify(probe)).toMatchObject({ overlaps: true, hitTestId: 'dialog-ok' });
+  expect(probe.zModal).toBeGreaterThan(probe.zNotice);
+});

@@ -374,6 +374,8 @@ export class Editor {
   private dialogWait: ((id: string) => void) | null = null;
   /** Ordinary dialogs requested while a choice dialog is open. */
   private dialogQueue: { title: string; message: string; details?: string[] }[] = [];
+  /** The dialog on screen was shifted off `dialogQueue` and must be put back if a later showDialog covers it. */
+  private dialogFromQueue = false;
   private dialogFlushQueued = false;
   fitSoon() {
     if (this.fitPending) return;
@@ -1424,6 +1426,9 @@ export class Editor {
       this.dialogQueue.push({ title, message, details });
       return;
     }
+    // A choice handler may await before calling showDialog. By then the flush has already
+    // displayed the next queued dialog; put it back so this dialog can go first.
+    this.rememberShownQueueDialog();
     this.ui.dialog = { title, message, details };
   }
 
@@ -1434,6 +1439,7 @@ export class Editor {
       this.dialogWait = null;
       wait('cancel');
     }
+    this.rememberShownQueueDialog();
     return new Promise((resolve) => {
       this.dialogWait = resolve;
       this.ui.dialog = { title, message, details, actions };
@@ -1443,9 +1449,24 @@ export class Editor {
   closeDialog(id = 'ok') {
     const wait = this.dialogWait;
     this.dialogWait = null;
+    this.dialogFromQueue = false;
     this.ui.dialog = null;
     wait?.(id);
     this.scheduleDialogFlush();
+  }
+
+  /** Drop queued dialogs. Does not resolve a choice that is still open. Called from `destroy()`. */
+  discardDialogQueue() {
+    this.dialogQueue.length = 0;
+    this.dialogFromQueue = false;
+  }
+
+  /** A dialog taken off the queue is showing; a replacement must not lose it. */
+  private rememberShownQueueDialog() {
+    if (!this.dialogFromQueue || !this.ui.dialog) return;
+    const { title, message, details } = this.ui.dialog;
+    this.dialogQueue.unshift({ title, message, details });
+    this.dialogFromQueue = false;
   }
 
   /** Show the next queued dialog only once the choice (and any dialog it opened) has closed. */
@@ -1456,6 +1477,7 @@ export class Editor {
       this.dialogFlushQueued = false;
       if (this.dialogWait || this.ui.dialog || !this.dialogQueue.length) return;
       const next = this.dialogQueue.shift()!;
+      this.dialogFromQueue = true;
       this.ui.dialog = next;
     });
   }

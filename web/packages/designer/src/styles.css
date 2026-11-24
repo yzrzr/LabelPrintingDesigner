@@ -1294,9 +1294,10 @@
 }
 
 /* ---------------------------------------------------------------- toast */
+/* No z-index, opacity, transform, or filter here: those would trap the notice
+   in one stacking context and paint it above modal backdrops (z-index 80). */
 .ld-overlay-stack {
   position: absolute;
-  z-index: 90;
   left: 0;
   right: 0;
   bottom: 56px;
@@ -1308,6 +1309,8 @@
 }
 
 .ld-toast {
+  position: relative;
+  z-index: 90;
   max-width: min(640px, calc(100% - 24px));
   padding: 10px 16px;
   border-radius: 8px;
@@ -1318,6 +1321,8 @@
 }
 
 .ld-notice {
+  position: relative;
+  z-index: 70;
   display: flex;
   align-items: flex-start;
   gap: 12px;

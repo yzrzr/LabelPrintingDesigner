@@ -133,6 +133,7 @@ export class LabelDesignerElement extends HTMLElement {
           sampleData: this.mounted.editor.hostData.value,
         };
       }
+      this.mounted.editor.discardDialogQueue();
       this.mounted.editor.events.off();
       this.mounted.unmount();
       this.mounted = null;
