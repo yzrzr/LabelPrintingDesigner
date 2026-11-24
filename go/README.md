@@ -65,7 +65,13 @@ r, err := p.Print(ctx, res.Job("订单 SO123"))        // r.JobID 为 spooler �
 - 新机型：写一份配置档 JSON（`printers/profile.schema.json`）；新指令语言实现 `printer.Encoder` 并 `RegisterEncoder`；新发送方式实现 `printer.Transport` 并 `RegisterTransport`。
 - 字体：SDK 不内嵌字体，字体清单路径由调用方传入，加载时按 `font-manifest-1.0.json` 校验。模板中的 family 找不到时按 `fallback` → 默认字体回退并告警，`FontStrict` 模式下报错。清单指纹与文件不一致时记录 `fingerprint` 问题并继续使用该文件，**不**因此触发 `FontStrict`。`FontStrict` 拒绝的是：请求的 family 必须回退，或模板 `fonts` 里记录的 sha256 与实际文件不一致。TTC（`ttcf`）和 `collectionIndex ≠ 0` 在 1.0 中拒绝。
 - 外部图片：默认不下载。宿主用 `label.HTTPImageLoader` 时必须给出 `AllowedHosts`；拨号阶段拒绝回环、私网和链路本地地址。`labelprint` 只有带 `--allow-image-host` 才访问 http(s)，本地路径限制在模板目录或测试包内。
-- `printer.EncodeJob` 与 `Printer.Encode` 使用同一套标签数上限和打印宽度检查。没有 `lp` / winspool 的机器用 `EncodeJob` 生成指令。
+- `printer.EncodeJob` 与 `Printer.Encode` 使用同一套标签数上限和打印宽度检查。没有 `lp` / winspool 的机器用 `EncodeJob` 生成指令。直接调用 `tspl.Encode` 不检查这份业务上限：单页份数只要能放进 32 位整数（最大 `math.MaxInt32`）就会写成 `PRINT 1,n`。宿主应使用 `printer.EncodeJob` 或 `Printer.Print`。不把默认的 100 写进 `tspl.Encode`，是因为 `EncodeJob` 允许调用方把 `MaxLabels` 设得更高，而 `Encode` 的签名没有上限参数。
+
+## v1 前已定稿的 API
+
+`go.mod` 仍是 v0，仓库还没有 v1 tag。下面这条对外签名在打 v1 tag 之前定稿，v1 保持这个形态：
+
+- `(*printer.Job).Labels() (int, error)`。它曾经只返回 `int`，这是不兼容的对外变更。份数按 int64 累加，合计放不进 `int` 时返回 `0` 和包装了 `printer.ErrLimitExceeded` 的错误，避免回绕成负数后穿过上限检查。调用方必须处理这个错误。`printer.EncodeJob`、`Printer.Print`、`Printer.Encode` 和 `tspl.Encode` 已经按这个签名调用。
 
 ## labelprint
 

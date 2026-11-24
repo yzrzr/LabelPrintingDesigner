@@ -140,6 +140,21 @@ func Settings(job *printer.Job, prof *profile.Profile) (Setup, []string) {
 // Encode builds the TSPL job: setup once, then CLS / BITMAP / PRINT 1,n per
 // label. The profile's originOffsetDots shifts the bitmap; negative offsets
 // crop the left/top edge.
+//
+// Encode does not apply the business label cap. printer.DefaultMaxLabels, and
+// the MaxLabels field of printer.Options or printer.EncodeOptions, are
+// enforced by printer.EncodeJob, Printer.Encode and Printer.Print. A direct
+// call encodes any per-page copy count that fits in an int32, including
+// math.MaxInt32, as PRINT 1,n. Hosts should use printer.EncodeJob or
+// Printer.Print.
+//
+// A per-page count above math.MaxInt32, and a page total that does not fit in
+// int, still returns an error wrapping printer.ErrLimitExceeded. The int32
+// bound only keeps PRINT from carrying a quantity that does not fit in 32
+// bits; it is not MaxLabels. Checking DefaultMaxLabels inside Encode would
+// reject jobs EncodeJob accepts when the caller sets MaxLabels above the
+// default: this signature has no limit argument, and EncodeJob applies the
+// caller's limit before it calls the encoder.
 func Encode(job *printer.Job, prof *profile.Profile) ([]byte, []string, error) {
 	if job == nil {
 		return nil, nil, errors.New("tspl: job is nil")
@@ -166,10 +181,10 @@ func Encode(job *printer.Job, prof *profile.Profile) ([]byte, []string, error) {
 		if copies < 1 {
 			copies = 1
 		}
-		// Above MaxInt32 the PRINT count is not a bounded label quantity.
-		// Reject it here so a direct Encode call cannot emit a wrapped value.
+		// Wire-format guard only: PRINT 1,n must fit in 32 bits. This is not
+		// printer.DefaultMaxLabels; Encode does not apply that business cap.
 		if copies > math.MaxInt32 {
-			return nil, nil, fmt.Errorf("tspl: copies %d exceeds limit-labels: %w", copies, printer.ErrLimitExceeded)
+			return nil, nil, fmt.Errorf("tspl: copies %d does not fit in a 32-bit PRINT count: %w", copies, printer.ErrLimitExceeded)
 		}
 	}
 	if job.WidthMm <= 0 || job.HeightMm <= 0 {
