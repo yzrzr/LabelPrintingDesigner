@@ -238,6 +238,36 @@ describe('primitives', () => {
     expect(litOut.warnings.map((w) => w.code)).toEqual(['copies-invalid']);
   });
 
+  it('a host can raise maxLabels above 100, and 0, negative or NaN stay at the default', () => {
+    const raised = createTemplate();
+    raised.dataBinding = { copies: '101' };
+    const ok = renderLabelSync(raised, {}, { fonts: reg, now: NOW, maxLabels: 150 });
+    expect(ok.errors).toEqual([]);
+    expect(ok.pages).toHaveLength(1);
+    expect(ok.pages[0]?.copies).toBe(101);
+
+    const over = createTemplate();
+    over.dataBinding = { copies: '151' };
+    const bad = renderLabelSync(over, {}, { fonts: reg, now: NOW, maxLabels: 150 });
+    expect(bad.pages).toEqual([]);
+    expect(bad.errors[0]?.code).toBe('limit-labels');
+
+    for (const maxLabels of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, 1.5]) {
+      const at = createTemplate();
+      at.dataBinding = { copies: '100' };
+      const allowed = renderLabelSync(at, {}, { fonts: reg, now: NOW, maxLabels });
+      expect(allowed.errors, String(maxLabels)).toEqual([]);
+      expect(allowed.pages, String(maxLabels)).toHaveLength(1);
+      expect(allowed.pages[0]?.copies, String(maxLabels)).toBe(100);
+
+      const tooMany = createTemplate();
+      tooMany.dataBinding = { copies: '101' };
+      const rejected = renderLabelSync(tooMany, {}, { fonts: reg, now: NOW, maxLabels });
+      expect(rejected.pages, String(maxLabels)).toEqual([]);
+      expect(rejected.errors[0]?.code, String(maxLabels)).toBe('limit-labels');
+    }
+  });
+
   it('a list with more than 200 rows fails the job', () => {
     const el = createElement('list', { x: 1, y: 1 }, new Set());
     const t = createTemplate();

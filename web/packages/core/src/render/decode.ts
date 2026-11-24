@@ -32,6 +32,16 @@ function readU32(bytes: Uint8Array, off: number): number {
   return ((bytes[off] << 24) | (bytes[off + 1] << 16) | (bytes[off + 2] << 8) | bytes[off + 3]) >>> 0;
 }
 
+/** PNG CRC-32 (IEEE), over the chunk type and data. Same bit walk as the fixture builder. */
+function pngCrc32(buf: Uint8Array): number {
+  let c = ~0;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  }
+  return ~c >>> 0;
+}
+
 /** Drop PNG chunks whose type `drop` accepts. Other chunks, including their CRCs, stay intact. */
 function stripPngChunks(bytes: Uint8Array, drop: (type: string) => boolean): Uint8Array {
   if (sniffImage(bytes) !== 'image/png') return bytes;
@@ -276,7 +286,10 @@ function inflateIdatBounded(idat: Uint8Array, expected: number): Uint8Array {
 /**
  * Walk PNG chunks the way Go's parseChunk does: IHDR once, PLTE and tRNS before IDAT,
  * IDAT consecutive, IEND required. Later IDAT chunks after another chunk are ignored.
- * CRC and adler32 are not checked here.
+ * Adler32 is not checked. Chunk CRC is not checked either, except a truecolor PLTE
+ * (colour types 2 and 6): an empty palette, a length that is not a multiple of 3,
+ * more than 256 entries, or a bad CRC is rejected. A legal suggested palette is
+ * still ignored later.
  */
 function readPngInfo(bytes: Uint8Array): PngInfo {
   if (sniffImage(bytes) !== 'image/png') pngFail('PNG 解码失败');
@@ -308,6 +321,14 @@ function readPngInfo(bytes: Uint8Array): PngInfo {
     } else if (type === 'PLTE') {
       if (stage !== STAGE_IHDR) pngFail('PNG 块顺序不正确');
       if (colorType !== 2 && colorType !== 3 && colorType !== 6) pngFail('PNG 调色板无效');
+      if (colorType === 2 || colorType === 6) {
+        // Go parsePLTE rejects these, then ignores a legal suggested palette.
+        // Stripping the chunk first would hide the error from fast-png.
+        const entries = len / 3;
+        if (len === 0 || len % 3 !== 0 || entries > 256) pngFail('PNG 调色板无效');
+        const got = readU32(bytes, off + 8 + len);
+        if (pngCrc32(bytes.subarray(off + 4, off + 8 + len)) !== got) pngFail('PNG 调色板校验失败');
+      }
       palette = Uint8Array.from(data);
       stage = STAGE_PLTE;
     } else if (type === 'tRNS') {
@@ -549,7 +570,6 @@ function decodeJpegBytes(bytes: Uint8Array): GrayImage {
   return rgbaToGray(raw.data, raw.width, raw.height);
 }
 
-const MAX_GIF_FRAMES = 256;
 const MAX_GIF_STEPS = 1_000_000;
 
 function gifError(message = 'GIF 解码失败'): never {
@@ -567,6 +587,8 @@ interface GifFrame {
   width: number;
   height: number;
   paletteOffset: number;
+  /** Entries in the colour table actually used. 0 means the frame has none. */
+  paletteLength: number;
   transparent: number | null;
   interlaced: boolean;
   minCodeSize: number;
@@ -585,23 +607,33 @@ function skipGifSubBlocks(bytes: Uint8Array, p: number, steps: { n: number }): n
   }
 }
 
-/** Parse until the trailer, keeping the first frame. Frame count, block walks and pixel size are capped. */
-function parseGif(bytes: Uint8Array): { width: number; height: number; frame: GifFrame } {
+/**
+ * Parse the first frame the way Go's gif.Decode does, then stop.
+ * Bytes after that frame's image data are not read, so a later frame, a
+ * truncated trailer, or an unknown block there does not fail the file.
+ * Extensions before the image are read: unknown labels and a graphic-control
+ * block whose size is not 4 or whose terminator is not 0 are errors.
+ * A later graphic-control block replaces the transparent index only when its
+ * own flag is set; a clear flag leaves the previous index in place. Plain text consumes a fixed 13-byte header
+ * and an application extension consumes its length byte before sub-blocks,
+ * matching image/gif. A length of 0 is not the end of an application block.
+ */
+function parseGif(bytes: Uint8Array): GifFrame {
   if (bytes.length < 13 || sniffImage(bytes) !== 'image/gif') gifError();
   const width = readGifU16(bytes, 6);
   const height = readGifU16(bytes, 8);
   rejectPixels(width, height);
   const packed = bytes[10];
   let p = 13;
-  const paletteOffset = p;
+  const globalPaletteOffset = p;
+  let globalPaletteLength = 0;
   if (packed >> 7) {
-    p += (1 << ((packed & 7) + 1)) * 3;
+    globalPaletteLength = 1 << ((packed & 7) + 1);
+    p += globalPaletteLength * 3;
     if (p > bytes.length) gifError('GIF 数据不完整');
   }
   const steps = { n: 0 };
   let transparent: number | null = null;
-  let frames = 0;
-  let frame: GifFrame | null = null;
   while (p < bytes.length) {
     if (++steps.n > MAX_GIF_STEPS) gifError('GIF 块数量超出上限');
     const block = bytes[p++];
@@ -610,15 +642,29 @@ function parseGif(bytes: Uint8Array): { width: number; height: number; frame: Gi
       if (p >= bytes.length) gifError('GIF 数据不完整');
       const label = bytes[p++];
       if (label === 0xf9) {
-        if (p + 6 > bytes.length || bytes[p] !== 4) gifError('GIF 图形控制块无效');
+        if (p + 6 > bytes.length || bytes[p] !== 4 || bytes[p + 5] !== 0) gifError('GIF 图形控制块无效');
         const flags = bytes[p + 1];
-        transparent = flags & 1 ? bytes[p + 4] : null;
+        // image/gif keeps the previous index when this block's flag is clear.
+        if (flags & 1) transparent = bytes[p + 4];
         p += 6;
-      } else p = skipGifSubBlocks(bytes, p, steps);
+      } else if (label === 0xfe) {
+        p = skipGifSubBlocks(bytes, p, steps);
+      } else if (label === 0x01) {
+        if (p + 13 > bytes.length) gifError('GIF 数据不完整');
+        p += 13;
+        p = skipGifSubBlocks(bytes, p, steps);
+      } else if (label === 0xff) {
+        if (p >= bytes.length) gifError('GIF 数据不完整');
+        const size = bytes[p++];
+        if (size > 0) {
+          if (p + size > bytes.length) gifError('GIF 数据不完整');
+          p += size;
+        }
+        p = skipGifSubBlocks(bytes, p, steps);
+      } else gifError('GIF 扩展无法识别');
       continue;
     }
     if (block !== 0x2c) gifError('GIF 块无法识别');
-    if (++frames > MAX_GIF_FRAMES) gifError('GIF 帧数超出上限');
     const x = readGifU16(bytes, p);
     const y = readGifU16(bytes, p + 2);
     const w = readGifU16(bytes, p + 4);
@@ -626,25 +672,24 @@ function parseGif(bytes: Uint8Array): { width: number; height: number; frame: Gi
     p += 8;
     if (p >= bytes.length) gifError('GIF 数据不完整');
     const pf = bytes[p++];
-    let pal = paletteOffset;
+    let pal = globalPaletteOffset;
+    let palLen = globalPaletteLength;
     if (pf >> 7) {
-      const n = 1 << ((pf & 7) + 1);
+      palLen = 1 << ((pf & 7) + 1);
       pal = p;
-      p += n * 3;
+      p += palLen * 3;
       if (p > bytes.length) gifError('GIF 数据不完整');
     }
+    if (palLen === 0) gifError('GIF 没有调色板');
     if (p >= bytes.length) gifError('GIF 数据不完整');
     const minCodeSize = bytes[p++];
     const lzwOffset = p;
     p = skipGifSubBlocks(bytes, p, steps);
-    if (!frame) {
-      rejectPixels(w, h);
-      if (w === 0 || h === 0 || x + w > width || y + h > height) gifError('GIF 帧超出画布');
-      frame = { x, y, width: w, height: h, paletteOffset: pal, transparent, interlaced: ((pf >> 6) & 1) === 1, minCodeSize, lzwOffset, lzwEnd: p };
-    }
+    rejectPixels(w, h);
+    if (w === 0 || h === 0 || x + w > width || y + h > height) gifError('GIF 帧超出画布');
+    return { x, y, width: w, height: h, paletteOffset: pal, paletteLength: palLen, transparent, interlaced: ((pf >> 6) & 1) === 1, minCodeSize, lzwOffset, lzwEnd: p };
   }
-  if (!frame) gifError('GIF 没有图像帧');
-  return { width, height, frame };
+  gifError('GIF 没有图像帧');
 }
 
 /** LZW with a hard cap on codes read and on dictionary chase length, so a cyclic code table cannot spin. */
@@ -693,6 +738,8 @@ function gifLzw(bytes: Uint8Array, offset: number, end: number, minCodeSize: num
       if (op !== outputLength) gifError('GIF 图像数据不完整');
       return output;
     }
+    // compress/lzw accepts code == hi (the KwKwK case) and rejects code > hi.
+    if (code > nextCode) gifError('GIF 码表无效');
     const chaseCode = code < nextCode ? code : prev;
     if (chaseCode === null) gifError('GIF 码表无效');
     let chaseLen = 0;
@@ -729,42 +776,56 @@ function gifLzw(bytes: Uint8Array, offset: number, end: number, minCodeSize: num
   gifError('GIF 解码超出迭代上限');
 }
 
+/** Row order of one GIF frame. Interlaced passes match image/gif uninterlace. */
+function gifPassRows(height: number, interlaced: boolean): number[] {
+  if (!interlaced) {
+    const rows = new Array<number>(height);
+    for (let y = 0; y < height; y++) rows[y] = y;
+    return rows;
+  }
+  const rows: number[] = [];
+  for (const [start, step] of [
+    [0, 8],
+    [4, 8],
+    [2, 4],
+    [1, 2],
+  ] as const) {
+    for (let y = start; y < height; y += step) rows.push(y);
+  }
+  return rows;
+}
+
 function decodeGifBytes(bytes: Uint8Array): GrayImage {
-  const parsed = parseGif(bytes);
-  const { width, height, frame } = parsed;
-  const indices = gifLzw(bytes, frame.lzwOffset, frame.lzwEnd, frame.minCodeSize, frame.width * frame.height);
+  const frame = parseGif(bytes);
+  // Go's Decode returns the frame rectangle, not the logical screen. The
+  // origin offset is not padding around the pixels.
+  const width = frame.width;
+  const height = frame.height;
+  const indices = gifLzw(bytes, frame.lzwOffset, frame.lzwEnd, frame.minCodeSize, width * height);
   const rgba = new Uint8Array(width * height * 4);
-  const trans = frame.transparent === null ? 256 : frame.transparent;
-  const frameWidth = frame.width;
-  const frameStride = width - frameWidth;
-  let xLeft = frameWidth;
-  const opBeg = (frame.y * width + frame.x) * 4;
-  const opEnd = ((frame.y + frame.height) * width + frame.x) * 4;
-  let op = opBeg;
-  let scanStride = frameStride * 4;
-  if (frame.interlaced) scanStride += width * 4 * 7;
-  let interlaceSkip = 8;
-  for (let i = 0; i < indices.length; i++) {
-    const index = indices[i];
-    if (xLeft === 0) {
-      op += scanStride;
-      xLeft = frameWidth;
-      if (op >= opEnd) {
-        scanStride = frameStride * 4 + width * 4 * (interlaceSkip - 1);
-        op = opBeg + (frameWidth + frameStride) * (interlaceSkip << 1);
-        interlaceSkip >>= 1;
-      }
-    }
-    if (index === trans) op += 4;
-    else {
+  const base = frame.paletteLength;
+  const trans = frame.transparent;
+  // image/gif grows the palette with transparent entries through an
+  // out-of-range transparent index (golang.org/issue/15059). Anything past
+  // that, or past the real table when there is no such index, is an error.
+  // Colours are never read from bytes after the table.
+  let limit = base;
+  if (trans !== null && trans >= base) limit = trans + 1;
+  let i = 0;
+  for (const y of gifPassRows(height, frame.interlaced)) {
+    const row = y * width * 4;
+    for (let x = 0; x < width; x++) {
+      const index = indices[i++];
+      if (index >= limit) gifError('GIF 像素越界');
+      if (trans !== null && (index === trans || index >= base)) continue;
       const pal = frame.paletteOffset + index * 3;
       if (pal + 2 >= bytes.length) gifError('GIF 调色板无效');
-      rgba[op++] = bytes[pal];
-      rgba[op++] = bytes[pal + 1];
-      rgba[op++] = bytes[pal + 2];
-      rgba[op++] = 255;
+      const o = row + x * 4;
+      rgba[o] = bytes[pal];
+      rgba[o + 1] = bytes[pal + 1];
+      rgba[o + 2] = bytes[pal + 2];
+      rgba[o + 3] = 255;
     }
-    xLeft--;
   }
   return rgbaToGray(rgba, width, height);
 }

@@ -181,7 +181,7 @@
 ## 9. 图片
 
 - 源：`asset:<id>`（取 `assets[id].data` 或 `.url`）、`data:` URL、http(s) URL（由打印端下载，受超时、大小与域名限制）。`data:` 只接受 `image/png`、`image/jpeg`、`image/webp`、`image/gif` 的 base64；SVG 与其他类型拒绝。加载失败给出 `image-load-failed` 告警并跳过该元素（严格模式下报错）。
-- **解码**：忽略 ICC、gAMA、sRGB、cHRM 等色彩管理块，按文件中的原始分量解码（不预乘、不做伽马）。PNG 必须与此逐像素一致，包括隔行扫描（Adam7）。1/2/4 位灰度按 `sample × 255 / (2^d − 1)` 展开到 8 位，tRNS 与展开后的值比较；同样位深的调色板 PNG 用 PLTE 和 tRNS。真彩色（色彩类型 2 和 6）上的 PLTE 只是建议调色板，解码时忽略。JPEG 以 Go `image/jpeg` 对基线 JPEG（SOF0）的解码为权威实现。设计器在用户上传 JPEG 时先按本节的灰度公式转成 8 位灰度 PNG 再存入资产，预览和打印都读这份 PNG，两端逐像素一致。外部导入的模板如果已经带有 JPEG，设计器预览只作近似；打印与 `expected*.png` 仍以 Go `image/jpeg` 为准。浏览器 canvas 不是一致性路径。
+- **解码**：忽略 ICC、gAMA、sRGB、cHRM 等色彩管理块，按文件中的原始分量解码（不预乘、不做伽马）。PNG 必须与此逐像素一致，包括隔行扫描（Adam7）。1/2/4 位灰度按 `sample × 255 / (2^d − 1)` 展开到 8 位，tRNS 与展开后的值比较；同样位深的调色板 PNG 用 PLTE 和 tRNS。真彩色（色彩类型 2 和 6）上的 PLTE 只是建议调色板，解码时忽略，不参与像素。PLTE 长度为 0、不是 3 的倍数、超过 256 项，或该块 CRC 错误时仍然报错，不能靠丢掉这块再解码。JPEG 以 Go `image/jpeg` 对基线 JPEG（SOF0）的解码为权威实现。设计器在用户上传 JPEG 时先按本节的灰度公式转成 8 位灰度 PNG 再存入资产，预览和打印都读这份 PNG，两端逐像素一致。外部导入的模板如果已经带有 JPEG，设计器预览只作近似；打印与 `expected*.png` 仍以 Go `image/jpeg` 为准。浏览器 canvas 不是一致性路径。GIF 以 Go `image/gif` 的 `Decode` 为准，只解第一帧：读完第一帧的图像数据就停止，后面的帧、截断和无法识别的块都不再读。输出尺寸是第一帧的宽和高，不是逻辑屏幕，帧相对屏幕的偏移不留边。帧必须完全落在逻辑屏幕内。LZW 码大于下一个待分配的码、未知扩展标签、图形控制块的块长度不是 4 或结尾字节不是 0，都是解码错误。连续的图形控制块里，后一块的透明标志为 0 时保留上一块记下的透明索引。透明索引超出调色板且小于 256 时，从调色板末尾到该索引的下标都当作透明；更远的下标是错误。没有调色板也是错误。这两种情况都不读取调色板以外的字节。注释（0xFE）按 GIF 的子块规则跳过。纯文本（0x01）先固定读 13 字节（含长度字节），再按子块跳过；长度不是 12 不能当成这块已经结束。应用程序扩展（0xFF）先读一个长度字节（0 不是子块结束），读完这段标识后再按子块跳过。
 - 解码后先合成到白底。16 位取高 8 位，再按非预乘 8 位公式合成（分量 c 与 alpha a）：`c' = (c × a + 255 × (255 − a) + 127) / 255`（整除），再转灰度：`Y = (299 R' + 587 G' + 114 B' + 500) / 1000`（8 位整数，整除）。不把 16 位样本先做预乘再还原。`invert = true` 时在**缩放之前**对源图做 `Y = 255 − Y`。
 - 源图像素数 `iw × ih` 用 64 位计算。超过 §11 的像素上限或单边超过 16384 时报错 `image-too-large`，不解码。缩放后的 `dw`、`dh` 也用 64 位计算；任一维度非有限或不小于 2³¹ 时报错 `image-too-large`。**只计算可见区域的像素**（公式按目标像素独立），不得按 `dw × dh` 分配缓冲区。
 - 适配（目标尺寸 dw×dh，在外框内居中，偏移 `floor((w − dw) / 2)`、`floor((h − dh) / 2)`）：
@@ -210,6 +210,8 @@
 ## 11. 限额与告警
 
 超限是**错误**（不渲染该作业），不是截断后继续。`dataBinding.copies` 的数字串不先夹到 MaxLabels：大于上限，或超出 int64 而无法用 64 位整数表示，都是 `limit-labels`（见 expression.md §6）。两端使用下表的默认值和告警码。Go 的错误变量是 `label.ErrLimitExceeded`（与 `printer.ErrLimitExceeded` 是同一个值），渲染层和打印层都用 `%w` 包装。
+
+MaxLabels 可以按作业覆盖，但不能关掉。Go 的渲染限额、`printer.Options.MaxLabels` 和 `EncodeOptions.MaxLabels` 小于 1（0 或负数）时用默认 100。Web 的 `maxLabels` 在省略、小于 1，或不是安全整数（包括 0、负数、NaN、Infinity 和小数）时同样用默认 100。大于等于 1 的整数（Web 上为安全整数）按调用方给出的值比较，可以高于或低于 100。超过则整单 `limit-labels`，不留下已经排好的页。
 
 | 限制 | 默认 | 超过时 |
 |---|---|---|
@@ -253,6 +255,6 @@
 | §9 图片三种二值化 | `elements-60x40`、`product-60x40` |
 | 边界情况：行末空格（clip / ellipsis）、长文本省略号、两端对齐 + 下划线、maxLines、行尾禁则前缀拆词、行首空格、合成斜体、缩字号失败、圆角上限、带 rotation 的线条、斜虚线、solid + dash、带 alpha 的图片（cover + invert + ordered、contain + FS 缩放） | `edge-60x40` |
 | 设计器测试包（`docs/test-bundle.md`） | `bundle/*.test-bundle.zip` |
-| §9 图片解码（alpha、gAMA、JPEG、隔行 1/2/4 位 PNG、8 位灰度、16 位半透明、建议调色板） | `image-decode` |
+| §9 图片解码（alpha、gAMA、JPEG、隔行 1/2/4 位 PNG、8 位灰度、16 位半透明、建议调色板、不合法 PLTE、GIF 首帧与透明索引） | `image-decode` |
 | Code128 校验符 102 | `barcodes-60x40` 的 `AB` |
 | 表达式边界 | `expr-cases.json`（不产生位图） |

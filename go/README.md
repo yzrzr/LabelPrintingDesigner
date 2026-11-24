@@ -60,7 +60,7 @@ r, err := p.Print(ctx, res.Job("订单 SO123"))        // r.JobID 为 spooler �
 ```
 
 - 设计器测试包：`label.LoadBundleFile("x.test-bundle.zip")` / `label.LoadBundle(bytes)` 得到 `Template`、`Data`（没有 data.json 时为 nil）与包内文件（`File(name)`），格式见 `spec/docs/test-bundle.md`。
-- 批量上限：`label.Options.Limits`（默认 100 张/作业、200 行/列表，见 `layout-rules.md` §11）与 `printer.Options.MaxLabels`（0 表示 `printer.DefaultMaxLabels`）。`labelprint print --max-labels` 同时作用于渲染和编码，缺省同样是 100。超出时渲染层和打印层都返回包装了 `label.ErrLimitExceeded`（与 `printer.ErrLimitExceeded` 是同一个值）的错误，不截断作业。模板 DPI 与配置档 DPI 不一致时编码报错。
+- 批量上限：`label.Options.Limits`（默认 100 张/作业、200 行/列表，见 `layout-rules.md` §11）与 `printer.Options.MaxLabels`（≤ 0 用默认 100，即 `printer.DefaultMaxLabels`）。`labelprint print --max-labels` 同时作用于渲染和编码，缺省同样是 100。超出时渲染层和打印层都返回包装了 `label.ErrLimitExceeded`（与 `printer.ErrLimitExceeded` 是同一个值）的错误，不截断作业。模板 DPI 与配置档 DPI 不一致时编码报错。
 - 错误判断：`errors.Is(err, printer.ErrPrinterNotFound | ErrPrinterOffline | ErrUnavailable)`。
 - 新机型：写一份配置档 JSON（`printers/profile.schema.json`）；新指令语言实现 `printer.Encoder` 并 `RegisterEncoder`；新发送方式实现 `printer.Transport` 并 `RegisterTransport`。
 - 字体：SDK 不内嵌字体，字体清单路径由调用方传入，加载时按 `font-manifest-1.0.json` 校验。模板中的 family 找不到时按 `fallback` → 默认字体回退并告警，`FontStrict` 模式下报错。清单指纹与文件不一致时记录 `fingerprint` 问题并继续使用该文件，**不**因此触发 `FontStrict`。`FontStrict` 拒绝的是：请求的 family 必须回退，或模板 `fonts` 里记录的 sha256 与实际文件不一致。TTC（`ttcf`）和 `collectionIndex ≠ 0` 在 1.0 中拒绝。

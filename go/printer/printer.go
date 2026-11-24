@@ -122,8 +122,9 @@ var (
 )
 
 // DefaultMaxLabels is the per-job label cap, including copies, when
-// Options.MaxLabels or EncodeOptions.MaxLabels is 0 (layout-rules §11).
-// A positive value overrides it. Exceeding the cap returns ErrLimitExceeded.
+// Options.MaxLabels or EncodeOptions.MaxLabels is less than 1 (layout-rules §11).
+// A positive value overrides it and may be above or below this default.
+// Exceeding the cap returns ErrLimitExceeded.
 const DefaultMaxLabels = 100
 
 // Registry maps languages to encoders and names to transports.
@@ -230,7 +231,7 @@ type Options struct {
 	// PrinterName overrides the profile's printer/queue name.
 	PrinterName string
 	Registry    *Registry
-	// MaxLabels bounds labels per job (0 = DefaultMaxLabels).
+	// MaxLabels bounds labels per job (≤ 0 = DefaultMaxLabels).
 	MaxLabels int
 	// Log receives one entry per job.
 	Log func(LogEntry)
@@ -356,7 +357,7 @@ type Result struct {
 type EncodeOptions struct {
 	// Registry selects the encoder (nil = DefaultRegistry).
 	Registry *Registry
-	// MaxLabels bounds labels per job (0 = DefaultMaxLabels).
+	// MaxLabels bounds labels per job (≤ 0 = DefaultMaxLabels).
 	MaxLabels int
 }
 

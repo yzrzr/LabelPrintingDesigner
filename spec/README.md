@@ -14,7 +14,7 @@
 
 ## 样例（fixtures）
 
-每个目录含 `template.json` 与 `data.json`（部分有多组数据）。`expr-cases.json` 不是模板，是表达式边界表（见 `docs/expression.md` §8）。`image-decode` 覆盖 alpha、gAMA、JPEG、隔行 1/2/4 位 PNG、8 位灰度、16 位半透明（灰度+alpha 与 RGBA）和真彩色建议调色板的解码基准。同目录的 `gray.json` 是这些边界 PNG（`gray/`）经 Go `toGray` 得到的灰度十六进制，由 `go test ./internal/layout -update` 生成，TS 单测逐字节比较。`gray/*.png` 的字节由 `web/packages/core/test/lowbit-png.ts` 的 `grayBaselinePngs()` 生成，同一条单测断言与提交的文件逐字节相同。Go 端渲染出的 `expected*.ir.json` / `expected*.png`（多张时为 `-p1.png`、`-p2.png`…）由 Go 一致性测试生成并经人工确认后提交（`$now` 固定为 `2026-10-21T10:00:00+08:00`）：在 `go/` 下运行 `go test ./internal/conformance -update`，会同时写入 `spec/fixtures/` 与 `go/testdata/conformance/`。修改 `spec/` 或 `printers/` 后运行 `scripts/sync-go-assets` 把副本同步进 `go/`（`go test ./internal/assets` 会检查是否一致）。
+每个目录含 `template.json` 与 `data.json`（部分有多组数据）。`expr-cases.json` 不是模板，是表达式边界表（见 `docs/expression.md` §8）。`image-decode` 覆盖 alpha、gAMA、JPEG、隔行 1/2/4 位 PNG、8 位灰度、16 位半透明（灰度+alpha 与 RGBA）、真彩色建议调色板、不合法 PLTE 和 GIF 首帧的解码基准。同目录的 `gray.json` 是 `gray/` 下每张 PNG 经 Go `toGray` 得到的灰度十六进制；`gif.json` 是 `gif/` 下每个 GIF 的宽、高和灰度，解不开的记 `error`；`png-bad.json` 是 `png-bad/` 下 Go 拒绝的真彩色 PLTE。三份都由 `go test ./internal/layout -update` 生成，TS 单测逐条比较。`gray/*.png` 的字节由 `web/packages/core/test/lowbit-png.ts` 的 `grayBaselinePngs()` 生成，同一条单测断言与提交的文件逐字节相同。`gif/` 与 `png-bad/` 是提交的样本。Go 端渲染出的 `expected*.ir.json` / `expected*.png`（多张时为 `-p1.png`、`-p2.png`…）由 Go 一致性测试生成并经人工确认后提交（`$now` 固定为 `2026-10-21T10:00:00+08:00`）：在 `go/` 下运行 `go test ./internal/conformance -update`，会同时写入 `spec/fixtures/` 与 `go/testdata/conformance/`。修改 `spec/` 或 `printers/` 后运行 `scripts/sync-go-assets` 把副本同步进 `go/`（`go test ./internal/assets` 会检查是否一致）。
 
 `text-60x40` 中 `wrapCn` / `wrapMixed` 两个文本框故意放不下，用来覆盖 `text-overflow` 告警。
 

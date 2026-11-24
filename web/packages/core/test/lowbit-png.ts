@@ -233,7 +233,8 @@ function seq(width: number, height: number, mod: number, at: (x: number, y: numb
  * Covers Adam7 and plain layout, every filter, odd widths, a tRNS low byte
  * with a non-zero high byte, an out-of-range gray key, palette indexes
  * past the palette (with and without a longer tRNS), 16-bit gray+alpha and
- * RGBA (including R16=0x7fff, A16=0x03fc), and a suggested PLTE on truecolor.
+ * RGBA (including R16=0x7fff, A16=0x03fc), and a suggested PLTE on truecolor
+ * (colour types 2 and 6).
  */
 export function grayBaselinePngs(): { name: string; bytes: Uint8Array }[] {
   const filters = [0, 1, 2, 3, 4];
@@ -323,6 +324,22 @@ export function grayBaselinePngs(): { name: string; bytes: Uint8Array }[] {
         colorType: 2,
         samples: [0x7fff, 0x2aaa, 0x8000],
         palette: [[255, 0, 0]],
+      }),
+    },
+    {
+      name: 'rgba-plte.png',
+      bytes: buildChannelPng({
+        width: 2,
+        height: 1,
+        depth: 8,
+        colorType: 6,
+        // Partial alpha on the first pixel, opaque blue on the second.
+        // The suggested palette is not those colours; decoding must ignore it.
+        samples: [255, 0, 0, 128, 0, 0, 255, 255],
+        palette: [
+          [1, 2, 3],
+          [4, 5, 6],
+        ],
       }),
     },
   ];

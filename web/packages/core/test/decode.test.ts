@@ -205,6 +205,38 @@ describe('image decode', () => {
     });
   });
 
+  it('matches the Go GIF baseline, including files that must fail', () => {
+    const dir = path.join(FIXTURES, 'image-decode/gif');
+    const expected = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'image-decode/gif.json'), 'utf8')) as Record<string, { width?: number; height?: number; gray?: string; error?: boolean }>;
+    const names = fs.readdirSync(dir).filter((name) => name.endsWith('.gif')).sort();
+    expect(Object.keys(expected).sort()).toEqual(names);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      const bytes = fs.readFileSync(path.join(dir, name));
+      const want = expected[name];
+      if (want?.error) {
+        expect(() => decodeImageBytes(bytes), name).toThrow(ImageDecodeError);
+        continue;
+      }
+      const got = decodeImageBytes(bytes);
+      expect(got.width, name).toBe(want?.width);
+      expect(got.height, name).toBe(want?.height);
+      expect(Buffer.from(got.gray).toString('hex'), name).toBe(want?.gray);
+    }
+  });
+
+  it('rejects the same illegal truecolor PLTE files Go rejects', () => {
+    const dir = path.join(FIXTURES, 'image-decode/png-bad');
+    const expected = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'image-decode/png-bad.json'), 'utf8')) as Record<string, { error?: boolean }>;
+    const names = fs.readdirSync(dir).filter((name) => name.endsWith('.png')).sort();
+    expect(Object.keys(expected).sort()).toEqual(names);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      expect(expected[name]?.error, name).toBe(true);
+      expect(() => decodeImageBytes(fs.readFileSync(path.join(dir, name))), name).toThrow(/PNG 调色板/);
+    }
+  });
+
   function envelope(width: number, height: number, depth: number, colorType: number, interlace: boolean, idat: Uint8Array, chunks?: Uint8Array[]): Uint8Array {
     const ihdr = new Uint8Array(13);
     const view = new DataView(ihdr.buffer);
@@ -307,6 +339,21 @@ describe('image decode', () => {
       palette: [[255, 0, 0]],
     });
     expect(decodeImageBytes(deepHinted)).toEqual(decodeImageBytes(deep));
+    const rgba = [255, 0, 0, 128, 0, 0, 255, 255];
+    const rgbaPlain = buildChannelPng({ width: 2, height: 1, depth: 8, colorType: 6, samples: rgba });
+    const rgbaHinted = buildChannelPng({
+      width: 2,
+      height: 1,
+      depth: 8,
+      colorType: 6,
+      samples: rgba,
+      palette: [
+        [1, 2, 3],
+        [4, 5, 6],
+      ],
+    });
+    expect(Buffer.from(rgbaHinted).includes(Buffer.from('PLTE'))).toBe(true);
+    expect(decodeImageBytes(rgbaHinted)).toEqual(decodeImageBytes(rgbaPlain));
     expect(() => decodeImageBytes(spliceBeforeIend(plain, pngChunk('PLTE', Uint8Array.from([255, 0, 0]))))).toThrow(/PNG 块顺序不正确/);
   });
 
@@ -356,6 +403,22 @@ describe('image decode', () => {
       expect(edge, `${width}x${height}`).toBeInstanceOf(ImageDecodeError);
       expect((edge as ImageDecodeError).code).toBe('image-too-large');
     }
+    // 16384 is the largest edge that is still allowed. A fake SOF of that size
+    // fails in the JPEG decoder, not as image-too-large.
+    for (const [width, height] of [
+      [16384, 1],
+      [1, 16384],
+    ] as const) {
+      let edge: unknown;
+      try {
+        decodeImageBytes(sofJpeg(width, height));
+      } catch (e) {
+        edge = e;
+      }
+      expect(edge, `${width}x${height}`).toBeInstanceOf(ImageDecodeError);
+      expect((edge as ImageDecodeError).code, `${width}x${height}`).not.toBe('image-too-large');
+      expect((edge as ImageDecodeError).message, `${width}x${height}`).toMatch(/JPEG 解码失败/);
+    }
     expect(jpegDimensions(sofJpeg(2, 1))).toEqual({ width: 2, height: 1 });
     expect(jpegDimensions(sofJpeg(1, 2))).toEqual({ width: 1, height: 2 });
 
@@ -372,7 +435,7 @@ describe('image decode', () => {
     expect(jpegDimensions(hidden)).toEqual({ width: 2, height: 1 });
   });
 
-  it('rejects a cyclic GIF code table and a file with too many frames', () => {
+  it('rejects a cyclic GIF code table and stops after the first frame', () => {
     const cyclic = Uint8Array.from([
       0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x86, 0x01, 0, 0x3b,
     ]);
@@ -386,11 +449,16 @@ describe('image decode', () => {
     const once = buf.subarray(0, writer.end());
     const imgAt = once.indexOf(0x2c);
     const frame = once.subarray(imgAt, once.length - 1);
-    const many = new Uint8Array(imgAt + frame.length * 257 + 1);
+    const many = new Uint8Array(imgAt + frame.length * 300 + 1);
     many.set(once.subarray(0, imgAt));
-    for (let i = 0; i < 257; i++) many.set(frame, imgAt + i * frame.length);
+    for (let i = 0; i < 300; i++) many.set(frame, imgAt + i * frame.length);
     many[many.length - 1] = 0x3b;
-    expect(() => decodeImageBytes(many)).toThrow(/帧数超出上限/);
+    const first = decodeImageBytes(many);
+    expect(first).toEqual({ width: 1, height: 1, gray: Uint8Array.from([0]) });
+    expect(decodeImageBytes(once.subarray(0, once.length - 1))).toEqual(first);
+    const junk = Uint8Array.from(once);
+    junk[junk.length - 1] = 0x99;
+    expect(decodeImageBytes(junk)).toEqual(first);
   });
 
   it('stores an uploaded JPEG as an 8-bit gray PNG with the same pixels', () => {
