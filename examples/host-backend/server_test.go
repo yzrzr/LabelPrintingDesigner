@@ -40,12 +40,16 @@ func newTestServer(t *testing.T, fontPaths ...string) (*httptest.Server, *fakeTr
 
 func newTestServerCfg(t *testing.T, cfg Config, fontPaths ...string) (*httptest.Server, *fakeTransport) {
 	t.Helper()
-	if len(fontPaths) == 0 {
-		fontPaths = []string{"../../fonts", "fonts"}
-	}
-	fonts, sets, err := LoadFonts(fontPaths)
-	if err != nil {
-		t.Fatal(err)
+	if cfg.Fonts == nil {
+		if len(fontPaths) == 0 {
+			fontPaths = []string{"../../fonts", "fonts"}
+		}
+		fonts, sets, err := LoadFonts(fontPaths)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Fonts = fonts
+		cfg.FontSets = sets
 	}
 	prof, err := profile.Builtin("4barcode-3b-t362u")
 	if err != nil {
@@ -60,8 +64,6 @@ func newTestServerCfg(t *testing.T, cfg Config, fontPaths ...string) (*httptest.
 	ft := &fakeTransport{}
 	reg.RegisterTransport(ft)
 	cfg.DataDir = t.TempDir()
-	cfg.Fonts = fonts
-	cfg.FontSets = sets
 	cfg.Profile = prof
 	cfg.ProfileRef = prof.ID
 	cfg.Transport = "fake"

@@ -26,7 +26,6 @@ import (
 	"time"
 
 	"github.com/yzrzr/LabelPrintingDesigner/go/cupsprint"
-	"github.com/yzrzr/LabelPrintingDesigner/go/fontreg"
 	"github.com/yzrzr/LabelPrintingDesigner/go/label"
 	"github.com/yzrzr/LabelPrintingDesigner/go/printer"
 	"github.com/yzrzr/LabelPrintingDesigner/go/profile"
@@ -60,7 +59,7 @@ const usage = `labelprint — 标签渲染与打印工具
   --transport 名称       winspool-raw | cups-lp（缺省按平台自动选择）
   --invert true|false   覆盖配置档 bitmapInvert（位图极性）
   --offset-x/-y 点      覆盖配置档原点偏移
-  --fonts 路径           字体清单 manifest.json 或其所在目录
+  --fonts 路径           字体清单 manifest.json 或其所在目录（未指定时最后才回退到本机 TTF/OTF）
 运行 "labelprint <命令> -h" 查看全部参数。
 `
 
@@ -533,59 +532,6 @@ func cmdRaw(ctx context.Context, args []string) error {
 	}
 	fmt.Printf("已发送 %s：%d 字节 → %s（%s，作业 %s）\n", filepath.Base(*file), r.Bytes, r.Printer, r.Transport, r.JobID)
 	return nil
-}
-
-// loadFonts finds the font manifest: --fonts, $LABELKIT_FONTS, fonts/ next to
-// the executable, fonts/ in the working directory or its parents, then the
-// fonts embedded with -tags embedfonts.
-func loadFonts(flagVal string) (*fontreg.Registry, string, error) {
-	var candidates []string
-	add := func(p string) {
-		if p == "" {
-			return
-		}
-		if st, err := os.Stat(p); err == nil && st.IsDir() {
-			p = filepath.Join(p, "manifest.json")
-		}
-		candidates = append(candidates, p)
-	}
-	if flagVal != "" {
-		add(flagVal)
-	} else {
-		add(os.Getenv("LABELKIT_FONTS"))
-		if exe, err := os.Executable(); err == nil {
-			add(filepath.Join(filepath.Dir(exe), "fonts"))
-		}
-		if wd, err := os.Getwd(); err == nil {
-			for d := wd; ; d = filepath.Dir(d) {
-				add(filepath.Join(d, "fonts"))
-				if filepath.Dir(d) == d {
-					break
-				}
-			}
-		}
-	}
-	for _, c := range candidates {
-		if _, err := os.Stat(c); err != nil {
-			continue
-		}
-		r := fontreg.New()
-		if err := r.LoadManifestFile(c); err != nil {
-			return nil, "", err
-		}
-		return r, c, nil
-	}
-	if flagVal != "" {
-		return nil, "", fmt.Errorf("找不到字体清单 %s", flagVal)
-	}
-	if fsys := embeddedFonts(); fsys != nil {
-		r := fontreg.New()
-		if err := r.LoadManifestFS(fsys, "fonts/manifest.json"); err != nil {
-			return nil, "", err
-		}
-		return r, "内嵌字体", nil
-	}
-	return nil, "", errors.New("找不到字体：请把 fonts/ 目录放在程序旁边，或用 --fonts 指定 manifest.json")
 }
 
 // imageLoader resolves http(s) URLs only when hosts is non-empty, then

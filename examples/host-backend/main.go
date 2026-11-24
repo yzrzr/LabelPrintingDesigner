@@ -20,7 +20,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -31,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yzrzr/LabelPrintingDesigner/go/fontreg"
 	"github.com/yzrzr/LabelPrintingDesigner/go/profile"
 )
 
@@ -43,7 +43,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8090", "listen address")
 	data := flag.String("data", "data", "directory for saved templates")
 	var fonts multiFlag
-	flag.Var(&fonts, "fonts", "font manifest.json or its directory, repeatable; the first one sets the default family (default: the repository fonts/ plus ./fonts)")
+	flag.Var(&fonts, "fonts", "font manifest.json or its directory, repeatable; the first one sets the default family (default: repository fonts/ and ./fonts, otherwise system TTF/OTF fonts)")
 	prof := flag.String("profile", "4barcode-3b-t362u", "printer profile: built-in ID or JSON file")
 	transport := flag.String("transport", "", "print transport winspool-raw | cups-lp (default: by platform)")
 	printerName := flag.String("printer", "", "printer / CUPS queue name (default: from the profile)")
@@ -69,19 +69,20 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if len(fonts) == 0 {
-		repo, err := findRepoFonts()
-		if err != nil {
-			log.Fatal(err)
-		}
-		fonts = append(fonts, repo)
-		if _, err := os.Stat(filepath.Join("fonts", "manifest.json")); err == nil {
-			fonts = append(fonts, "fonts")
-		}
+	exeDir := ""
+	if exe, e := os.Executable(); e == nil {
+		exeDir = filepath.Dir(exe)
 	}
-	reg, sets, err := LoadFonts(fonts)
+	wd, e := os.Getwd()
+	if e != nil {
+		log.Fatal(e)
+	}
+	reg, sets, fontDesc, notice, err := loadConfiguredFonts([]string(fonts), wd, exeDir, os.Getenv("LABELKIT_FONTS"), fontreg.SystemFontDirs())
 	if err != nil {
 		log.Fatal(err)
+	}
+	if notice != "" {
+		log.Println(notice)
 	}
 	for _, pr := range reg.Problems {
 		log.Printf("font problem: %s: %s", pr.Code, pr.Message)
@@ -103,7 +104,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("host-backend listening on http://%s (templates in %s, fonts %s, profile %s)", *addr, *data, fonts.String(), p.ID)
+	log.Printf("host-backend listening on http://%s (templates in %s, fonts %s, profile %s)", *addr, *data, fontDesc, p.ID)
 	srv := &http.Server{
 		Addr:              *addr,
 		Handler:           s,
@@ -190,21 +191,111 @@ func allowedOrigins(addr string, extra []string) []string {
 	return append(out, "http://127.0.0.1:5174", "http://localhost:5174")
 }
 
-// findRepoFonts returns the nearest fonts/manifest.json above the working directory that is
-// not this example's own fonts/ (the repository's built-in fonts).
-func findRepoFonts() (string, error) {
-	wd, err := os.Getwd()
+// findRepoFonts returns the nearest fonts/manifest.json above wd, or "" when
+// there is none. The walk starts at the parent, so a fonts/ directory in wd
+// itself is not treated as the repository fonts.
+func findRepoFonts(wd string) (string, error) {
+	if wd == "" {
+		return "", nil
+	}
+	abs, err := filepath.Abs(wd)
 	if err != nil {
 		return "", err
 	}
-	for d := filepath.Dir(wd); ; d = filepath.Dir(d) {
+	for d := filepath.Dir(abs); ; d = filepath.Dir(d) {
 		p := filepath.Join(d, "fonts", "manifest.json")
-		if _, err := os.Stat(p); err == nil {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p, nil
 		}
 		if filepath.Dir(d) == d {
 			break
 		}
 	}
-	return "", errors.New("no fonts/manifest.json above " + wd + "; use -fonts")
+	return "", nil
+}
+
+// defaultFontPaths is the host-backend search before system fonts.
+// A repository manifest above wd and wd/fonts/manifest.json are both used
+// (repository first). Only when neither exists does it look at env
+// (LABELKIT_FONTS, file or directory) and then fonts/ next to the executable.
+func defaultFontPaths(wd, exeDir, env string) ([]string, error) {
+	var out []string
+	if wd != "" {
+		repo, err := findRepoFonts(wd)
+		if err != nil {
+			return nil, err
+		}
+		if repo != "" {
+			out = append(out, repo)
+		}
+		if m, ok := manifestFile(filepath.Join(wd, "fonts", "manifest.json")); ok {
+			out = append(out, m)
+		}
+	}
+	if len(out) > 0 {
+		return out, nil
+	}
+	if m, ok := manifestFile(env); ok {
+		return []string{m}, nil
+	}
+	if exeDir != "" {
+		if m, ok := manifestFile(filepath.Join(exeDir, "fonts", "manifest.json")); ok {
+			return []string{m}, nil
+		}
+	}
+	return nil, nil
+}
+
+func manifestFile(p string) (string, bool) {
+	if p == "" {
+		return "", false
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		return "", false
+	}
+	if st.IsDir() {
+		p = filepath.Join(p, "manifest.json")
+		st, err = os.Stat(p)
+		if err != nil || st.IsDir() {
+			return "", false
+		}
+	}
+	return p, true
+}
+
+// loadConfiguredFonts loads -fonts exactly when explicit is non-empty.
+// A missing explicit path is an error; system fonts are not consulted.
+// An empty explicit list uses openDefaultFonts.
+func loadConfiguredFonts(explicit []string, wd, exeDir, env string, systemDirs []string) (*fontreg.Registry, []FontSet, string, string, error) {
+	if len(explicit) > 0 {
+		reg, sets, err := LoadFonts(explicit)
+		if err != nil {
+			return nil, nil, "", "", err
+		}
+		return reg, sets, strings.Join(explicit, ","), "", nil
+	}
+	return openDefaultFonts(wd, exeDir, env, systemDirs)
+}
+
+// openDefaultFonts loads repository and local manifests when they exist.
+// System fonts are used only when every directory search misses. systemDirs
+// is passed to fontreg.DiscoverSystemFonts; nil means the OS default.
+func openDefaultFonts(wd, exeDir, env string, systemDirs []string) (*fontreg.Registry, []FontSet, string, string, error) {
+	paths, err := defaultFontPaths(wd, exeDir, env)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+	if len(paths) > 0 {
+		reg, sets, err := LoadFonts(paths)
+		if err != nil {
+			return nil, nil, "", "", err
+		}
+		return reg, sets, strings.Join(paths, ","), "", nil
+	}
+	reg, sets, notice, err := loadSystemFonts(systemDirs)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+	return reg, sets, "系统字体", notice, nil
 }

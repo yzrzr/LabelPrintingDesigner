@@ -1,6 +1,11 @@
 // Package fontreg is the font registry: it loads the shared font manifest
 // (spec/schema/font-manifest-1.0.json), verifies SHA-256 fingerprints and
 // resolves family/weight/style requests with the CSS weight-matching rules.
+//
+// DiscoverSystemFonts builds an equivalent manifest from static TTF/OTF files
+// already installed on the machine. TTC collections and variable fonts are
+// not registered. Callers decide when that fallback is allowed; passing an
+// explicit manifest path does not consult system fonts.
 package fontreg
 
 import (
