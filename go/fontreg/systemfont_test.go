@@ -172,8 +172,15 @@ func TestDiscoverPrefersListedFileName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(found) != 1 || found[0].FileName != "DroidSansFallback.ttf" || !strings.HasPrefix(found[0].Path, early+string(os.PathSeparator)) {
-		t.Fatalf("earlier dir should win: %+v", found)
+	if len(found) != 1 || found[0].FileName != "DroidSansFallback.ttf" || !pathInDir(found[0].Path, early) {
+		t.Fatalf("earlier dir %s should win: %+v", early, found)
+	}
+	link := filepath.Join(t.TempDir(), "fonts-link")
+	if err := os.Symlink(early, link); err != nil {
+		t.Fatal(err)
+	}
+	if !pathInDir(found[0].Path, link) {
+		t.Fatalf("resolved dir %s should still contain %s", link, found[0].Path)
 	}
 
 	bad := t.TempDir()
@@ -199,9 +206,28 @@ func TestDiscoverPrefersListedFileName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(found) != 1 || found[0].FileName != "DroidSansFallbackFull.ttf" || !strings.HasPrefix(found[0].Path, later+string(os.PathSeparator)) {
-		t.Fatalf("later dir should supply the preferred name: %+v", found)
+	if len(found) != 1 || found[0].FileName != "DroidSansFallbackFull.ttf" || !pathInDir(found[0].Path, later) {
+		t.Fatalf("later dir %s should supply the preferred name: %+v", later, found)
 	}
+}
+
+// pathInDir reports whether file is inside dir after symlink and 8.3-name
+// resolution. DiscoverSystemFonts records filepath.Abs of the walked path,
+// which on Windows need not be a string prefix of t.TempDir().
+func pathInDir(file, dir string) bool {
+	resolvedDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	resolvedFile, err := filepath.EvalSymlinks(file)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(resolvedDir, resolvedFile)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return false
+	}
+	return true
 }
 
 func TestSystemFontNotice(t *testing.T) {
