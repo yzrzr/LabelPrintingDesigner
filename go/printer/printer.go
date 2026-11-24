@@ -55,6 +55,10 @@ type Job struct {
 // A copy count below 1 counts as 1. The sum is accumulated in int64; a sum
 // that does not fit returns ErrLimitExceeded so a wrapped negative count
 // cannot pass a later limit check.
+//
+// The (int, error) result is the pre-v1 form of this method. The module is
+// still untagged v0; this signature is the one a later v1 tag will keep.
+// Callers must handle the error.
 func (j *Job) Labels() (int, error) {
 	var n int64
 	for _, p := range j.Pages {
@@ -358,7 +362,9 @@ type EncodeOptions struct {
 
 // EncodeJob encodes a job for a profile without opening a transport, so a
 // host can produce TSPL on a machine that has no lp/winspool. It applies the
-// same label limit and print-width warning as Printer.Encode.
+// same label limit and print-width warning as Printer.Encode. The language
+// encoder (tspl.Encode) does not apply that business cap; hosts should call
+// EncodeJob or Print rather than the encoder directly.
 func EncodeJob(prof *profile.Profile, job *Job, opt EncodeOptions) ([]byte, []string, error) {
 	if prof == nil {
 		return nil, nil, errors.New("printer: profile is nil")

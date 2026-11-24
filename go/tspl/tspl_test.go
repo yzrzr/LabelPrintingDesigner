@@ -3,6 +3,8 @@ package tspl
 import (
 	"bytes"
 	"errors"
+	"math"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -52,6 +54,38 @@ func TestEncodeLayout(t *testing.T) {
 	}
 	if tail := string(data[len(head)+60*320:]); tail != "\r\nPRINT 1,3\r\n" {
 		t.Errorf("tail = %q", tail)
+	}
+}
+
+func TestEncodeSkipsBusinessLabelCap(t *testing.T) {
+	prof := builtin(t)
+	above := printer.DefaultMaxLabels + 1
+	data, _, err := Encode(job(printer.Page{Bitmap: bitmap.New(8, 8), Copies: above}), prof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "PRINT 1," + strconv.Itoa(above) + "\r\n"
+	if !bytes.Contains(data, []byte(want)) {
+		t.Fatalf("direct Encode rejected or dropped %d copies: %q", above, data)
+	}
+	// MaxInt32 itself still encodes. MaxInt32+1 is only representable where int is wider.
+	data, _, err = Encode(job(printer.Page{Bitmap: bitmap.New(8, 8), Copies: math.MaxInt32}), prof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("PRINT 1,2147483647\r\n")) {
+		t.Fatalf("MaxInt32 copies not encoded: %q", data[len(data)-32:])
+	}
+	if math.MaxInt > math.MaxInt32 {
+		over := math.MaxInt32
+		over++
+		_, _, err = Encode(job(printer.Page{Bitmap: bitmap.New(8, 8), Copies: over}), prof)
+		if err == nil || !errors.Is(err, printer.ErrLimitExceeded) {
+			t.Fatalf("MaxInt32+1 err = %v", err)
+		}
+		if !strings.Contains(err.Error(), "32-bit") {
+			t.Fatalf("MaxInt32+1 error should name the wire bound, got %v", err)
+		}
 	}
 }
 
