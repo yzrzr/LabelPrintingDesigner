@@ -1,0 +1,46 @@
+{
+  "anim.gif": {
+    "width": 4,
+    "height": 2,
+    "gray": "4c1d4c1d4c1d4c1d"
+  },
+  "bad-code.gif": {
+    "error": true
+  },
+  "bad-ext.gif": {
+    "error": true
+  },
+  "bad-gce.gif": {
+    "error": true
+  },
+  "comment.gif": {
+    "width": 4,
+    "height": 2,
+    "gray": "4c1d4c1d4c1d4c1d"
+  },
+  "frame.gif": {
+    "width": 4,
+    "height": 2,
+    "gray": "4c1d4c1d4c1d4c1d"
+  },
+  "junk-after.gif": {
+    "width": 4,
+    "height": 2,
+    "gray": "4c1d4c1d4c1d4c1d"
+  },
+  "offset-interlace.gif": {
+    "width": 5,
+    "height": 6,
+    "gray": "4cff1d964c964cff1d961d964cff1dff1d964cff4cff1d964c964cff1d96"
+  },
+  "offset.gif": {
+    "width": 10,
+    "height": 7,
+    "gray": "4c961dff4c961dff4c96961dff4c961dff4c961d1dff4c961dff4c961dffff4c961dff4c961dff4c4c961dff4c961dff4c96961dff4c961dff4c961d1dff4c961dff4c961dff"
+  },
+  "truncated.gif": {
+    "width": 4,
+    "height": 2,
+    "gray": "4c1d4c1d4c1d4c1d"
+  }
+}

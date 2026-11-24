@@ -130,6 +130,18 @@ func TestEncodeJobWithoutTransport(t *testing.T) {
 	if _, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 9}}}, EncodeOptions{Registry: reg, MaxLabels: 9}); err != nil {
 		t.Fatal(err)
 	}
+	if _, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 101}}}, EncodeOptions{Registry: reg, MaxLabels: 150}); err != nil {
+		t.Fatal(err)
+	}
+	if data, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 151}}}, EncodeOptions{Registry: reg, MaxLabels: 150}); data != nil || !errors.Is(err, ErrLimitExceeded) {
+		t.Fatalf("151 with limit 150: data=%v err=%v", data, err)
+	}
+	if _, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 101}}}, EncodeOptions{Registry: reg, MaxLabels: 0}); !errors.Is(err, ErrLimitExceeded) {
+		t.Fatalf("explicit 0 uses the default 100: err=%v", err)
+	}
+	if _, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 1}}}, EncodeOptions{Registry: reg, MaxLabels: -5}); err != nil {
+		t.Fatalf("negative limit: err=%v", err)
+	}
 	if _, _, err := EncodeJob(p, &Job{}, EncodeOptions{}); err == nil {
 		t.Fatal("nil registry must not invent an encoder when tspl is not imported")
 	}

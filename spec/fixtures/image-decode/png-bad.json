@@ -1,0 +1,14 @@
+{
+  "plte-257.png": {
+    "error": true
+  },
+  "plte-bad-crc.png": {
+    "error": true
+  },
+  "plte-bad-len.png": {
+    "error": true
+  },
+  "plte-empty.png": {
+    "error": true
+  }
+}

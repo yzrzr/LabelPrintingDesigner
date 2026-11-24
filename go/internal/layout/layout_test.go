@@ -114,21 +114,49 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+func TestMaxLabelsCanBeRaised(t *testing.T) {
+	fonts := testutil.Fonts(t)
+	tpl := load(t, `{"id":"r","type":"rect","x":0,"y":0,"width":10,"height":10}`)
+	records := make([]any, 151)
+	for i := range records {
+		records[i] = map[string]any{}
+	}
+	opt := func(max int) layout.Options {
+		return layout.Options{Fonts: fonts, Limits: layout.Limits{MaxLabels: max}}
+	}
+	doc, err := layout.Layout(tpl, records[:101], opt(150))
+	if err != nil || len(doc.Pages) != 101 {
+		t.Fatalf("101 labels with limit 150: pages=%d err=%v", len(doc.Pages), err)
+	}
+	doc, err = layout.Layout(tpl, records, opt(150))
+	if doc != nil || !errors.Is(err, layout.ErrLimitExceeded) {
+		t.Fatalf("151 labels with limit 150: pages=%v err=%v", doc, err)
+	}
+	if _, err := layout.Layout(tpl, records[:101], opt(0)); !errors.Is(err, layout.ErrLimitExceeded) {
+		t.Fatalf("explicit 0 uses the default 100: err=%v", err)
+	}
+	doc, err = layout.Layout(tpl, records[:1], opt(-5))
+	if err != nil || len(doc.Pages) != 1 {
+		t.Fatalf("negative limit uses the default and allows one label: pages=%v err=%v", doc, err)
+	}
+}
+
 func TestCopyAndListLimits(t *testing.T) {
 	fonts := testutil.Fonts(t)
 	tpl, err := template.Load([]byte(`{"schemaVersion":"1.0","page":{"width":40,"height":20},"printProfile":{"copies":10},"dataBinding":{"copies":"100"},"elements":[]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = layout.Layout(tpl, map[string]any{}, layout.Options{Fonts: fonts, Limits: layout.Limits{MaxLabels: 500}})
-	if !errors.Is(err, layout.ErrLimitExceeded) || !strings.Contains(err.Error(), "limit-labels") {
-		t.Fatalf("copies product err = %v", err)
+	// 10 × "100" = 1000. The default cap is 100, so this only passes when the override is used.
+	doc, err := layout.Layout(tpl, map[string]any{}, layout.Options{Fonts: fonts, Limits: layout.Limits{MaxLabels: 1000}})
+	if err != nil || len(doc.Pages) != 1 || doc.Pages[0].Copies != 1000 {
+		t.Fatalf("copies 10×100 with limit 1000: pages=%v err=%v", doc, err)
 	}
 	exp, err := template.Load([]byte(`{"schemaVersion":"1.0","page":{"width":20,"height":10},"dataBinding":{"copies":"1e300"},"elements":[]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := layout.Layout(exp, nil, layout.Options{Fonts: fonts})
+	doc, err = layout.Layout(exp, nil, layout.Options{Fonts: fonts})
 	if err != nil || len(doc.Pages) != 1 || doc.Pages[0].Copies != 1 {
 		t.Fatalf("1e300 copies: pages=%v err=%v", doc, err)
 	}
