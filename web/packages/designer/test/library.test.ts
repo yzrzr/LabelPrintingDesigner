@@ -143,6 +143,35 @@ describe('template library', () => {
     expect(ed.ui.dialog?.details?.some((d) => d.includes('新编号'))).toBe(true);
   });
 
+  it('does not cancel an overwrite choice when another dialog is requested', async () => {
+    const stored = order();
+    stored.meta = { ...stored.meta!, id: 'tpl_same', name: '已保存' };
+    const store = {
+      list: async () => [],
+      get: async (id: string) => (id === 'tpl_same' ? stored : null),
+      save: async () => {},
+      remove: async () => {},
+    };
+    const ed = editor({ templateLibrary: { userTemplates: store } });
+    const incoming = order();
+    incoming.meta = { ...incoming.meta!, id: 'tpl_same', name: '导入的' };
+
+    const pending = ed.importJson(JSON.stringify(incoming));
+    await vi.waitFor(() => expect(ed.ui.dialog?.title).toBe('模板已存在'));
+    ed.showDialog('自动保存失败', '磁盘已满');
+    await Promise.resolve();
+    expect(ed.ui.dialog?.title).toBe('模板已存在');
+    expect(ed.template.value.meta?.name).not.toBe('导入的');
+
+    ed.closeDialog('overwrite');
+    expect(await pending).toBe(true);
+    expect(ed.template.value.meta).toMatchObject({ id: 'tpl_same', name: '导入的' });
+    expect(ed.ui.dialog?.title).toBe('导入完成');
+    ed.closeDialog();
+    await vi.waitFor(() => expect(ed.ui.dialog?.title).toBe('自动保存失败'));
+    expect(ed.ui.dialog?.message).toBe('磁盘已满');
+  });
+
   it('flags templates that do not fit the printer', async () => {
     const wide = { libraryId: 'w', name: 'w', templates: [{ id: 'wide', name: '宽幅', size: { width: 100, height: 150 }, minPrintWidth: 100, template: { ...order(), page: { ...order().page, width: 100, height: 150 } } }] };
     const ed = editor({ templateLibrary: { catalogs: [wide as never] } });

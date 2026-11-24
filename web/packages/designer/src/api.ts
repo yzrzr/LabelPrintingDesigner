@@ -192,6 +192,7 @@ export class LabelDesigner {
   }
 
   destroy() {
+    this.editor.discardDialogQueue();
     this.editor.events.off();
     this.mounted.unmount();
     if (this.ownsHost) this.host.remove();

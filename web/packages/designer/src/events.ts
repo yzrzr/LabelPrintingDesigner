@@ -13,6 +13,7 @@ export const DESIGNER_DOM_EVENTS: DesignerEventName[] = [
   'import',
   'export',
   'fontMissing',
+  'jpegPreviewNotice',
   'validate',
   'error',
 ];

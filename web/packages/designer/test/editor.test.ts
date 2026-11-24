@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { importTemplate, validateSchema, type LabelTemplate, type ListElement, type TextElement, type VariableField } from '@labelkit/core';
 import { readImageAsset } from '../src/editor/browser';
 import { Editor, EXT_KEY } from '../src/editor/editor';
@@ -312,18 +312,119 @@ describe('import / export', () => {
     }
   });
 
-  it('warns once when a template still embeds a JPEG', async () => {
+  it('warns once with a non-modal notice when a template still embeds a JPEG', async () => {
     const t = order();
     t.assets = { logo: { type: 'image', mime: 'image/jpeg', data: 'data:image/jpeg;base64,/9j/xx' } };
+
+    const openedEvents: string[] = [];
     const opened = editor(t);
-    expect(opened.ui.dialog?.title).toBe('图片预览');
-    expect(opened.ui.dialog?.message).toContain('近似');
+    opened.events.on('jpegPreviewNotice', (e) => openedEvents.push(e.message));
+    await vi.waitFor(() => expect(openedEvents).toHaveLength(1));
+    expect(opened.ui.dialog).toBeNull();
+    expect(opened.ui.notice?.message).toContain('近似');
+    expect(openedEvents[0]).toContain('JPEG');
+
     const ed = editor();
-    expect(await ed.importJson(JSON.stringify(t))).toBe(true);
-    expect(ed.ui.dialog?.message).toContain('JPEG');
-    const seen = ed.ui.dialog;
-    expect(await ed.importJson(JSON.stringify(t))).toBe(true);
-    expect(ed.ui.dialog).toBe(seen);
+    const events: string[] = [];
+    ed.events.on('jpegPreviewNotice', (e) => events.push(e.message));
+    ed.setTemplate(t);
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(ed.ui.dialog).toBeNull();
+    expect(ed.ui.notice?.message).toContain('近似');
+    const seen = ed.ui.notice;
+    ed.setTemplate(t);
+    await Promise.resolve();
+    expect(ed.ui.notice).toBe(seen);
+    expect(events).toHaveLength(1);
+
+    const imported = editor();
+    const importedEvents: string[] = [];
+    imported.events.on('jpegPreviewNotice', (e) => importedEvents.push(e.message));
+    expect(await imported.importJson(JSON.stringify(t))).toBe(true);
+    expect(importedEvents).toHaveLength(1);
+    expect(imported.ui.dialog).toBeNull();
+    expect(imported.ui.notice?.message).toContain('JPEG');
+    expect(imported.ui.toast?.message).toContain('已导入');
+    const importSeen = imported.ui.notice;
+    expect(await imported.importJson(JSON.stringify(t))).toBe(true);
+    expect(imported.ui.notice).toBe(importSeen);
+    expect(importedEvents).toHaveLength(1);
+  });
+
+  it('still emits jpegPreviewNotice when the host hides the notice', async () => {
+    const t = order();
+    t.assets = { logo: { type: 'image', mime: 'image/jpeg', data: 'data:image/jpeg;base64,/9j/xx' } };
+    const ed = new Editor({ template: t, features: { jpegPreviewNotice: false } }, { now: () => NOW });
+    const events: string[] = [];
+    ed.events.on('jpegPreviewNotice', (e) => events.push(e.message));
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(ed.ui.notice).toBeNull();
+    expect(ed.ui.dialog).toBeNull();
+  });
+
+  it('queues ordinary dialogs while a choice dialog is open', async () => {
+    const ed = editor();
+    let settled = false;
+    const pending = ed
+      .chooseDialog('选择', '请选择', [
+        { id: 'cancel', label: '取消' },
+        { id: 'overwrite', label: '覆盖', primary: true },
+      ])
+      .then((id) => {
+        settled = true;
+        return id;
+      });
+    ed.showDialog('自动保存失败', '磁盘已满', ['细节']);
+    ed.showDialog('字体', '加载失败');
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(ed.ui.dialog?.title).toBe('选择');
+    expect(ed.ui.dialog?.actions?.some((a) => a.id === 'overwrite')).toBe(true);
+
+    ed.closeDialog('overwrite');
+    expect(await pending).toBe('overwrite');
+    await vi.waitFor(() => expect(ed.ui.dialog?.title).toBe('自动保存失败'));
+    expect(ed.ui.dialog?.details).toEqual(['细节']);
+    ed.closeDialog();
+    await vi.waitFor(() => expect(ed.ui.dialog?.title).toBe('字体'));
+    ed.closeDialog();
+    await vi.waitFor(() => expect(ed.ui.dialog).toBeNull());
+  });
+
+  it('keeps a dequeued dialog when the choice handler shows another after awaiting', async () => {
+    const ed = editor();
+    const pending = ed
+      .chooseDialog('选择', '请选择', [{ id: 'ok', label: '确定', primary: true }])
+      .then(async (id) => {
+        await Promise.resolve();
+        ed.showDialog('稍后', '选择之后');
+        return id;
+      });
+    ed.showDialog('排队', '应保留', ['细节']);
+    ed.closeDialog('ok');
+    expect(await pending).toBe('ok');
+    expect(ed.ui.dialog?.title).toBe('稍后');
+    ed.closeDialog();
+    await vi.waitFor(() => expect(ed.ui.dialog?.title).toBe('排队'));
+    expect(ed.ui.dialog?.message).toBe('应保留');
+    expect(ed.ui.dialog?.details).toEqual(['细节']);
+  });
+
+  it('drops queued dialogs on destroy and does not resolve the open choice', async () => {
+    const ed = editor();
+    let settled = false;
+    void ed.chooseDialog('选择', '请选择', [{ id: 'ok', label: '确定' }]).then(() => {
+      settled = true;
+    });
+    ed.showDialog('排队', 'a');
+    ed.showDialog('再一个', 'b');
+    ed.discardDialogQueue();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(ed.ui.dialog?.title).toBe('选择');
+    ed.closeDialog('ok');
+    await vi.waitFor(() => expect(ed.ui.dialog).toBeNull());
+    expect(settled).toBe(true);
   });
 
   it('stores an uploaded JPEG as a PNG asset', async () => {

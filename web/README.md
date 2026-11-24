@@ -80,5 +80,5 @@ d.destroy();
 <LabelDesignerView v-model:template="tpl" :variables="vars" :sample-data="data" @save="onSave" />
 ```
 
-事件：`ready`、`change`、`dirtyChange`、`save`、`selectionChange`、`elementAdd`、`elementRemove`、`templateCreateFromPreset`、`import`、`export`、`fontMissing`、`validate`、`error`。
+事件：`ready`、`change`、`dirtyChange`、`save`、`selectionChange`、`elementAdd`、`elementRemove`、`templateCreateFromPreset`、`import`、`export`、`fontMissing`、`jpegPreviewNotice`、`validate`、`error`。
 选项见 `packages/designer/src/types.ts`（尺寸/打印机预设、字体、功能裁剪、图片上传）。

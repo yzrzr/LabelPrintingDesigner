@@ -1294,19 +1294,56 @@
 }
 
 /* ---------------------------------------------------------------- toast */
-.ld-toast {
+/* No z-index, opacity, transform, or filter here: those would trap the notice
+   in one stacking context and paint it above modal backdrops (z-index 80). */
+.ld-overlay-stack {
   position: absolute;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.ld-toast {
+  position: relative;
   z-index: 90;
-  transform: translateX(-50%);
-  max-width: 640px;
+  max-width: min(640px, calc(100% - 24px));
   padding: 10px 16px;
   border-radius: 8px;
   background: rgba(36, 41, 47, 0.94);
   color: #fff;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
   pointer-events: none;
+}
+
+.ld-notice {
+  position: relative;
+  z-index: 70;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: min(640px, calc(100% - 24px));
+  background: #fff8c5;
+  color: var(--ld-text);
+  border: 1px solid #f5e0a0;
+}
+
+.ld-notice-text {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.ld-notice .ld-btn {
+  pointer-events: auto;
+  flex: none;
+  color: var(--ld-warn);
+  background: #fff;
+  border-color: #f5e0a0;
 }
 
 .ld-toast.is-error {

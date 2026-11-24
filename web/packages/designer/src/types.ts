@@ -104,6 +104,11 @@ export interface DesignerOptions {
     allowDelete?: boolean;
     /** Show the save button / Ctrl+S (emits `save`). Default true. */
     save?: boolean;
+    /**
+     * Non-modal notice when a loaded template still embeds a JPEG (preview is approximate).
+     * Default true. `false` hides the notice; the `jpegPreviewNotice` event still fires.
+     */
+    jpegPreviewNotice?: boolean;
   };
   assets?: {
     /** Upload an image and return its URL; default: embed as a data URL asset. */
@@ -133,6 +138,11 @@ export interface DesignerEvents {
   import: { template: LabelTemplate; notes: string[]; missingVariables?: string[] };
   export: { kind: 'template' | 'testBundle' | 'png'; template: LabelTemplate };
   fontMissing: { family: string; message: string; kind?: 'missing' | 'failed' | 'fingerprint'; elementIds?: string[] };
+  /**
+   * A loaded template still embeds a JPEG, so preview is only approximate.
+   * Fired once per designer, on a microtask, whether or not the notice is shown.
+   */
+  jpegPreviewNotice: { message: string };
   validate: { issues: Issue[] };
   error: { message: string; error?: unknown };
 }
