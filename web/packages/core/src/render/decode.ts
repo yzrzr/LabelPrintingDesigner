@@ -587,6 +587,8 @@ interface GifFrame {
   width: number;
   height: number;
   paletteOffset: number;
+  /** Entries in the colour table actually used. 0 means the frame has none. */
+  paletteLength: number;
   transparent: number | null;
   interlaced: boolean;
   minCodeSize: number;
@@ -611,6 +613,10 @@ function skipGifSubBlocks(bytes: Uint8Array, p: number, steps: { n: number }): n
  * truncated trailer, or an unknown block there does not fail the file.
  * Extensions before the image are read: unknown labels and a graphic-control
  * block whose size is not 4 or whose terminator is not 0 are errors.
+ * A later graphic-control block replaces the transparent index only when its
+ * own flag is set; a clear flag leaves the previous index in place. Plain text consumes a fixed 13-byte header
+ * and an application extension consumes its length byte before sub-blocks,
+ * matching image/gif. A length of 0 is not the end of an application block.
  */
 function parseGif(bytes: Uint8Array): GifFrame {
   if (bytes.length < 13 || sniffImage(bytes) !== 'image/gif') gifError();
@@ -619,9 +625,11 @@ function parseGif(bytes: Uint8Array): GifFrame {
   rejectPixels(width, height);
   const packed = bytes[10];
   let p = 13;
-  const paletteOffset = p;
+  const globalPaletteOffset = p;
+  let globalPaletteLength = 0;
   if (packed >> 7) {
-    p += (1 << ((packed & 7) + 1)) * 3;
+    globalPaletteLength = 1 << ((packed & 7) + 1);
+    p += globalPaletteLength * 3;
     if (p > bytes.length) gifError('GIF 数据不完整');
   }
   const steps = { n: 0 };
@@ -636,9 +644,22 @@ function parseGif(bytes: Uint8Array): GifFrame {
       if (label === 0xf9) {
         if (p + 6 > bytes.length || bytes[p] !== 4 || bytes[p + 5] !== 0) gifError('GIF 图形控制块无效');
         const flags = bytes[p + 1];
-        transparent = flags & 1 ? bytes[p + 4] : null;
+        // image/gif keeps the previous index when this block's flag is clear.
+        if (flags & 1) transparent = bytes[p + 4];
         p += 6;
-      } else if (label === 0x01 || label === 0xfe || label === 0xff) {
+      } else if (label === 0xfe) {
+        p = skipGifSubBlocks(bytes, p, steps);
+      } else if (label === 0x01) {
+        if (p + 13 > bytes.length) gifError('GIF 数据不完整');
+        p += 13;
+        p = skipGifSubBlocks(bytes, p, steps);
+      } else if (label === 0xff) {
+        if (p >= bytes.length) gifError('GIF 数据不完整');
+        const size = bytes[p++];
+        if (size > 0) {
+          if (p + size > bytes.length) gifError('GIF 数据不完整');
+          p += size;
+        }
         p = skipGifSubBlocks(bytes, p, steps);
       } else gifError('GIF 扩展无法识别');
       continue;
@@ -651,20 +672,22 @@ function parseGif(bytes: Uint8Array): GifFrame {
     p += 8;
     if (p >= bytes.length) gifError('GIF 数据不完整');
     const pf = bytes[p++];
-    let pal = paletteOffset;
+    let pal = globalPaletteOffset;
+    let palLen = globalPaletteLength;
     if (pf >> 7) {
-      const n = 1 << ((pf & 7) + 1);
+      palLen = 1 << ((pf & 7) + 1);
       pal = p;
-      p += n * 3;
+      p += palLen * 3;
       if (p > bytes.length) gifError('GIF 数据不完整');
     }
+    if (palLen === 0) gifError('GIF 没有调色板');
     if (p >= bytes.length) gifError('GIF 数据不完整');
     const minCodeSize = bytes[p++];
     const lzwOffset = p;
     p = skipGifSubBlocks(bytes, p, steps);
     rejectPixels(w, h);
     if (w === 0 || h === 0 || x + w > width || y + h > height) gifError('GIF 帧超出画布');
-    return { x, y, width: w, height: h, paletteOffset: pal, transparent, interlaced: ((pf >> 6) & 1) === 1, minCodeSize, lzwOffset, lzwEnd: p };
+    return { x, y, width: w, height: h, paletteOffset: pal, paletteLength: palLen, transparent, interlaced: ((pf >> 6) & 1) === 1, minCodeSize, lzwOffset, lzwEnd: p };
   }
   gifError('GIF 没有图像帧');
 }
@@ -780,13 +803,21 @@ function decodeGifBytes(bytes: Uint8Array): GrayImage {
   const height = frame.height;
   const indices = gifLzw(bytes, frame.lzwOffset, frame.lzwEnd, frame.minCodeSize, width * height);
   const rgba = new Uint8Array(width * height * 4);
-  const trans = frame.transparent === null ? 256 : frame.transparent;
+  const base = frame.paletteLength;
+  const trans = frame.transparent;
+  // image/gif grows the palette with transparent entries through an
+  // out-of-range transparent index (golang.org/issue/15059). Anything past
+  // that, or past the real table when there is no such index, is an error.
+  // Colours are never read from bytes after the table.
+  let limit = base;
+  if (trans !== null && trans >= base) limit = trans + 1;
   let i = 0;
   for (const y of gifPassRows(height, frame.interlaced)) {
     const row = y * width * 4;
     for (let x = 0; x < width; x++) {
       const index = indices[i++];
-      if (index === trans) continue;
+      if (index >= limit) gifError('GIF 像素越界');
+      if (trans !== null && (index === trans || index >= base)) continue;
       const pal = frame.paletteOffset + index * 3;
       if (pal + 2 >= bytes.length) gifError('GIF 调色板无效');
       const o = row + x * 4;

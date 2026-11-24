@@ -142,6 +142,9 @@ func TestEncodeJobWithoutTransport(t *testing.T) {
 	if _, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 1}}}, EncodeOptions{Registry: reg, MaxLabels: -5}); err != nil {
 		t.Fatalf("negative limit: err=%v", err)
 	}
+	if data, _, err := EncodeJob(p, &Job{Pages: []Page{{Bitmap: bitmap.New(8, 8), Copies: 101}}}, EncodeOptions{Registry: reg, MaxLabels: -5}); data != nil || !errors.Is(err, ErrLimitExceeded) {
+		t.Fatalf("negative limit uses the default 100: data=%v err=%v", data, err)
+	}
 	if _, _, err := EncodeJob(p, &Job{}, EncodeOptions{}); err == nil {
 		t.Fatal("nil registry must not invent an encoder when tspl is not imported")
 	}

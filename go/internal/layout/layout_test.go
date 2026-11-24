@@ -139,6 +139,10 @@ func TestMaxLabelsCanBeRaised(t *testing.T) {
 	if err != nil || len(doc.Pages) != 1 {
 		t.Fatalf("negative limit uses the default and allows one label: pages=%v err=%v", doc, err)
 	}
+	doc, err = layout.Layout(tpl, records[:101], opt(-5))
+	if doc != nil || !errors.Is(err, layout.ErrLimitExceeded) {
+		t.Fatalf("negative limit uses the default 100: pages=%v err=%v", doc, err)
+	}
 }
 
 func TestCopyAndListLimits(t *testing.T) {
