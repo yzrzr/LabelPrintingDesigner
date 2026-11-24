@@ -173,7 +173,7 @@ JS API 的容器同样要有高度。playground 用 `grid-template-rows: auto mi
 cd examples/host-backend && go run . -addr 127.0.0.1:8090 -data ./data
 ```
 
-只在监听回环地址、且没有 `-token` / `HOST_TOKEN` 时，bearer 默认 `dev-token`。监听其他地址必须自己设 token，否则进程拒绝启动。`host-demo` 读 `VITE_HOST_TOKEN`，缺省也是 `dev-token`。
+只在监听回环地址、且没有 `-token` / `HOST_TOKEN` 时，bearer 默认 `dev-token`。回环地址上显式传入 `dev-token` 或更短的 token 也能启动，`go run . -addr 127.0.0.1:8090` 的本地用法不变。监听非回环地址时，必须自己设 `-token` 或 `HOST_TOKEN`；值如果是 `dev-token`，或短于 32 字节，进程拒绝启动并在日志里写出原因。长度按字节计。`host-demo` 读 `VITE_HOST_TOKEN`，缺省也是 `dev-token`，只配合回环上的示例后端。规则的完整说明在 [`examples/host-backend/README.md`](../examples/host-backend/README.md)。
 
 挂载前还可以给这些选项（挂载后改 `options` 不会再生效，见「挂载之后」）：
 
@@ -210,6 +210,8 @@ async function saveTemplate(t) {
   if (!res.ok) return false;
 }
 ```
+
+示例里的 `dev-token` 是回环地址上的默认 bearer。示例后端如果改听非回环地址，会拒绝这个值，以及任何短于 32 字节的 token，进程不会启动。
 
 `editor.save()` 会等待这些 Promise：
 
@@ -427,7 +429,7 @@ el.options = {
 2. 把字体和模板文件放到不需要登录的同源地址。
 3. 用内联 `fonts.manifest`，并用 `loadTemplate` 自己带认证去拉模板。图片地址仍然会被设计器 `fetch`；要带 Token 就继续走第 1 种，或让图片地址可以匿名访问。
 
-示例后端除了不带 Token 的 `GET /api/health`（只返回 `{ "ok": true }`）以外，都要 `Authorization: Bearer <token>`。带 Token 的 health 还会返回 `profile`、`fontProblems`、`send`。`host-demo` 的 `api()` 每次都带这个头。设计器发出的字体和库模板请求能通过，是因为页面替换了 `fetch`。
+示例后端除了不带 Token 的 `GET /api/health`（只返回 `{ "ok": true }`）以外，都要 `Authorization: Bearer <token>`。回环地址上没设置 token 时，这个值是 `dev-token`。非回环地址上，`dev-token` 和短于 32 字节的 token 会让进程拒绝启动。带 Token 的 health 还会返回 `profile`、`fontProblems`、`send`。`host-demo` 的 `api()` 每次都带这个头。设计器发出的字体和库模板请求能通过，是因为页面替换了 `fetch`。
 
 ## 14. 挂载之后还能改什么
 
@@ -459,6 +461,8 @@ Web Component 上是 `CustomEvent`，`detail` 为载荷；`save` 的 detail 多�
 cd examples/host-backend && go run . -addr 127.0.0.1:8090 -data ./data
 cd web && pnpm install && pnpm --filter host-demo dev
 ```
+
+这条命令监听回环地址，不带 `-token` / `HOST_TOKEN` 时使用 `dev-token`。非回环地址会拒绝 `dev-token` 和短于 32 字节的 token，见上文「要配的地址」。
 
 `host-demo` 在 `http://127.0.0.1:5174`。页头请求 `GET /api/health`。后端没起来时显示「后端未连接（cd examples/host-backend && go run .）」。
 
