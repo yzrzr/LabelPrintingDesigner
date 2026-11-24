@@ -22,6 +22,7 @@ package main
 import (
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -48,7 +49,7 @@ func main() {
 	printerName := flag.String("printer", "", "printer / CUPS queue name (default: from the profile)")
 	var printers multiFlag
 	flag.Var(&printers, "printers", "printer name a request may select (repeatable). When omitted, a client-supplied printer is ignored")
-	tokenFlag := flag.String("token", "", "bearer token (default: HOST_TOKEN, or the example value dev-token)")
+	tokenFlag := flag.String("token", "", "bearer token (default: HOST_TOKEN, or dev-token on a loopback address). A non-loopback address rejects dev-token and any token shorter than 32 bytes")
 	var origins multiFlag
 	flag.Var(&origins, "allow-origin", "allowed Origin (repeatable); defaults include the listen origin and http://127.0.0.1:5174")
 	var extraHosts multiFlag
@@ -61,7 +62,7 @@ func main() {
 		log.Fatal(err)
 	}
 	if *tokenFlag == "" && os.Getenv("HOST_TOKEN") == "" {
-		log.Printf("host-backend: example token %q — set -token or HOST_TOKEN before exposing this process", token)
+		log.Printf("host-backend: using example token %q because -token and HOST_TOKEN are unset; this value is accepted only on a loopback address", token)
 	}
 
 	p, err := profile.Resolve(*prof)
@@ -114,20 +115,34 @@ func main() {
 	log.Fatal(srv.ListenAndServe())
 }
 
-// resolveToken returns the bearer token. An explicit flag or HOST_TOKEN is used as-is,
-// including the example value dev-token. The example default is only for a loopback listen
-// address; any other address must set a token or the process refuses to start.
+// resolveToken returns the bearer token. On a loopback address the example
+// value dev-token is used when neither -token nor HOST_TOKEN is set, and an
+// explicit dev-token or a shorter token is still accepted. On any other
+// address the process refuses to start unless the chosen token (the flag
+// wins over HOST_TOKEN) is not the example value and is at least 32 bytes.
 func resolveToken(flagValue, envValue, addr string) (string, error) {
-	if flagValue != "" {
-		return flagValue, nil
+	const example = "dev-token"
+	const minBytes = 32
+	token, source := flagValue, "-token"
+	if token == "" {
+		token, source = envValue, "HOST_TOKEN"
 	}
-	if envValue != "" {
-		return envValue, nil
+	if token == "" {
+		if loopbackListen(addr) {
+			return example, nil
+		}
+		return "", fmt.Errorf("host-backend: listening on non-loopback address %s requires -token or HOST_TOKEN (dev-token is accepted only on a loopback address)", addr)
 	}
 	if loopbackListen(addr) {
-		return "dev-token", nil
+		return token, nil
 	}
-	return "", errors.New("listening on a non-loopback address requires -token or HOST_TOKEN")
+	if token == example {
+		return "", fmt.Errorf("host-backend: refusing %s %q on non-loopback address %s; set a different token of at least %d bytes", source, example, addr, minBytes)
+	}
+	if len(token) < minBytes {
+		return "", fmt.Errorf("host-backend: %s is %d bytes; non-loopback address %s requires a token of at least %d bytes", source, len(token), addr, minBytes)
+	}
+	return token, nil
 }
 
 func loopbackListen(addr string) bool {
