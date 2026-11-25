@@ -149,7 +149,8 @@ export class LabelDesigner {
 
   async renderLocal(data?: unknown, opts: RenderLocalOptions = {}): Promise<Blob[] | RenderedBitmap[]> {
     const ed = this.editor;
-    await ed.whenOutputFonts();
+    if (data !== undefined) await ed.whenOutputFonts(undefined, data);
+    else await ed.whenOutputFonts();
     const out = await renderLabel(ed.template.value, data === undefined ? ed.testData.value : data, { fonts: ed.fonts, images: ed.images, now: ed.now() });
     if (opts.format === 'bitmap') return out.pages.map((p) => ({ width: out.widthDots, height: out.heightDots, dpi: out.dpi, data: p.bitmap }));
     return Promise.all(out.pages.map((p) => canvasToPng(bitmapToCanvas(p.bitmap, out.widthDots, out.heightDots))));

@@ -19,6 +19,7 @@ import {
   newId,
   JPEG_PREVIEW_NOTE,
   parsePathString,
+  recordEvalScopes,
   referencedVariables,
   resolvePath,
   renderTemplate,
@@ -1259,16 +1260,22 @@ export class Editor {
     return pick.status === 'loading' ? pick : null;
   }
 
-  private fontRequestsOf(els: LabelElement[], data: unknown): { family: string; weight: number; italic: boolean; text: string }[] {
+  private fontRequestsOf(els: LabelElement[], scopes: EvalScope[]): { family: string; weight: number; italic: boolean; text: string }[] {
     const out: { family: string; weight: number; italic: boolean; text: string }[] = [];
     const shown = (src: string | undefined) => {
       const raw = src ?? '';
       if (!raw.includes('{{')) return raw;
-      try {
-        return renderTemplate(raw, { data });
-      } catch {
-        return raw;
+      // No labels are drawn when the record list is empty, so there is no glyph to wait for.
+      if (!scopes.length) return '';
+      let text = '';
+      for (const scope of scopes) {
+        try {
+          text += renderTemplate(raw, scope);
+        } catch {
+          text += raw;
+        }
       }
+      return text;
     };
     // An omitted font or weight is the default family at 400, which is what the renderer uses.
     const add = (f: { family?: string; weight?: number; italic?: boolean } | undefined, text: string) => {
@@ -1314,21 +1321,30 @@ export class Editor {
     return t === this.template.value ? this.testData.value : sampleDataFromVariables(t.variableSchema ?? []);
   }
 
+  /**
+   * Scopes for text that output will actually draw. The canvas uses `designScope`
+   * (first record only). Print, preview, and `renderLocal` follow `renderLabel`:
+   * every array record, the perItem item, and `$now`.
+   */
+  private outputScopes(t: LabelTemplate, data: unknown): EvalScope[] {
+    return recordEvalScopes(t, data, { now: toRfc3339(this.now()) }).map((r) => r.scope);
+  }
+
   /** True when `el` (or a list child) needs a face that has not finished loading. */
   elementFontLoading(el: LabelElement): boolean {
-    return this.fontRequestsOf([el], this.testData.value).some((r) => this.requestPending(r));
+    return this.fontRequestsOf([el], [this.designScope()]).some((r) => this.requestPending(r));
   }
 
   /** True when the template needs a face that has not finished loading. */
   usesLoadingFont(t: LabelTemplate = this.template.value): boolean {
-    return this.fontRequestsOf(t.elements, this.requestData(t)).some((r) => this.requestPending(r));
+    return this.fontRequestsOf(t.elements, this.outputScopes(t, this.requestData(t))).some((r) => this.requestPending(r));
   }
 
-  private outputFontsReady(t: LabelTemplate): boolean {
+  private outputFontsReady(t: LabelTemplate, data: unknown): boolean {
     const status = this.fontState.status;
     if (status === 'idle' || status === 'error') return false;
     if (status === 'loading' && this.fontFaces.value.length === 0) return false;
-    return !this.usesLoadingFont(t);
+    return !this.fontRequestsOf(t.elements, this.outputScopes(t, data)).some((r) => this.requestPending(r));
   }
 
   /** Mark faces that never settled so the next export uses the failure fallback. */
@@ -1357,14 +1373,17 @@ export class Editor {
    * Resolves when every face the template needs has settled (loaded, mismatched, or failed).
    * Render, export, and print call this so they never emit a fallback for a face
    * that is merely slow. Omit `t` to follow the template the editor has now,
-   * including edits made while this wait is in progress.
+   * including edits made while this wait is in progress. Pass `data` when output
+   * will render that value instead of the editor sample (`renderLocal`).
    */
-  async whenOutputFonts(t?: LabelTemplate): Promise<void> {
+  async whenOutputFonts(t?: LabelTemplate, data?: unknown): Promise<void> {
+    const pinnedData = arguments.length >= 2;
     const start = Date.now();
     for (;;) {
       if (this.fontState.status === 'error') throw new Error(this.fontState.message || '字体全部加载失败，文字无法渲染');
       const current = t ?? this.template.value;
-      if (this.outputFontsReady(current)) return;
+      const payload = pinnedData ? data : this.requestData(current);
+      if (this.outputFontsReady(current, payload)) return;
       if (Date.now() - start > this.fontWaitMs) {
         this.abandonLoadingFaces();
         throw new Error('字体加载超时，已停止输出以免用尚未加载的字重');

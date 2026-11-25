@@ -406,4 +406,154 @@ describe('progressive font load', () => {
       globalThis.fetch = realFetch;
     }
   });
+
+  it('waits for a fallback weight when the bound text matches the canvas and the printed records', async () => {
+    const latinBuf = fs.readFileSync(fontPath);
+    const latin = latinBuf.buffer.slice(latinBuf.byteOffset, latinBuf.byteOffset + latinBuf.byteLength);
+    const cjkPath = path.resolve(__dirname, '../../../../fonts/LabelKitHeiGB2312-Regular.otf');
+    const cjkBuf = fs.readFileSync(cjkPath);
+    const cjk = cjkBuf.buffer.slice(cjkBuf.byteOffset, cjkBuf.byteOffset + cjkBuf.byteLength);
+    let releaseBold = () => {};
+    const boldGate = new Promise<void>((r) => {
+      releaseBold = r;
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input).includes('/cjk-bold')) await boldGate;
+      return new Response(String(input).includes('/latin') ? latin : cjk);
+    }) as typeof fetch;
+    const manifest = {
+      defaultFamily: 'Cjk',
+      fonts: [
+        { family: 'Latin', displayName: '拉丁', fallback: ['Cjk'], faces: [{ weight: 700, style: 'normal' as const, url: 'https://fonts.test/latin.ttf' }] },
+        {
+          family: 'Cjk',
+          displayName: '黑体',
+          faces: [
+            { weight: 400, style: 'normal' as const, url: 'https://fonts.test/cjk.otf' },
+            { weight: 700, style: 'normal' as const, url: 'https://fonts.test/cjk-bold.otf' },
+          ],
+        },
+      ],
+    };
+    const latinText = (content: string, binding?: LabelTemplate['dataBinding']) => {
+      const t = createTemplate({ family: 'Cjk' });
+      const el = createElement('text', { x: 1, y: 1 }, new Set(), 'Latin');
+      if (el.type !== 'text') throw new Error('text');
+      el.props.content = content;
+      el.props.font.weight = 700;
+      t.elements = [el];
+      if (binding) t.dataBinding = binding;
+      return t;
+    };
+    const ed = new Editor({}, { now: () => new Date('2026-10-21T01:30:00Z') });
+    ed.setTemplate(latinText('{{name}}'));
+    const done = setEditorFonts(ed, { manifest, verify: false });
+    const blocked = async () => {
+      let released = false;
+      const waiting = ed.whenOutputFonts().then(() => {
+        released = true;
+      });
+      await new Promise((r) => setTimeout(r, 80));
+      expect(released).toBe(false);
+      return { waiting };
+    };
+    try {
+      await vi.waitFor(() => expect(ed.fontFaces.value.find((f) => f.family === 'Latin')?.status).toBe('ok'), { timeout: 20_000 });
+      expect(ed.fontFaces.value.find((f) => f.family === 'Cjk' && f.weight === 700)?.status).toBe('loading');
+
+      ed.setManualData(JSON.stringify([{ name: '中' }]));
+      expect(ed.elementFontLoading(ed.template.value.elements[0])).toBe(true);
+      expect(ed.usesLoadingFont()).toBe(true);
+
+      ed.setManualData(JSON.stringify([{ name: 'ABC' }, { name: '中' }]));
+      expect(ed.elementFontLoading(ed.template.value.elements[0])).toBe(false);
+      expect(ed.usesLoadingFont()).toBe(true);
+      const { waiting } = await blocked();
+      ed.setTemplate(latinText('ABC'));
+      await waiting;
+
+      ed.setTemplate(latinText('{{item.name}}', { mode: 'perItem', source: 'rows' }));
+      ed.setManualData(JSON.stringify({ rows: [{ name: '中' }] }));
+      expect(ed.elementFontLoading(ed.template.value.elements[0])).toBe(true);
+      expect(ed.usesLoadingFont()).toBe(true);
+
+      ed.setTemplate(latinText("{{$now | date('YYYY年')}}"));
+      ed.setManualData('{}');
+      expect(ed.elementFontLoading(ed.template.value.elements[0])).toBe(true);
+      expect(ed.usesLoadingFont()).toBe(true);
+
+      ed.setTemplate(latinText('{{name}}'));
+      ed.setManualData(JSON.stringify({ name: 'ABC' }));
+      expect(ed.usesLoadingFont()).toBe(false);
+      let released = false;
+      const passed = ed.whenOutputFonts(undefined, { name: '中' }).then(() => {
+        released = true;
+      });
+      await new Promise((r) => setTimeout(r, 80));
+      expect(released).toBe(false);
+      releaseBold();
+      await passed;
+      await done;
+      expect(ed.usesLoadingFont()).toBe(false);
+    } finally {
+      releaseBold();
+      globalThis.fetch = realFetch;
+      await done.catch(() => {});
+    }
+  });
+
+  it('fetches a later weight only once when the head start begins it and the regular face then succeeds', async () => {
+    const buf = fs.readFileSync(fontPath);
+    const bytes = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    const counts = { regular: 0, bold: 0 };
+    let releaseRegular = () => {};
+    const regularGate = new Promise<void>((r) => {
+      releaseRegular = r;
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input).includes('/r.ttf')) {
+        counts.regular++;
+        await regularGate;
+        return new Response(bytes);
+      }
+      counts.bold++;
+      return new Response(bytes);
+    }) as typeof fetch;
+    const manifest = {
+      defaultFamily: 'Fam',
+      fonts: [
+        {
+          family: 'Fam',
+          displayName: '测试',
+          faces: [
+            { weight: 400, style: 'normal' as const, url: 'https://fonts.test/r.ttf' },
+            { weight: 700, style: 'normal' as const, url: 'https://fonts.test/b.ttf' },
+          ],
+        },
+      ],
+    };
+    const ed = new Editor({}, { now: () => new Date('2026-10-21T01:30:00Z') });
+    ed.fontRegularHeadStartMs = 40;
+    ed.setTemplate(textTemplate(400));
+    const done = setEditorFonts(ed, { manifest, verify: false });
+    try {
+      await vi.waitFor(() => expect(ed.fontFaces.value.find((f) => f.weight === 700)?.status).toBe('ok'), { timeout: 10_000 });
+      expect(counts).toEqual({ regular: 1, bold: 1 });
+      expect(ed.fontFaces.value.find((f) => f.weight === 400)?.status).toBe('loading');
+      releaseRegular();
+      await done;
+      expect(counts).toEqual({ regular: 1, bold: 1 });
+      expect(ed.fontFaces.value.every((f) => f.status === 'ok')).toBe(true);
+      expect(ed.fontState.status).toBe('ready');
+      expect(ed.fontState.message).toBe('');
+      expect(ed.fonts.matchFace('Fam', 400, false)?.weight).toBe(400);
+      expect(ed.fonts.matchFace('Fam', 700, false)?.weight).toBe(700);
+    } finally {
+      releaseRegular();
+      globalThis.fetch = realFetch;
+      await done.catch(() => {});
+    }
+  });
 });
