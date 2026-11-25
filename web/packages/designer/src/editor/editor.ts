@@ -241,6 +241,15 @@ export class Editor {
   fontGeneration = 0;
   /** How long render/export/print wait for a face that is still loading. */
   fontWaitMs = 120_000;
+  /**
+   * The default family's regular face keeps the network to itself for this long.
+   * Other weights start after it succeeds or fails, or when this wait elapses
+   * with the request still outstanding. 10s covers the 1.6MB regular file down
+   * to about 1.5 Mbps, so a slow download is not shared with bold. A request
+   * that has not returned by then is treated as stuck. `fontWaitMs` still marks
+   * faces that never settle as failed.
+   */
+  fontRegularHeadStartMs = 10_000;
 
   constructor(options: DesignerOptions = {}, env: EditorEnv = {}) {
     this.options = options;

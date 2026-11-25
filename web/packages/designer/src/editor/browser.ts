@@ -45,10 +45,11 @@ function manifestFrom(opt: NonNullable<DesignerOptions['fonts']>['manifest']): F
 
 /**
  * Load the font manifest (same file as the Go side).
- * Every face starts downloading together. As soon as the default family's regular
- * face is usable the editor becomes ready; the other faces finish in the background
- * and the canvas redraws when they arrive. A hung regular request does not keep
- * the other weights from starting. A superseded `setFonts` drops late results.
+ * The default family's regular face is fetched alone, so the other weights do not
+ * share its bandwidth. They start after that request succeeds or fails. If it has
+ * not returned within `fontRegularHeadStartMs`, they start anyway. The editor
+ * becomes ready when the regular face is usable; later faces redraw the canvas
+ * as they arrive. A superseded `setFonts` drops late results.
  */
 export async function loadEditorFonts(editor: Editor): Promise<void> {
   const gen = editor.fontGeneration;
@@ -134,7 +135,30 @@ export async function loadEditorFonts(editor: Editor): Promise<void> {
         return r;
       });
     };
-    const results = await Promise.all(jobs.map((j) => apply(j.font, j.face)));
+    const isRegular = (j: (typeof jobs)[number]) =>
+      j.font.family === def && j.face.weight === 400 && (j.face.style ?? 'normal') === 'normal';
+    const first = jobs.find(isRegular);
+    const rest = first ? jobs.filter((j) => j !== first) : jobs;
+    const run = (list: typeof jobs) => Promise.all(list.map((j) => apply(j.font, j.face)));
+    const results: FontLoadResult[] = [];
+    if (!first || rest.length === 0) {
+      results.push(...(await run(jobs)));
+    } else {
+      let restTask: Promise<FontLoadResult[]> | undefined;
+      const startRest = () => {
+        if (restTask || !current()) return;
+        restTask = run(rest);
+      };
+      const timer = setTimeout(startRest, editor.fontRegularHeadStartMs);
+      try {
+        results.push(await apply(first.font, first.face));
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!current()) return;
+      startRest();
+      if (restTask) results.push(...(await restTask));
+    }
     if (!current()) return;
     const failed = results.filter((r) => !r.ok);
     const mismatch = results.filter((r) => r.sha256Mismatch);

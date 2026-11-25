@@ -183,6 +183,7 @@ describe('progressive font load', () => {
     el.props.humanReadable = { show: true };
     t.elements = [el];
     const ed = new Editor({}, { now: () => new Date('2026-10-21T01:30:00Z') });
+    ed.fontRegularHeadStartMs = 40;
     ed.setTemplate(t);
     const done = setEditorFonts(ed, { manifest, verify: false });
     try {
@@ -234,6 +235,7 @@ describe('progressive font load', () => {
     };
     const ed = new Editor({}, { now: () => new Date('2026-10-21T01:30:00Z') });
     ed.fontWaitMs = 200;
+    ed.fontRegularHeadStartMs = 40;
     ed.setTemplate(textTemplate(400));
     const done = setEditorFonts(ed, { manifest, verify: false });
     try {
@@ -245,6 +247,106 @@ describe('progressive font load', () => {
       await ed.whenOutputFonts();
       expect(Date.now() - started).toBeLessThan(150);
       expect(ed.fonts.matchFace('Fam', 400, false)?.weight).toBe(700);
+    } finally {
+      releaseRegular();
+      globalThis.fetch = realFetch;
+      await done.catch(() => {});
+    }
+  });
+
+  it('fetches other weights only after the regular face returns', async () => {
+    const buf = fs.readFileSync(fontPath);
+    const bytes = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    const order: string[] = [];
+    let releaseRegular = () => {};
+    const regularGate = new Promise<void>((r) => {
+      releaseRegular = r;
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/r.ttf')) {
+        order.push('regular');
+        await regularGate;
+        return new Response('no', { status: 500 });
+      }
+      order.push('bold');
+      return new Response(bytes);
+    }) as typeof fetch;
+    const manifest = {
+      defaultFamily: 'Fam',
+      fonts: [
+        {
+          family: 'Fam',
+          displayName: '测试',
+          faces: [
+            { weight: 400, style: 'normal' as const, url: 'https://fonts.test/r.ttf' },
+            { weight: 700, style: 'normal' as const, url: 'https://fonts.test/b.ttf' },
+          ],
+        },
+      ],
+    };
+    const ed = new Editor({}, { now: () => new Date('2026-10-21T01:30:00Z') });
+    ed.fontRegularHeadStartMs = 60_000;
+    ed.setTemplate(textTemplate(400));
+    const done = setEditorFonts(ed, { manifest, verify: false });
+    try {
+      await vi.waitFor(() => expect(order).toEqual(['regular']));
+      await new Promise((r) => setTimeout(r, 80));
+      expect(order).toEqual(['regular']);
+      expect(ed.fontFaces.value.find((f) => f.weight === 700)?.status).toBe('loading');
+      releaseRegular();
+      await done;
+      expect(order).toEqual(['regular', 'bold']);
+      expect(ed.fontFaces.value.find((f) => f.weight === 400)?.status).toBe('failed');
+      expect(ed.fontFaces.value.find((f) => f.weight === 700)?.status).toBe('ok');
+      expect(ed.fontState.status).toBe('ready');
+    } finally {
+      releaseRegular();
+      globalThis.fetch = realFetch;
+      await done.catch(() => {});
+    }
+  });
+
+  it('starts other weights when the regular request does not return', async () => {
+    const buf = fs.readFileSync(fontPath);
+    const bytes = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    let boldStarted = false;
+    let releaseRegular = () => {};
+    const regularGate = new Promise<void>((r) => {
+      releaseRegular = r;
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input).includes('/r.ttf')) await regularGate;
+      else boldStarted = true;
+      return new Response(bytes);
+    }) as typeof fetch;
+    const manifest = {
+      defaultFamily: 'Fam',
+      fonts: [
+        {
+          family: 'Fam',
+          displayName: '测试',
+          faces: [
+            { weight: 400, style: 'normal' as const, url: 'https://fonts.test/r.ttf' },
+            { weight: 700, style: 'normal' as const, url: 'https://fonts.test/b.ttf' },
+          ],
+        },
+      ],
+    };
+    const ed = new Editor({}, { now: () => new Date('2026-10-21T01:30:00Z') });
+    ed.fontRegularHeadStartMs = 50;
+    ed.setTemplate(textTemplate(700));
+    const done = setEditorFonts(ed, { manifest, verify: false });
+    try {
+      await vi.waitFor(() => expect(boldStarted).toBe(true));
+      await vi.waitFor(() => expect(ed.fontFaces.value.find((f) => f.weight === 700)?.status).toBe('ok'));
+      expect(ed.fontFaces.value.find((f) => f.weight === 400)?.status).toBe('loading');
+      expect(ed.fontState.status).toBe('loading');
+      expect(ed.usesLoadingFont()).toBe(false);
+      await ed.whenOutputFonts();
+      expect(ed.fonts.matchFace('Fam', 700, false)?.weight).toBe(700);
     } finally {
       releaseRegular();
       globalThis.fetch = realFetch;
