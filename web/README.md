@@ -25,7 +25,7 @@ pnpm e2e                          # Playwright，仅 Chrome：1920×950 主视�
 「字体」面板列出已注册字体、指纹校验结果和当前模板的字体问题（未注册的字体回退到默认字体并告警，模板 `fonts[].faces[].sha256` 与本地文件不一致时告警；`FontStrict` 下拒绝）。
 
 画布显示：编辑画布始终平滑绘制文字（抗锯齿），换行和外框与打印用同一次排版结果。`editor.ui.renderMode` 固定为 `'smooth'`。`editor.setRenderMode('smooth' | 'dots', storage?)` 仍可调用，参数被忽略，也不再读写 localStorage `labelkit.designer.renderMode`。
-预览对话框把 1-bit 打印位图做平滑缩放显示。导出 PNG 和模板库缩略图始终是 1-bit，与 Go 端像素一致。
+预览对话框把 1-bit 打印位图按最近邻放大，边缘保持纯黑/纯白。显示尺寸按 devicePixelRatio 落到设备像素上，Retina 和 Windows 缩放都不再把点阵滤成灰边。导出 PNG 和模板库缩略图始终是 1-bit，与 Go 端像素一致。
 
 触屏：`layout` 默认 `auto`。工具栏有「触屏」开关，打开时按 `(any-pointer: coarse)` 决定是否按下。点一下在开/关之间切换，只在这次打开里有效，不写入 localStorage；还没点过时，这个媒体查询变了会跟着变。按下时是触屏布局（大按钮、圆形手柄、选中浮动工具栏）。弹起时是桌面布局和方形手柄，手指或手写笔点上去也不会变成触屏外观，但点选范围仍然更大。宿主传入 `layout: 'touch'` 或 `'desktop'` 时以宿主为准，开关不显示；`desktop` 仍会在手指或笔落下后使用触屏外观。
 
