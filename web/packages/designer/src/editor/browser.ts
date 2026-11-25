@@ -1,4 +1,4 @@
-import { assertStoredImageDataUrl, decodeImage, FontRegistry, ImageDecodeError, loadManifest, MAX_DATA_URL_CHARS, MAX_IMAGE_BYTES, sniffImage, transcodeJpegToPng, type FontDescriptor, type FontFaceDescriptor, type FontManifest, type GrayImage, type ImageMime, type PageMask } from '@labelkit/core';
+import { assertStoredImageDataUrl, decodeImage, FontRegistry, ImageDecodeError, loadFace, MAX_DATA_URL_CHARS, MAX_IMAGE_BYTES, sniffImage, transcodeJpegToPng, type FontDescriptor, type FontFaceDescriptor, type FontLoadResult, type FontManifest, type GrayImage, type ImageMime, type PageMask } from '@labelkit/core';
 import type { DesignerOptions } from '../types';
 import type { Editor } from './editor';
 
@@ -43,7 +43,12 @@ function manifestFrom(opt: NonNullable<DesignerOptions['fonts']>['manifest']): F
   return opt;
 }
 
-/** Load the font manifest (same file as the Go side) into the editor's registry. */
+/**
+ * Load the font manifest (same file as the Go side).
+ * The default family's regular face is fetched and checked first. As soon as it
+ * is usable the editor becomes ready; every other face continues in the background
+ * and the canvas redraws when it arrives. A superseded `setFonts` drops late results.
+ */
 export async function loadEditorFonts(editor: Editor): Promise<void> {
   const gen = editor.fontGeneration;
   const current = () => gen === editor.fontGeneration;
@@ -71,34 +76,56 @@ export async function loadEditorFonts(editor: Editor): Promise<void> {
       const url = face.url ?? face.file;
       return url ? new URL(url, base).href : undefined;
     };
-    editor.fontFaces.value = manifest.fonts.flatMap((f) => f.faces.map((face) => ({ family: f.family, weight: face.weight, style: face.style ?? 'normal', url: faceUrl(face), status: 'loading' as const, ...(face.sha256 ? { expectedSha256: face.sha256 } : {}) })));
-    const scratch = new FontRegistry(editor.fonts.defaultFamily);
-    const results = await loadManifest(
-      scratch,
-      manifest,
-      async (face) => {
-        const url = faceUrl(face);
-        if (!url) throw new Error('字体文件缺少 url');
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.arrayBuffer();
-      },
-      {
-        verifySha256: fo.verify !== false,
-        onLoaded: (r) => {
-          if (!current()) return;
-          editor.fontFaces.value = editor.fontFaces.value.map((f) =>
-            f.family === r.family && f.weight === r.weight && f.style === r.style
-              ? { ...f, status: !r.ok ? 'failed' : r.sha256Mismatch ? 'mismatch' : 'ok', actualSha256: r.actualSha256, bytes: r.bytes, error: r.error }
-              : f,
-          );
-          editor.renderVersion.value++;
-        },
-      },
-    );
+    const def = manifest.defaultFamily || editor.fonts.defaultFamily;
+    editor.fonts.clear();
+    editor.fonts.defaultFamily = def;
+    for (const font of manifest.fonts) editor.fonts.addDescriptor(font);
+    const jobs = manifest.fonts.flatMap((font) => font.faces.map((face) => ({ font, face })));
+    editor.fontFaces.value = jobs.map(({ font, face }) => ({
+      family: font.family,
+      weight: face.weight,
+      style: face.style ?? 'normal',
+      url: faceUrl(face),
+      status: 'loading' as const,
+      ...(face.sha256 ? { expectedSha256: face.sha256 } : {}),
+    }));
+    const scratch = new FontRegistry(def);
+    const verify = fo.verify !== false;
+    const fetchFace = async (face: FontFaceDescriptor) => {
+      const url = faceUrl(face);
+      if (!url) throw new Error('字体文件缺少 url');
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.arrayBuffer();
+    };
+    const apply = async (font: FontDescriptor, face: FontFaceDescriptor): Promise<FontLoadResult> => {
+      const r = await loadFace(scratch, font, face, fetchFace, { verifySha256: verify });
+      if (!current()) return r;
+      editor.fontFaces.value = editor.fontFaces.value.map((f) =>
+        f.family === r.family && f.weight === r.weight && f.style === r.style
+          ? { ...f, status: !r.ok ? 'failed' : r.sha256Mismatch ? 'mismatch' : 'ok', actualSha256: r.actualSha256, bytes: r.bytes, error: r.error }
+          : f,
+      );
+      if (r.ok) {
+        const loaded = scratch.matchFace(r.family, r.weight, r.style === 'italic');
+        if (loaded && loaded.weight === r.weight && loaded.italic === (r.style === 'italic')) editor.fonts.addFace(loaded);
+      }
+      const row = editor.fontFaces.value.find((f) => f.family === r.family && f.weight === r.weight && f.style === r.style);
+      if (row && (row.status === 'failed' || row.status === 'mismatch')) editor.reportFontLoad(row);
+      if (r.ok && r.family === def && r.weight === 400 && r.style === 'normal' && editor.fontState.status === 'loading') {
+        editor.fontState.status = 'ready';
+        editor.fontState.message = jobs.length > 1 ? '其余字体仍在加载…' : '';
+      }
+      editor.renderVersion.value++;
+      return r;
+    };
+    const first = jobs.find((j) => j.font.family === def && j.face.weight === 400 && (j.face.style ?? 'normal') === 'normal');
+    const rest = first ? jobs.filter((j) => j !== first) : jobs;
+    const results: FontLoadResult[] = [];
+    if (first) results.push(await apply(first.font, first.face));
     if (!current()) return;
-    editor.fonts.replaceWith(scratch);
-    for (const f of editor.fontFaces.value) editor.reportFontLoad(f);
+    results.push(...(await Promise.all(rest.map((j) => apply(j.font, j.face)))));
+    if (!current()) return;
     const failed = results.filter((r) => !r.ok);
     const mismatch = results.filter((r) => r.sha256Mismatch);
     if (editor.fonts.isEmpty()) {

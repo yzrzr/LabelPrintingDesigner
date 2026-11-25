@@ -36,7 +36,14 @@ export function trackErrors(page: Page): string[] {
 
 export async function openDesigner(page: Page, query = 'fresh') {
   await page.goto(`${PLAYGROUND}/?${query}`);
-  await page.waitForFunction(() => (window as unknown as DesignerWindow).designer?.editor.fontState.status === 'ready', null, { timeout: 30_000 });
+  // Usable as soon as the default regular face is ready; tests wait until every
+  // face has settled so bold text is not still on its loading placeholder.
+  await page.waitForFunction(() => {
+    const ed = (window as unknown as DesignerWindow).designer?.editor;
+    if (!ed) return false;
+    const faces = (ed as unknown as { fontFaces: { value: Array<{ status: string }> } }).fontFaces.value;
+    return ed.fontState.status === 'error' || (ed.fontState.status === 'ready' && faces.length > 0 && faces.every((f) => f.status !== 'loading'));
+  }, null, { timeout: 30_000 });
   await expect(page.getByTestId('canvas')).toBeVisible();
 }
 

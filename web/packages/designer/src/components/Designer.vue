@@ -225,6 +225,7 @@ onBeforeUnmount(() => {
 
 const selCount = computed(() => ed.selection.value.length);
 const fontProblems = computed(() => ed.fontReport.value.problems.length + ed.fontFaces.value.filter((f) => f.status === 'mismatch').length);
+const fontBusy = computed(() => ed.fontState.status === 'loading' || ed.usesLoadingFont());
 const showFonts = computed(() => panels.value.fonts !== false);
 const pageInfo = computed(() => `${ed.template.value.page.width} × ${ed.template.value.page.height} mm · ${ed.template.value.printProfile?.dpi ?? 203} DPI`);
 </script>
@@ -303,7 +304,7 @@ const pageInfo = computed(() => `${ed.template.value.page.width} × ${ed.templat
         title="字体管理"
         @click="ed.ui.fontsOpen = true"
       >
-        <Icon name="font" :size="14" />{{ ed.fontState.status === 'loading' ? '字体加载中…' : ed.fontState.status === 'error' ? ed.fontState.message : fontProblems ? `字体：${fontProblems} 个问题` : '字体正常' }}
+        <Icon name="font" :size="14" />{{ fontBusy ? '字体加载中…' : ed.fontState.status === 'error' ? ed.fontState.message : fontProblems ? `字体：${fontProblems} 个问题` : '字体正常' }}
       </button>
       <span v-else-if="ed.fontState.message" :class="{ 'ld-error': ed.fontState.status === 'error' }">{{ ed.fontState.message }}</span>
       <span class="ld-anchor">

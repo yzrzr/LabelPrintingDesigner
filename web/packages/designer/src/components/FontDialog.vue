@@ -65,7 +65,7 @@ function close() {
         <strong>字体管理</strong>
         <span class="ld-muted" data-testid="fonts-summary">
           {{ families.length }} 个字体 · {{ counts.faces }} 个字重文件
-          <template v-if="ed.fontState.status === 'loading'"> · 正在加载…</template>
+          <template v-if="ed.fontFaces.value.some((f) => f.status === 'loading')"> · {{ ed.fontState.status === 'loading' ? '正在加载…' : '其余字重加载中…' }}</template>
           <template v-else-if="counts.bad"> · {{ counts.bad }} 个文件有问题</template>
           <template v-else-if="counts.faces"> · 全部校验通过</template>
         </span>

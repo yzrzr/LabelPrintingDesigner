@@ -168,6 +168,7 @@ export class TemplateLibrary {
   async render(item: LibraryItem, data?: unknown, maxLabels = 1): Promise<{ template: LabelTemplate; out: RenderOutput }> {
     const ed = this.editor;
     const template = await this.loadTemplate(item);
+    await this.editor.whenOutputFonts(template);
     const d = data === undefined ? sampleDataFromVariables(template.variableSchema ?? []) : data;
     const out = await renderLabel(template, d, { fonts: ed.fonts, images: ed.images, now: ed.now(), maxLabels });
     return { template, out };

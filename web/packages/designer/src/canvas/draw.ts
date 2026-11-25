@@ -212,6 +212,20 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
       ctx.textBaseline = 'top';
       ctx.fillText('⚠ ' + entry.error.slice(0, 40), br.x + 3, br.y + 3, Math.max(40, br.w - 6));
       ctx.restore();
+    } else if (entry.fontLoading) {
+      ctx.save();
+      ctx.strokeStyle = COLORS.select;
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(br.x + 0.5, br.y + 0.5, Math.max(4, br.w - 1), Math.max(4, br.h - 1));
+      ctx.fillStyle = 'rgba(31,111,235,0.08)';
+      ctx.fillRect(br.x, br.y, br.w, br.h);
+      ctx.fillStyle = COLORS.select;
+      ctx.font = '600 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('字体加载中', br.x + br.w / 2, br.y + br.h / 2, Math.max(40, br.w - 6));
+      ctx.restore();
     } else if (entry.pending) {
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,0.05)';

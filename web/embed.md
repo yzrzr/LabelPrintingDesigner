@@ -163,7 +163,7 @@ JS API 的容器同样要有高度。playground 用 `grid-template-rows: auto mi
 
 相对的 `templateUrl` 和 `thumbnail` 先相对目录对象上的 `baseUrl`。这个字段在 TypeScript 的 `TemplateCatalog` 里，[`template-catalog-1.0.json`](../spec/schema/template-catalog-1.0.json) 没有声明它。没有 `baseUrl` 时相对 `document.baseURI`。`host-demo` 的目录把 `templateUrl` 写成以 `/api/library/` 开头的路径，不依赖 `baseUrl`。
 
-仓库自带清单 [`fonts/manifest.json`](../fonts/manifest.json) 里的地址是 `fonts/SourceHanSansCN-Regular.otf`。`baseUrl: '/'` 时浏览器请求 `/fonts/SourceHanSansCN-Regular.otf`。playground 把仓库根目录 `fonts/` 挂到 `/fonts/`。
+仓库自带清单 [`fonts/manifest.json`](../fonts/manifest.json) 里的地址是 `fonts/LabelKitHeiGBK-Regular.otf`（粗体是 `fonts/LabelKitHeiGBK-Bold.otf`）。这是思源黑体的 GBK 子集，family 仍叫 `SourceHanSansSC`，显示名是「思源黑体 GBK」。来源、改名和未收录的字符见 [`fonts/README.md`](../fonts/README.md)。`baseUrl: '/'` 时浏览器请求 `/fonts/LabelKitHeiGBK-Regular.otf`。playground 把仓库根目录 `fonts/` 挂到 `/fonts/`。
 
 `host-demo` 的字体清单是 `/api/fonts/manifest.json`，`fonts-base` 是 `/`。示例后端把清单重写成实际加载成功的字体，face 的 `url` 已是 `/api/fonts/{套序号}/{sha256}/{文件名}`。
 
@@ -364,7 +364,11 @@ Go 侧用同一份字体。[`go/README.md`](../go/README.md) 里是 `fontreg` �
 
 这两个目录、`LABELKIT_FONTS` 和程序旁边的 `fonts/` 都找不到时，示例后端改用**它所在那台电脑**上的系统字体，仍然通过 `/api/fonts/manifest.json` 和 `/api/fonts/{套}/{sha256}/{文件}` 把同一份字节交给设计器，预览和打印因此读到同一个文件。只收单个 TTF/OTF，不收 WOFF/WOFF2，也不收可变字体。常见中文 TTC（`msyh.ttc`、`simsun.ttc`）不在候选表内。日志里会有一行「使用系统字体 …」。传入 `-fonts` 后只加载指定清单，不会改用系统字体。第一份路径打不开，或一个脸都没加载成功，进程退出；从第二份起，清单能打开但加载失败只记问题。清单在、只是其中某个字体文件缺失时，只要还有别的脸能加载，启动成功。查找顺序和候选文件名见 [`examples/host-backend/README.md`](../examples/host-backend/README.md) 与 [`go/README.md`](../go/README.md)。换一台没有同款字体的机器，排版会不同：字体文件不会被写进模板。
 
-挂载之后换字体调用 `setFonts`，不要改 `fonts-manifest` 属性（见下一节）。`setFonts` 会先清掉已经生效的 `manifest` 和 `manifestUrl`，再套上这次传入的字段。只传 `baseUrl` 或 `verify` 时清单被清掉，界面变成「未配置字体清单」。调用时要带上 `manifest` 或 `manifestUrl`，例如 `setFonts({ manifestUrl, baseUrl })`。`whenFontsReady()` 等到加载结束或失败。`getFontStatus()` 返回每个 face 的状态和当前模板的字体问题。`openFontManager()` 打开字体面板。
+默认家族的常规体（weight 400）校验通过后，设计器就进入可用状态，其余字重在后台继续加载，到了会重画。模板用到还没到的字重时，对应元素显示「字体加载中」，不会先用另一个字重顶上。`fontState.status === 'ready'` 表示已经可以编辑。`whenFontsReady()` 仍要等到清单里的每个 face 都结束（成功、指纹不符或失败）。`renderLocal`、`exportTemplate`、`exportTestBundle` 和宿主打印前应调用的 `whenOutputFonts()` 只等待当前模板用到的 face；超时会抛出「字体加载超时，已停止输出以免用尚未加载的字重」，不会用错字重出图。
+
+挂载之后换字体调用 `setFonts`，不要改 `fonts-manifest` 属性（见下一节）。`setFonts` 会先清掉已经生效的 `manifest` 和 `manifestUrl`，再套上这次传入的字段。只传 `baseUrl` 或 `verify` 时清单被清掉，界面变成「未配置字体清单」。调用时要带上 `manifest` 或 `manifestUrl`，例如 `setFonts({ manifestUrl, baseUrl })`。`getFontStatus()` 返回每个 face 的状态和当前模板的字体问题。`openFontManager()` 打开字体面板。
+
+已经保存的模板如果 family 仍是 `SourceHanSansSC`、但 `fonts[].faces[].sha256` 还是旧的完整字体，打开时只告警，排版用现在这份子集。`FontStrict` 下这种指纹不一致会被拒绝。
 
 ## 11. 打印
 
@@ -456,9 +460,9 @@ Web Component 上是 `CustomEvent`，`detail` 为载荷；`save` 的 detail 多�
 
 实例方法：
 
-`getTemplate`、`setTemplate`、`setVariables`、`setSampleData`、`setTemplateLibrary`、`openLibrary('library' | 'mine')`、`closeLibrary`、`setFonts`、`openFontManager`、`getFontStatus`、`validate`、`undo`、`redo`、`canUndo`、`canRedo`、`isDirty`、`markSaved`、`addElement`、`updateElement`、`removeElement`、`select`、`getSelection`、`renderLocal`、`exportTemplate`、`exportTestBundle`、`importTemplate`、`setMode`、`getMode`、`whenFontsReady`、`on`、`off`、`destroy`。
+`getTemplate`、`setTemplate`、`setVariables`、`setSampleData`、`setTemplateLibrary`、`openLibrary('library' | 'mine')`、`closeLibrary`、`setFonts`、`openFontManager`、`getFontStatus`、`validate`、`undo`、`redo`、`canUndo`、`canRedo`、`isDirty`、`markSaved`、`addElement`、`updateElement`、`removeElement`、`select`、`getSelection`、`renderLocal`、`exportTemplate`、`exportTestBundle`、`importTemplate`、`setMode`、`getMode`、`whenFontsReady`、`whenOutputFonts`、`on`、`off`、`destroy`。
 
-`getTemplate()` 返回模板对象，不发事件。保存和打印用它，或用 `save` 事件里的 `template`。`exportTemplate()` 返回已经格式化的 JSON 字符串，并发送 `export` 事件；再 `JSON.stringify` 一次会套两层。
+`getTemplate()` 返回模板对象，不发事件，也不等待字体。保存用它，或用 `save` 事件里的 `template`。`exportTemplate()` 与 `exportTestBundle()` 都是异步的：先等当前模板用到的字体就绪，再返回。`exportTemplate()` 解析为已经格式化的 JSON 字符串，并发送 `export` 事件；再 `JSON.stringify` 一次会套两层。
 
 `openLibrary('mine')` 打开「我的模板」。`host-demo` 页头按钮就是这样调的。
 

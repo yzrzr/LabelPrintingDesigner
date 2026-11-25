@@ -386,7 +386,7 @@ func sampleFont(t *testing.T) []byte {
 	if manifest == "" {
 		t.Skip("no fonts")
 	}
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(manifest), "SourceHanSansCN-Regular.otf"))
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(manifest), "LabelKitHeiGBK-Regular.otf"))
 	if err != nil {
 		t.Skip(err.Error())
 	}

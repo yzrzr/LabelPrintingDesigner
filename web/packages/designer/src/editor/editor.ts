@@ -12,6 +12,7 @@ import {
   filterPresets,
   FontRegistry,
   GENERATOR,
+  pickWeight,
   History,
   embeddedImageIsJpeg,
   importTemplate,
@@ -1222,6 +1223,89 @@ export class Editor {
     }
   }
 
+  /**
+   * The face CSS would pick for this request, after faces that already failed are set aside.
+   * A loading result means the caller must not draw with another weight or a fallback family yet.
+   */
+  loadingFaceFor(family: string, weight: number, italic: boolean, seen = new Set<string>()): FontFaceState | null {
+    if (!family || seen.has(family)) return null;
+    seen.add(family);
+    const faces = this.fontFaces.value.filter((f) => f.family === family);
+    const follow = () => {
+      for (const fb of this.fonts.fallbackChain(family)) {
+        const hit = this.loadingFaceFor(fb, weight, italic, seen);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    if (!faces.length) return follow();
+    const style = italic ? 'italic' : 'normal';
+    const styled = faces.filter((f) => f.style === style);
+    const pool = (styled.length ? styled : faces).filter((f) => f.status !== 'failed');
+    if (!pool.length) return follow();
+    const pick = pickWeight(pool, weight);
+    return pick.status === 'loading' ? pick : null;
+  }
+
+  private fontRequestsOf(els: LabelElement[]): { family: string; weight: number; italic: boolean }[] {
+    const out: { family: string; weight: number; italic: boolean }[] = [];
+    const add = (f: { family?: string; weight?: number; italic?: boolean } | undefined) => {
+      if (!f) return;
+      out.push({ family: f.family || this.fonts.defaultFamily, weight: f.weight ?? 400, italic: !!f.italic });
+    };
+    walkElements(els, (el) => {
+      if (el.type === 'text') add(el.props.font);
+      if (el.type === 'barcode' && el.props.humanReadable?.show !== false && el.props.humanReadable?.font) add(el.props.humanReadable.font);
+      if (el.type === 'list' && el.props.truncateIndicator?.font) add(el.props.truncateIndicator.font);
+    });
+    return out;
+  }
+
+  /** True when `el` (or a list child) needs a face that has not finished loading. */
+  elementFontLoading(el: LabelElement): boolean {
+    return this.fontRequestsOf([el]).some((r) => this.loadingFaceFor(r.family, r.weight, r.italic));
+  }
+
+  /** True when the template needs a face that has not finished loading. */
+  usesLoadingFont(t: LabelTemplate = this.template.value): boolean {
+    return this.fontRequestsOf(t.elements).some((r) => this.loadingFaceFor(r.family, r.weight, r.italic));
+  }
+
+  private outputFontsReady(t: LabelTemplate): boolean {
+    const status = this.fontState.status;
+    if (status === 'error') return true;
+    if (status === 'idle') return false;
+    if (status === 'loading' && this.fontFaces.value.length === 0) return false;
+    return !this.usesLoadingFont(t);
+  }
+
+  /**
+   * Resolves when every face `t` needs has settled (loaded, mismatched, or failed).
+   * Render, export, and print call this so they never emit a fallback for a face
+   * that is merely slow.
+   */
+  async whenOutputFonts(t: LabelTemplate = this.template.value): Promise<void> {
+    const start = Date.now();
+    for (;;) {
+      if (this.outputFontsReady(t)) return;
+      if (Date.now() - start > 120_000) throw new Error('字体加载超时，已停止输出以免用尚未加载的字重');
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  }
+
+  /** Resolves when every manifest face has settled, or the load failed. */
+  async whenFontsSettled(): Promise<void> {
+    const start = Date.now();
+    for (;;) {
+      const status = this.fontState.status;
+      if (status === 'error') return;
+      const faces = this.fontFaces.value;
+      if (status !== 'idle' && faces.length > 0 && faces.every((f) => f.status !== 'loading')) return;
+      if (Date.now() - start > 120_000) throw new Error('字体加载超时');
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  }
+
   usedFontRefs(t: LabelTemplate): FontRef[] {
     const fams = new Set<string>();
     walkElements(t.elements, (el) => {
@@ -1327,6 +1411,8 @@ export class Editor {
     const problems: FontProblem[] = [];
     if (this.fontState.status !== 'ready') return { usage, problems };
     for (const [family, ids] of usage) {
+      // A face that is still downloading is not a missing font. Wait, don't fall back yet.
+      if (this.fontFaces.value.some((f) => f.family === family && f.status === 'loading') && !this.fonts.hasFamily(family)) continue;
       if (this.fonts.hasFamily(family)) continue;
       const usedFamily = this.fonts.fallbackChain(family).find((f) => this.fonts.hasFamily(f));
       problems.push({ kind: 'missing', family, usedFamily, elementIds: ids, message: usedFamily ? `字体 ${family} 未注册，已回退到 ${usedFamily}` : `字体 ${family} 未注册，且没有可用的回退字体` });

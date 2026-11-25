@@ -40,7 +40,12 @@ test('host-registered font: designer preview and Go print output are pixel-ident
   await page.goto(HOST_DEMO);
   const host = page.locator('label-designer');
   await expect(host.getByTestId('canvas')).toBeVisible();
-  await page.waitForFunction(() => (window as unknown as { hostDesigner: { designer?: { editor: { fontState: { status: string } } } } }).hostDesigner.designer?.editor.fontState.status === 'ready');
+  await page.waitForFunction(() => {
+    const ed = (window as unknown as { hostDesigner: { designer?: { editor: { fontState: { status: string }; fontFaces: { value: Array<{ status: string }> } } } } }).hostDesigner.designer?.editor;
+    if (!ed) return false;
+    const faces = ed.fontFaces.value;
+    return ed.fontState.status === 'ready' && faces.length > 0 && faces.every((f) => f.status !== 'loading');
+  });
 
   await host.getByTestId('btn-fonts').click();
   const fonts = host.getByTestId('fonts');

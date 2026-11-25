@@ -129,12 +129,19 @@ $('host-mine').addEventListener('click', () => el.designer.openLibrary('mine'));
 let lastTspl = null;
 async function print(send) {
   const dlg = $('print-dialog');
-  const t = el.designer.getTemplate();
-  $('print-status').textContent = send ? '正在发送到打印机…' : '正在渲染…';
+  $('print-status').textContent = '正在等待字体…';
   $('print-pages').replaceChildren();
   $('print-warnings').replaceChildren();
   $('print-download').hidden = true;
   if (!dlg.open) dlg.showModal();
+  try {
+    await el.designer.whenOutputFonts();
+  } catch (e) {
+    $('print-status').textContent = e.message;
+    return;
+  }
+  const t = el.designer.getTemplate();
+  $('print-status').textContent = send ? '正在发送到打印机…' : '正在渲染…';
   let out;
   try {
     out = await api('POST', '/api/print', { template: t, send });

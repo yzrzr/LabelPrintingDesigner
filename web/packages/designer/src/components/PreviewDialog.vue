@@ -23,6 +23,8 @@ async function render() {
   loading.value = true;
   error.value = '';
   try {
+    await ed.whenOutputFonts();
+    if (mine !== seq) return;
     const result = await renderLabel(ed.template.value, ed.testData.value, { fonts: ed.fonts, images: ed.images, now: ed.now() });
     if (mine !== seq) return;
     out.value = result;
