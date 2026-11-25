@@ -69,12 +69,26 @@ test('preview scales the 1-bit bitmap smoothly', async ({ page }) => {
   const canvas = page.getByTestId('preview-canvas');
   await expect(canvas).toBeVisible();
   await expect(page.getByText('热敏点阵')).toHaveCount(0);
-  await expect.poll(() =>
-    canvas.evaluate((c: HTMLCanvasElement) => {
-      const ctx = c.getContext('2d')!;
-      return ctx.imageSmoothingEnabled && ctx.imageSmoothingQuality === 'high' && c.width > 0;
-    }),
-  ).toBe(true);
+  await page.getByRole('button', { name: '适应', exact: true }).click();
+  // imageSmoothingEnabled defaults to true, so the flag alone does not prove the
+  // scaled bitmap has intermediate grays. Sample the fit-scale canvas instead.
+  await expect
+    .poll(() =>
+      canvas.evaluate((c: HTMLCanvasElement) => {
+        if (c.width < 2 || c.height < 2) return 0;
+        const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let gray = 0;
+        let black = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] === 0) continue;
+          const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          if (l < 40) black++;
+          else if (l < 215) gray++;
+        }
+        return black > 0 ? gray : 0;
+      }),
+    )
+    .toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
