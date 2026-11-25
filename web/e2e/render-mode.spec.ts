@@ -62,34 +62,80 @@ test('editing canvas stays anti-aliased and ignores a stored dots mode', async (
   expect(errors).toEqual([]);
 });
 
-test('preview scales the 1-bit bitmap smoothly', async ({ page }) => {
+/** Scaled preview buffer: only opaque black and white, sized in device pixels. */
+async function previewPixels(page: Page, minCssWidth: number, dpr: number) {
+  const canvas = page.getByTestId('preview-canvas');
+  await expect
+    .poll(() =>
+      canvas.evaluate((c: HTMLCanvasElement, minW: number) => {
+        if (c.width < 2 || c.height < 2) return null;
+        const cssW = c.getBoundingClientRect().width;
+        if (cssW < minW) return null;
+        const data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let black = 0;
+        let white = 0;
+        let other = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const a = data[i + 3];
+          if (a === 255 && r === 0 && g === 0 && b === 0) black++;
+          else if (a === 255 && r === 255 && g === 255 && b === 255) white++;
+          else other++;
+        }
+        // Wait until the 1-bit page has been scaled in; an empty canvas is transparent.
+        if (black === 0 || white === 0) return null;
+        const ratio = window.devicePixelRatio || 1;
+        const styleW = parseFloat(c.style.width);
+        const styleH = parseFloat(c.style.height);
+        return {
+          other,
+          smoothing: c.getContext('2d')!.imageSmoothingEnabled,
+          pixelated: getComputedStyle(c).imageRendering === 'pixelated',
+          aligned: c.width === Math.round(styleW * ratio) && c.height === Math.round(styleH * ratio),
+          dpr: ratio,
+        };
+      }, minCssWidth),
+    )
+    .toEqual({ other: 0, smoothing: false, pixelated: true, aligned: true, dpr });
+}
+
+test('preview scales the 1-bit bitmap with nearest neighbor', async ({ page }) => {
   const errors = trackErrors(page);
   await openDesigner(page, 'fixture=product-60x40');
   await page.getByTestId('btn-preview').click();
+  const preview = page.getByTestId('preview');
   const canvas = page.getByTestId('preview-canvas');
   await expect(canvas).toBeVisible();
   await expect(page.getByText('热敏点阵')).toHaveCount(0);
-  await page.getByRole('button', { name: '适应', exact: true }).click();
-  // imageSmoothingEnabled defaults to true, so the flag alone does not prove the
-  // scaled bitmap has intermediate grays. Sample the fit-scale canvas instead.
-  await expect
-    .poll(() =>
-      canvas.evaluate((c: HTMLCanvasElement) => {
-        if (c.width < 2 || c.height < 2) return 0;
-        const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
-        let gray = 0;
-        let black = 0;
-        for (let i = 0; i < d.length; i += 4) {
-          if (d[i + 3] === 0) continue;
-          const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          if (l < 40) black++;
-          else if (l < 215) gray++;
-        }
-        return black > 0 ? gray : 0;
-      }),
-    )
-    .toBeGreaterThan(0);
+  // Fit enlarges the page. 1:1 and 200% are smaller on screen but still resampled.
+  // imageSmoothingEnabled defaults to true, so sample pixels instead of the flag.
+  for (const [label, minCssWidth] of [
+    ['适应', 200],
+    ['实际大小', 40],
+    ['200%', 40],
+  ] as const) {
+    await preview.getByRole('button', { name: label, exact: true }).click();
+    await previewPixels(page, minCssWidth, 1);
+  }
   expect(errors).toEqual([]);
+});
+
+test('preview nearest neighbor stays binary at 2x device pixels', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1920, height: 950 }, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  const errors = trackErrors(page);
+  try {
+    await openDesigner(page, 'fixture=product-60x40');
+    await page.getByTestId('btn-preview').click();
+    await expect(page.getByTestId('preview-canvas')).toBeVisible();
+    await page.getByTestId('preview').getByRole('button', { name: '适应', exact: true }).click();
+    await previewPixels(page, 200, 2);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
 });
 
 test('exported PNG stays 1-bit', async ({ page }) => {

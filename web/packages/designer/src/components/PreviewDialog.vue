@@ -64,15 +64,18 @@ function paint() {
   let cssW = scaleMode.value === 'fit' ? Math.min(avail.w, (avail.h * o.widthDots) / o.heightDots) : physical * Number(scaleMode.value);
   cssW = Math.max(40, cssW);
   const cssH = (cssW * o.heightDots) / o.widthDots;
-  c.style.width = cssW + 'px';
-  c.style.height = cssH + 'px';
-  c.width = Math.round(cssW * dpr);
-  c.height = Math.round(cssH * dpr);
+  // Backing store is whole device pixels; CSS size is derived from it so Retina
+  // and fractional Windows scaling do not resample the bitmap a second time.
+  const destW = Math.max(1, Math.round(cssW * dpr));
+  const destH = Math.max(1, Math.round(cssH * dpr));
+  c.width = destW;
+  c.height = destH;
+  c.style.width = `${destW / dpr}px`;
+  c.style.height = `${destH / dpr}px`;
   const ctx = c.getContext('2d')!;
-  // Display scale only. The source bitmap stays 1-bit.
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(src, 0, 0, c.width, c.height);
+  // Nearest-neighbor display scale. The source stays 1-bit; smoothing turns edges gray.
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(src, 0, 0, destW, destH);
 }
 
 watch([index, scaleMode], paint);
