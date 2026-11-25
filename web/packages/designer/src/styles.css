@@ -51,8 +51,8 @@
 .ld-root.ld-coarse {
   --ld-ctl: 44px;
   --ld-font: 14px;
-  /* Fixed rail. Two 40px steppers need 348px to show "123.5 mm" with both buttons
-     unclipped; 360px leaves a little slack in the value and does not grow with vw. */
+  /* Fixed rail. 36px buttons and 2px input padding fit "123.55 mm" on one row,
+     including when a classic ~15px scrollbar is reserved. Does not grow with vw. */
   --ld-right-w: 360px;
 }
 
@@ -506,6 +506,17 @@
   min-width: 3.2ch;
 }
 
+/* Coarse buttons are wider, so the value padding is tighter and the floor fits
+   "123.55" (six glyphs; the dot is narrower than 6ch) instead of only "123.5". */
+.ld-coarse .ld-num-box .ld-input {
+  padding: 0 2px;
+  min-width: calc(6ch + 4px);
+}
+
+.ld-coarse .ld-popover .ld-num-box .ld-input {
+  min-width: 3.2ch;
+}
+
 .ld-num-suffix {
   display: flex;
   align-items: center;
@@ -529,8 +540,12 @@
   touch-action: manipulation;
 }
 
+.ld-coarse .ld-num-suffix {
+  padding-right: 2px;
+}
+
 .ld-coarse .ld-num-btn {
-  width: 40px;
+  width: 36px;
 }
 
 .ld-num-btn:hover:not(:disabled) {

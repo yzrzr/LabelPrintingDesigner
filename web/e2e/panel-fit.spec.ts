@@ -61,6 +61,26 @@ async function setStepper(page: Page, testid: string, value: string, unit: strin
   }
 }
 
+/** Windows "always show scrollbars" reserves about 15px. Overlay Chrome does not, so force it. */
+async function reserveClassicScrollbar(page: Page, width = 15) {
+  await page.getByTestId('designer').evaluate((root, width) => {
+    const parent = root.getRootNode() instanceof ShadowRoot ? root.getRootNode() : document.head;
+    let tag = parent.querySelector('#e2e-scrollbar');
+    if (!tag) {
+      tag = document.createElement('style');
+      tag.id = 'e2e-scrollbar';
+      parent.appendChild(tag);
+    }
+    tag.textContent = `
+      .ld-panel { overflow-y: scroll; scrollbar-gutter: stable; }
+      .ld-panel::-webkit-scrollbar { width: ${width}px; height: ${width}px; }
+      .ld-panel::-webkit-scrollbar-thumb { background: #c8c8c8; }
+    `;
+  }, width);
+  const gutter = await page.locator('.ld-right .ld-panel').evaluate((el) => el.offsetWidth - el.clientWidth);
+  expect(gutter).toBeGreaterThanOrEqual(width - 1);
+}
+
 async function setLabeledStepper(page: Page, label: string, value: string, unit: string | null) {
   const input = page.locator('.ld-field-label', { hasText: label }).locator('xpath=..').locator('input');
   await input.fill(value);
@@ -204,16 +224,19 @@ test('coarse and desktop steppers keep values readable', async ({ page }) => {
   await openDesigner(page, 'fixture=order-60x40&layout=touch');
   await expect(page.getByTestId('designer')).toHaveClass(/ld-coarse/);
   const wide = (await page.locator('.ld-right').boundingBox())!;
-  // 348px is the measured floor for two 40px steppers showing "123.5 mm".
-  // The rail is fixed at 360px and must not grow with the viewport.
+  // Fixed 360px. 36px buttons and 2px padding keep a 3-digit, 2-decimal mm
+  // value ("123.55") inside the stepper, and the rail must not grow with vw.
   expect(wide.width).toBeGreaterThanOrEqual(356);
   expect(wide.width).toBeLessThanOrEqual(364);
 
   const order = await centerOf(page, 'orderNo');
   await page.mouse.click(order.x, order.y);
-  for (const id of ['prop-x', 'prop-y', 'prop-w', 'prop-h']) await setStepper(page, id, '123.5', 'mm');
+  await setStepper(page, 'prop-x', '123.55', 'mm');
+  await setStepper(page, 'prop-y', '100.25', 'mm');
+  await setStepper(page, 'prop-w', '123.55', 'mm');
+  await setStepper(page, 'prop-h', '100.25', 'mm');
   await setLabeledStepper(page, '字间距', '12.5', 'mm');
-  await setLabeledStepper(page, '内边距', '123.5', 'mm');
+  await setLabeledStepper(page, '内边距', '123.55', 'mm');
   await setLabeledStepper(page, '最多行数', '12', '');
   await setLabeledStepper(page, '行高倍数', '1.25', '');
 
@@ -225,14 +248,25 @@ test('coarse and desktop steppers keep values readable', async ({ page }) => {
   expect(narrowPanel.width).toBeGreaterThanOrEqual(356);
   expect(narrowPanel.width).toBeLessThanOrEqual(364);
   expect(Math.abs(narrowPanel.width - wide.width)).toBeLessThanOrEqual(1);
-  for (const id of ['prop-x', 'prop-y']) {
+  for (const [id, value] of [
+    ['prop-x', '123.55'],
+    ['prop-y', '100.25'],
+  ] as const) {
     const fit = await readStepper(page.getByTestId(id));
-    expect(fit.value).toBe('123.5');
+    expect(fit.value).toBe(value);
     expect(fit.fits, JSON.stringify(fit)).toBe(true);
     expect(fit.suffix).toBe('mm');
     expect(fit.suffixFits).toBe(true);
     expect(fit.inPanel).toBe(true);
     expect(fit.buttonsFit, JSON.stringify(fit)).toBe(true);
+  }
+
+  await reserveClassicScrollbar(page);
+  for (const id of ['prop-x', 'prop-y', 'prop-w', 'prop-h']) {
+    const fit = await readStepper(page.getByTestId(id));
+    expect(fit.fits, `${id} scrollbar ${JSON.stringify(fit)}`).toBe(true);
+    expect(fit.buttonsFit, `${id} scrollbar ${JSON.stringify(fit)}`).toBe(true);
+    expect(fit.suffixFits, `${id} scrollbar ${JSON.stringify(fit)}`).toBe(true);
   }
 
   await page.setViewportSize({ width: 1280, height: 720 });
