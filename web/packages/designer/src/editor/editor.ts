@@ -91,7 +91,10 @@ export interface UiState {
   leftTab: 'insert' | 'layers' | 'variables' | 'data';
   rightTab: 'props' | 'page';
   previewOpen: boolean;
-  /** Canvas display: anti-aliased vector text (layout from core) or the 1-bit print bitmap. */
+  /**
+   * Always `'smooth'`. The dots canvas display was removed.
+   * `setRenderMode` still accepts `'dots'` and ignores it.
+   */
   renderMode: RenderMode;
   libraryOpen: boolean;
   libraryTab: 'library' | 'mine';
@@ -113,26 +116,11 @@ export interface DialogAction {
 
 export type DataSource = 'sample' | 'host' | 'manual';
 
+/**
+ * `'dots'` remains in the union so existing callers type-check.
+ * The editing canvas no longer reads it.
+ */
 export type RenderMode = 'smooth' | 'dots';
-
-export const RENDER_MODE_KEY = 'labelkit.designer.renderMode';
-
-function storage(): Storage | null {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Remembered canvas display mode; editing defaults to smooth. */
-export function loadRenderMode(store = storage()): RenderMode {
-  try {
-    return store?.getItem(RENDER_MODE_KEY) === 'dots' ? 'dots' : 'smooth';
-  } catch {
-    return 'smooth';
-  }
-}
 
 export interface FontState {
   status: 'idle' | 'loading' | 'ready' | 'error';
@@ -278,7 +266,7 @@ export class Editor {
       leftTab: 'insert',
       rightTab: 'props',
       previewOpen: false,
-      renderMode: loadRenderMode(),
+      renderMode: 'smooth',
       libraryOpen: false,
       libraryTab: 'library',
       fontsOpen: false,
@@ -1588,16 +1576,14 @@ export class Editor {
   // ---------------------------------------------------------------------------
   // UI helpers
 
-  /** Switch the canvas display and remember the choice locally. Preview and export stay 1-bit. */
-  setRenderMode(mode: RenderMode, store = storage()) {
-    if (this.ui.renderMode === mode) return;
-    this.ui.renderMode = mode;
-    this.renderVersion.value++;
-    try {
-      store?.setItem(RENDER_MODE_KEY, mode);
-    } catch {
-      /* storage disabled */
-    }
+  /**
+   * Accepted for compatibility. The editing canvas is always smooth.
+   * `mode`, a storage argument, and any previously stored choice are ignored.
+   */
+  setRenderMode(mode: RenderMode, store?: Storage) {
+    void mode;
+    void store;
+    this.ui.renderMode = 'smooth';
   }
 
   toast(message: string, kind: 'info' | 'error' = 'info') {

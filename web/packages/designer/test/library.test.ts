@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { loadManifest, validateSchema, type FontManifest, type LabelTemplate, type VariableField } from '@labelkit/core';
 import { setEditorFonts } from '../src/editor/browser';
-import { Editor, loadRenderMode, RENDER_MODE_KEY } from '../src/editor/editor';
+import { Editor } from '../src/editor/editor';
 import { BUILTIN_CATALOG } from '../src/library/builtin';
 import { IndexedDbStore } from '../src/library/idb';
 import type { DesignerEvents, TemplateLibraryOptions } from '../src/types';
@@ -26,16 +26,6 @@ async function loadFonts(ed: Editor) {
   });
   ed.fontState.status = 'ready';
   ed.renderVersion.value++;
-}
-
-class MemoryStorage {
-  data = new Map<string, string>();
-  getItem(k: string) {
-    return this.data.get(k) ?? null;
-  }
-  setItem(k: string, v: string) {
-    this.data.set(k, v);
-  }
 }
 
 describe('template library', () => {
@@ -296,17 +286,3 @@ describe('setFonts generation', () => {
   });
 });
 
-describe('canvas render mode', () => {
-  it('defaults to smooth and remembers the choice', () => {
-    const store = new MemoryStorage();
-    expect(loadRenderMode(store as unknown as Storage)).toBe('smooth');
-    const ed = editor();
-    const v = ed.renderVersion.value;
-    ed.setRenderMode('dots', store as unknown as Storage);
-    expect(ed.ui.renderMode).toBe('dots');
-    expect(ed.renderVersion.value).toBe(v + 1);
-    expect(store.getItem(RENDER_MODE_KEY)).toBe('dots');
-    expect(loadRenderMode(store as unknown as Storage)).toBe('dots');
-    expect(loadRenderMode(null)).toBe('smooth');
-  });
-});

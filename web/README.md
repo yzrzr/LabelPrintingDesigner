@@ -24,8 +24,8 @@ pnpm e2e                          # Playwright，仅 Chrome：1920×950 主视�
 字体：开发服务器把仓库根目录 `fonts/` 挂到 `/fonts/`，设计器读取与 Go 端相同的 `fonts/manifest.json` 并校验 sha256。默认文件是思源黑体的 GB2312 子集（`fonts/README.md`）。默认家族的常规体就绪后即可编辑，其余字重在后台加载；本地渲染、导出和测试包会等模板用到的字重到齐。
 「字体」面板列出已注册字体、指纹校验结果和当前模板的字体问题（未注册的字体回退到默认字体并告警，模板 `fonts[].faces[].sha256` 与本地文件不一致时告警；`FontStrict` 下拒绝）。
 
-画布显示：工具栏「平滑 / 点阵」切换编辑画布的显示方式，默认平滑（抗锯齿文字），选择记在 localStorage `labelkit.designer.renderMode`。
-两种模式用 core 的同一次排版结果（断行、外框完全一致），平滑只换文字的绘制方式；本地预览、导出 PNG 和模板库缩略图始终是 1-bit 点阵。
+画布显示：编辑画布始终平滑绘制文字（抗锯齿），换行和外框与打印用同一次排版结果。`editor.ui.renderMode` 固定为 `'smooth'`。`editor.setRenderMode('smooth' | 'dots', storage?)` 仍可调用，参数被忽略，也不再读写 localStorage `labelkit.designer.renderMode`。
+预览对话框把 1-bit 打印位图做平滑缩放显示。导出 PNG 和模板库缩略图始终是 1-bit，与 Go 端像素一致。
 
 模板库：`templateLibrary` 选项注入宿主模板库（`catalogs` / `loadCatalogs`，格式 `spec/schema/template-catalog-1.0.json`）和「我的模板」存储（`userTemplates`，独立模式用 `createIndexedDbStore()`）。
 从预设新建会复制一份并写入 `meta.origin`；打开、导入、新建时按宿主变量校验模板的 `requiredVariables`。

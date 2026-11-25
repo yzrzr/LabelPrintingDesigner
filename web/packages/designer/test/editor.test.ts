@@ -15,6 +15,22 @@ function editor(t?: LabelTemplate, vars?: VariableField[]) {
 }
 
 describe('Editor basics', () => {
+  it('keeps the editing canvas on smooth and ignores setRenderMode', () => {
+    const ed = editor();
+    expect(ed.ui.renderMode).toBe('smooth');
+    const version = ed.renderVersion.value;
+    const store = {
+      getItem: () => 'dots',
+      setItem: () => {
+        throw new Error('render mode must not be persisted');
+      },
+    };
+    ed.setRenderMode('dots', store as unknown as Storage);
+    ed.setRenderMode('smooth');
+    expect(ed.ui.renderMode).toBe('smooth');
+    expect(ed.renderVersion.value).toBe(version);
+  });
+
   it('creates a 60×40 mm label by default', () => {
     const ed = editor();
     expect(ed.template.value.page).toMatchObject({ width: 60, height: 40 });

@@ -11,7 +11,6 @@ const error = ref('');
 const loading = ref(false);
 const index = ref(0);
 const scaleMode = ref<'fit' | '1' | '2'>('fit');
-const thermal = ref(true);
 const host = ref<HTMLDivElement | null>(null);
 const view = ref<HTMLCanvasElement | null>(null);
 
@@ -70,12 +69,13 @@ function paint() {
   c.width = Math.round(cssW * dpr);
   c.height = Math.round(cssH * dpr);
   const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = !thermal.value;
+  // Display scale only. The source bitmap stays 1-bit.
+  ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(src, 0, 0, c.width, c.height);
 }
 
-watch([index, scaleMode, thermal], paint);
+watch([index, scaleMode], paint);
 watch(
   () => [ed.template.value, ed.testData.value, ed.renderVersion.value],
   () => scheduleRender(),
@@ -131,7 +131,6 @@ function onKey(e: KeyboardEvent) {
         <div class="ld-seg">
           <button v-for="m in [{ v: 'fit', l: '适应' }, { v: '1', l: '实际大小' }, { v: '2', l: '200%' }] as const" :key="m.v" type="button" class="ld-seg-btn" :class="{ 'is-active': scaleMode === m.v }" @click="scaleMode = m.v">{{ m.l }}</button>
         </div>
-        <label class="ld-check"><input v-model="thermal" type="checkbox" /><span class="ld-check-box"></span><span>热敏点阵</span></label>
         <button v-if="ed.mode.value !== 'preview'" type="button" class="ld-btn ld-icon-btn" title="关闭（Esc）" data-testid="preview-close" @click="close"><Icon name="close" /></button>
       </header>
       <div class="ld-preview-body">
