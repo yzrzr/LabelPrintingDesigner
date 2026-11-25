@@ -51,8 +51,9 @@
 .ld-root.ld-coarse {
   --ld-ctl: 44px;
   --ld-font: 14px;
-  /* Two 40px stepper buttons leave no room for "123.5 mm" when a 280px panel holds two fields. */
-  --ld-right-w: clamp(440px, 28vw, 520px);
+  /* Fixed rail. Two 40px steppers need 348px to show "123.5 mm" with both buttons
+     unclipped; 360px leaves a little slack in the value and does not grow with vw. */
+  --ld-right-w: 360px;
 }
 
 /* ---------------------------------------------------------------- toolbar */

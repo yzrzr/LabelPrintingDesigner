@@ -31,6 +31,7 @@ async function readStepper(loc: Locator) {
     const suffix = box.querySelector('.ld-num-suffix');
     const sr = suffix?.getBoundingClientRect();
     const panel = input.closest('.ld-right')?.getBoundingClientRect();
+    const buttons = [...box.querySelectorAll('.ld-num-btn')].map((b) => b.getBoundingClientRect());
     return {
       value: input.value,
       textW,
@@ -39,6 +40,7 @@ async function readStepper(loc: Locator) {
       suffix: suffix?.textContent ?? '',
       suffixFits: !suffix || (!!sr && sr.width > 0 && sr.left >= ir.right - 1 && sr.right <= br.right + 0.5),
       inPanel: !panel || (br.left >= panel.left - 1 && br.right <= panel.right + 1),
+      buttonsFit: buttons.length === 2 && buttons.every((r) => r.width > 0 && r.left >= br.left - 0.5 && r.right <= br.right + 0.5),
     };
   });
 }
@@ -54,6 +56,9 @@ async function setStepper(page: Page, testid: string, value: string, unit: strin
   expect(fit.suffix).toBe(unit);
   expect(fit.suffixFits, `${testid} suffix ${JSON.stringify(fit)}`).toBe(true);
   expect(fit.inPanel, `${testid} panel ${JSON.stringify(fit)}`).toBe(true);
+  if (await page.getByTestId('designer').evaluate((el) => el.classList.contains('ld-coarse'))) {
+    expect(fit.buttonsFit, `${testid} buttons ${JSON.stringify(fit)}`).toBe(true);
+  }
 }
 
 async function setLabeledStepper(page: Page, label: string, value: string, unit: string | null) {
@@ -67,6 +72,9 @@ async function setLabeledStepper(page: Page, label: string, value: string, unit:
   if (unit !== null) expect(fit.suffix).toBe(unit);
   expect(fit.suffixFits, `${label} suffix ${JSON.stringify(fit)}`).toBe(true);
   expect(fit.inPanel, `${label} panel ${JSON.stringify(fit)}`).toBe(true);
+  if (await page.getByTestId('designer').evaluate((el) => el.classList.contains('ld-coarse'))) {
+    expect(fit.buttonsFit, `${label} buttons ${JSON.stringify(fit)}`).toBe(true);
+  }
 }
 
 test('variable picker stays fully visible on a small viewport', async ({ page }) => {
@@ -196,7 +204,10 @@ test('coarse and desktop steppers keep values readable', async ({ page }) => {
   await openDesigner(page, 'fixture=order-60x40&layout=touch');
   await expect(page.getByTestId('designer')).toHaveClass(/ld-coarse/);
   const wide = (await page.locator('.ld-right').boundingBox())!;
-  expect(wide.width).toBeGreaterThanOrEqual(440);
+  // 348px is the measured floor for two 40px steppers showing "123.5 mm".
+  // The rail is fixed at 360px and must not grow with the viewport.
+  expect(wide.width).toBeGreaterThanOrEqual(356);
+  expect(wide.width).toBeLessThanOrEqual(364);
 
   const order = await centerOf(page, 'orderNo');
   await page.mouse.click(order.x, order.y);
@@ -211,7 +222,9 @@ test('coarse and desktop steppers keep values readable', async ({ page }) => {
   expect(doc.w).toBeLessThanOrEqual(1280);
   expect(doc.h).toBeLessThanOrEqual(720);
   const narrowPanel = (await page.locator('.ld-right').boundingBox())!;
-  expect(narrowPanel.width).toBeGreaterThanOrEqual(440);
+  expect(narrowPanel.width).toBeGreaterThanOrEqual(356);
+  expect(narrowPanel.width).toBeLessThanOrEqual(364);
+  expect(Math.abs(narrowPanel.width - wide.width)).toBeLessThanOrEqual(1);
   for (const id of ['prop-x', 'prop-y']) {
     const fit = await readStepper(page.getByTestId(id));
     expect(fit.value).toBe('123.5');
@@ -219,6 +232,7 @@ test('coarse and desktop steppers keep values readable', async ({ page }) => {
     expect(fit.suffix).toBe('mm');
     expect(fit.suffixFits).toBe(true);
     expect(fit.inPanel).toBe(true);
+    expect(fit.buttonsFit, JSON.stringify(fit)).toBe(true);
   }
 
   await page.setViewportSize({ width: 1280, height: 720 });
