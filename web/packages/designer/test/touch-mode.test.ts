@@ -154,4 +154,29 @@ describe('CanvasController touch switch', () => {
     expect(ctl.hitTest(outside, 'pen')).toEqual({ kind: 'element', id: small.id });
     expect(ctl.hitTest(outside, 'mouse').kind).not.toBe('element');
   });
+
+  it('finger on a small desktop corner hits that corner, not an earlier edge handle', () => {
+    const ed = new Editor();
+    const el = ed.addElement('rect')!;
+    // 8 mm at zoom 1 is about 30 px, under the 44 px span where a 22 px finger square covers the edge handles.
+    ed.setProp([el.id], ['x'], 10);
+    ed.setProp([el.id], ['y'], 10);
+    ed.setProp([el.id], ['width'], 8);
+    ed.setProp([el.id], ['height'], 8);
+    ed.ui.touchOverride = false;
+    ed.ui.coarse = false;
+    ed.ui.touch = false;
+    ed.view.zoom = 1;
+    ed.view.panX = 0;
+    ed.view.panY = 0;
+    expect(8 * ed.scale).toBeLessThan(44);
+    expect(ed.usesTouchVisuals()).toBe(false);
+    const ctl = controller(ed);
+    const corner = ed.pageToScreen(18, 18);
+    const east = ed.pageToScreen(18, 14);
+    expect(ctl.hitTest(corner, 'touch')).toEqual({ kind: 'handle', id: 'se' });
+    expect(ctl.hitTest(corner, 'pen')).toEqual({ kind: 'handle', id: 'se' });
+    expect(ctl.hitTest(east, 'touch')).toEqual({ kind: 'handle', id: 'e' });
+    expect(ctl.hitTest(east, 'pen')).toEqual({ kind: 'handle', id: 'e' });
+  });
 });

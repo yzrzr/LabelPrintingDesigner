@@ -91,9 +91,18 @@ export class CanvasController {
     if (sel.length === 1 && !sel[0].locked && !ed.readonly) {
       // Visual handle positions follow the touch chrome. Hit radius stays large for a real finger or pen
       // even when the user has forced desktop visuals (square handles, no floating toolbar).
+      // Several handles can sit inside that square on a small element. Take the nearest, so a corner
+      // tap does not become the edge handle that appears earlier in BOX_HANDLES.
       const r = pointerType === 'mouse' && !ed.ui.coarse ? 7 : 22;
-      for (const h of handleLayout(ed, sel[0], c.origin, ed.usesTouchVisuals()))
-        if (Math.abs(sp.x - h.x) <= r && Math.abs(sp.y - h.y) <= r) return { kind: 'handle', id: h.id };
+      let handle: { id: HandleId; d2: number } | null = null;
+      for (const h of handleLayout(ed, sel[0], c.origin, ed.usesTouchVisuals())) {
+        const dx = sp.x - h.x;
+        const dy = sp.y - h.y;
+        if (Math.abs(dx) > r || Math.abs(dy) > r) continue;
+        const d2 = dx * dx + dy * dy;
+        if (!handle || d2 < handle.d2) handle = { id: h.id, d2 };
+      }
+      if (handle) return { kind: 'handle', id: handle.id };
     }
     const p = ed.screenToPage(sp.x, sp.y);
     const local = { x: p.x - c.origin.x, y: p.y - c.origin.y };
