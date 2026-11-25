@@ -98,6 +98,7 @@ watch(
     ed.ui.gridSize,
     ed.ui.touch,
     ed.ui.coarse,
+    ed.ui.touchOverride,
     ed.ui.unit,
     ed.editingId.value,
     ed.fontState.status,
@@ -187,7 +188,7 @@ const floatPos = computed(() => {
   void ed.view.panX;
   void ed.view.panY;
   const sel = ed.selectedElements.value;
-  if (!sel.length || !(ed.ui.touch || ed.ui.coarse) || ed.readonly || ed.editingId.value || busy.value) return null;
+  if (!sel.length || !ed.usesTouchVisuals() || ed.readonly || ed.editingId.value || busy.value) return null;
   const u = unionRects(sel.map((e) => boundsOf(e, ed.container.value.origin)))!;
   const tl = ed.pageToScreen(u.x + u.w / 2, u.y);
   const bl = ed.pageToScreen(u.x, u.y + u.h);

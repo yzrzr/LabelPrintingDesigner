@@ -82,10 +82,15 @@ export interface UiState {
   snapToGrid: boolean;
   /** Arrow keys move by one printer dot instead of 0.1 mm (ED-08). */
   nudgeByDot: boolean;
-  /** Last interaction was touch (TC-07). */
+  /** Last interaction was touch or pen (TC-07). Stays false while the session switch is off. */
   touch: boolean;
   /** Touch-sized controls everywhere (TC-21/TC-24). */
   coarse: boolean;
+  /**
+   * Session touch-layout switch. `null` follows `(any-pointer: coarse)` until the user toggles.
+   * Not persisted. Ignored when `options.layout` is `'touch'` or `'desktop'`.
+   */
+  touchOverride: boolean | null;
   /** Tap toggles selection membership (TC-09). */
   multiSelect: boolean;
   leftTab: 'insert' | 'layers' | 'variables' | 'data';
@@ -121,6 +126,16 @@ export type DataSource = 'sample' | 'host' | 'manual';
  * The editing canvas no longer reads it.
  */
 export type RenderMode = 'smooth' | 'dots';
+
+/**
+ * Effective control density.
+ * Host `layout: 'touch' | 'desktop'` wins. Otherwise the session switch, else the device.
+ */
+export function resolveCoarseLayout(layout: DesignerOptions['layout'], deviceCoarse: boolean, override: boolean | null): boolean {
+  if (layout === 'touch') return true;
+  if (layout === 'desktop') return false;
+  return override ?? deviceCoarse;
+}
 
 export interface FontState {
   status: 'idle' | 'loading' | 'ready' | 'error';
@@ -262,6 +277,7 @@ export class Editor {
       nudgeByDot: false,
       touch: false,
       coarse: options.layout === 'touch',
+      touchOverride: null,
       multiSelect: false,
       leftTab: 'insert',
       rightTab: 'props',
@@ -1575,6 +1591,23 @@ export class Editor {
 
   // ---------------------------------------------------------------------------
   // UI helpers
+
+  /**
+   * Desktop handles and no floating toolbar.
+   * In `auto`, that is the switch itself (device or the user's click), so a finger does not turn visuals on.
+   * Host `desktop` still follows the pointer; host `touch` does not.
+   */
+  forcesDesktopVisuals(): boolean {
+    const layout = this.options.layout;
+    if (layout === 'touch' || layout === 'desktop') return false;
+    return !this.ui.coarse;
+  }
+
+  /** Round handles and the floating selection toolbar. */
+  usesTouchVisuals(): boolean {
+    if (this.forcesDesktopVisuals()) return false;
+    return this.ui.touch || this.ui.coarse;
+  }
 
   /**
    * Accepted for compatibility. The editing canvas is always smooth.

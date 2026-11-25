@@ -27,6 +27,8 @@ pnpm e2e                          # Playwright，仅 Chrome：1920×950 主视�
 画布显示：编辑画布始终平滑绘制文字（抗锯齿），换行和外框与打印用同一次排版结果。`editor.ui.renderMode` 固定为 `'smooth'`。`editor.setRenderMode('smooth' | 'dots', storage?)` 仍可调用，参数被忽略，也不再读写 localStorage `labelkit.designer.renderMode`。
 预览对话框把 1-bit 打印位图做平滑缩放显示。导出 PNG 和模板库缩略图始终是 1-bit，与 Go 端像素一致。
 
+触屏：`layout` 默认 `auto`。工具栏有「触屏」开关，打开时按 `(any-pointer: coarse)` 决定是否按下。点一下在开/关之间切换，只在这次打开里有效，不写入 localStorage；还没点过时，这个媒体查询变了会跟着变。按下时是触屏布局（大按钮、圆形手柄、选中浮动工具栏）。弹起时是桌面布局和方形手柄，手指或手写笔点上去也不会变成触屏外观，但点选范围仍然更大。宿主传入 `layout: 'touch'` 或 `'desktop'` 时以宿主为准，开关不显示；`desktop` 仍会在手指或笔落下后使用触屏外观。
+
 模板库：`templateLibrary` 选项注入宿主模板库（`catalogs` / `loadCatalogs`，格式 `spec/schema/template-catalog-1.0.json`）和「我的模板」存储（`userTemplates`，独立模式用 `createIndexedDbStore()`）。
 从预设新建会复制一份并写入 `meta.origin`；打开、导入、新建时按宿主变量校验模板的 `requiredVariables`。
 
@@ -58,7 +60,7 @@ pnpm e2e                          # Playwright，仅 Chrome：1920×950 主视�
 <label-designer fonts-manifest="/fonts/manifest.json" fonts-base="/"></label-designer>
 ```
 
-属性：`mode`（design / preview / readonly）、`unit`、`layout`（auto / desktop / touch）、`fonts-manifest`、`fonts-base`。
+属性：`mode`（design / preview / readonly）、`unit`、`layout`（auto / desktop / touch）、`fonts-manifest`、`fonts-base`。`layout` 为 `auto`（缺省）时显示工具栏「触屏」开关；`touch` / `desktop` 固定密度并隐藏开关。
 `el.designer` 在挂载后（连接到文档后的下一个微任务）返回下面的 JS API 对象。
 
 ### JS API

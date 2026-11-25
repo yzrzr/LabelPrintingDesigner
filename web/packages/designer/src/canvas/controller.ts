@@ -89,8 +89,10 @@ export class CanvasController {
     const sel = ed.selectedElements.value;
     const c = ed.container.value;
     if (sel.length === 1 && !sel[0].locked && !ed.readonly) {
+      // Visual handle positions follow the touch chrome. Hit radius stays large for a real finger or pen
+      // even when the user has forced desktop visuals (square handles, no floating toolbar).
       const r = pointerType === 'mouse' && !ed.ui.coarse ? 7 : 22;
-      for (const h of handleLayout(ed, sel[0], c.origin, pointerType !== 'mouse' || ed.ui.coarse))
+      for (const h of handleLayout(ed, sel[0], c.origin, ed.usesTouchVisuals()))
         if (Math.abs(sp.x - h.x) <= r && Math.abs(sp.y - h.y) <= r) return { kind: 'handle', id: h.id };
     }
     const p = ed.screenToPage(sp.x, sp.y);
@@ -154,7 +156,7 @@ export class CanvasController {
     const sp = this.hooks.toLocal(e.clientX, e.clientY);
     this.pointers.set(e.pointerId, { ...sp, type: e.pointerType });
     this.lastPointerType = e.pointerType;
-    ed.ui.touch = e.pointerType !== 'mouse';
+    ed.ui.touch = e.pointerType !== 'mouse' && !ed.forcesDesktopVisuals();
     ed.ui.menu = null;
     (e.target as Element).setPointerCapture?.(e.pointerId);
 

@@ -305,7 +305,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
     ctx.strokeRect(ur.x - 3.5, ur.y - 3.5, ur.w + 7, ur.h + 7);
     ctx.restore();
   } else if (sel.length === 1 && !sel[0].locked && !editor.readonly && editor.editingId.value !== sel[0].id) {
-    const touch = editor.ui.touch || editor.ui.coarse;
+    const touch = editor.usesTouchVisuals();
     for (const h of handleLayout(editor, sel[0], origin, touch)) {
       ctx.save();
       ctx.fillStyle = '#fff';

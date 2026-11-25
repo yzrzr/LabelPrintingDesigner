@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Issue } from '@labelkit/core';
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
-import type { Editor } from '../editor/editor';
+import { resolveCoarseLayout, type Editor } from '../editor/editor';
 import CanvasView from './CanvasView.vue';
 import { EDITOR_KEY, FLOAT_LAYER_KEY } from './context';
 import FontDialog from './FontDialog.vue';
@@ -30,7 +30,7 @@ const leftCollapsed = ref(false);
 const rightCollapsed = ref(false);
 const coarseMq = typeof matchMedia !== 'undefined' ? matchMedia('(any-pointer: coarse)') : null;
 const autoCoarse = ref(!!coarseMq?.matches);
-const coarse = computed(() => (ed.options.layout === 'touch' ? true : ed.options.layout === 'desktop' ? false : autoCoarse.value));
+const coarse = computed(() => resolveCoarseLayout(ed.options.layout, autoCoarse.value, ed.ui.touchOverride));
 watch(coarse, (c) => (ed.ui.coarse = c), { immediate: true });
 const tooSmall = ref(false);
 
