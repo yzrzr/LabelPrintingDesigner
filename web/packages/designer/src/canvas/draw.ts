@@ -171,10 +171,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
     ctx.restore();
   }
 
-  // Elements
+  // Elements. Text is always the smooth (anti-aliased) display.
   const devicePxPerDot = dotMm * s * dpr;
-  const smooth = editor.ui.renderMode === 'smooth';
-  ctx.imageSmoothingEnabled = devicePxPerDot < 1;
   ctx.imageSmoothingQuality = 'high';
   const seen = new Set<string>();
   const fontsLoading = editor.fontState.status === 'loading' && editor.fonts.isEmpty();
@@ -194,7 +192,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
     if (entry.canvas && entry.mask) {
       const mk = entry.mask;
       const p = editor.pageToScreen(mk.x * dotMm + dx, mk.y * dotMm + dy);
-      ctx.imageSmoothingEnabled = devicePxPerDot < 1 || (smooth && el.type === 'image');
+      ctx.imageSmoothingEnabled = devicePxPerDot < 1 || el.type === 'image';
       ctx.drawImage(entry.canvas, p.x, p.y, mk.w * dotMm * s, mk.h * dotMm * s);
     }
     if (entry.runs) drawTextRuns(ctx, editor, entry.runs, dotMm, dx, dy);

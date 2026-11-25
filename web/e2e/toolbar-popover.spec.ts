@@ -73,9 +73,16 @@ test('keyboard Tab enters the new popover and Escape closes it', async ({ page }
 test('toolbar scroll keeps an open popover fully visible', async ({ page }) => {
   const errors = trackErrors(page);
   await openDesigner(page, 'fixture=order-60x40');
-  await page.setViewportSize({ width: 960, height: 800 });
   const toolbar = page.locator('.ld-toolbar');
-  await expect.poll(async () => toolbar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(40);
+  // Shrink until the fixed toolbar groups overflow by enough to move an anchor.
+  // 960px used to do that; removing the canvas-mode control made that width only barely overflow.
+  let width = 960;
+  for (; width >= 640; width -= 40) {
+    await page.setViewportSize({ width, height: 800 });
+    const overflow = await toolbar.evaluate((el) => el.scrollWidth - el.clientWidth);
+    if (overflow > 120) break;
+  }
+  await expect.poll(async () => toolbar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(80);
   expect(await toolbar.evaluate((el) => getComputedStyle(el).overflowX)).toBe('auto');
 
   await page.getByRole('button', { name: '新建', exact: true }).click();

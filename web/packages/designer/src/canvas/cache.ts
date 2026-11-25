@@ -109,7 +109,7 @@ export class RenderCache {
       return { el, version, mask: null, canvas: null, pending: true, fontLoading: true, warnings };
     }
     const runs: TextRun[] = [];
-    if (this.editor.ui.renderMode === 'smooth') ctx.textSink = (r) => runs.push(r);
+    ctx.textSink = (r) => runs.push(r);
     try {
       const r = renderAny(el, ctx, { page: 1, pages: 1, design: true });
       const fontWarn = this.editor.fontState.status === 'ready' ? fontWarning(warnings) : undefined;

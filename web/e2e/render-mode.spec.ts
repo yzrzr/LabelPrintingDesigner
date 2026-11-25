@@ -46,73 +46,55 @@ async function ink(page: Page, box: { x: number; y: number; width: number; heigh
   );
 }
 
-async function setMode(page: Page, mode: 'smooth' | 'dots') {
-  await page.getByTestId(`render-${mode}`).click();
-  await expect(page.getByTestId(`render-${mode}`)).toHaveAttribute('aria-checked', 'true');
-  await page.waitForTimeout(150);
-}
-
-test('canvas defaults to smooth display, the choice is remembered', async ({ page }) => {
+test('editing canvas stays anti-aliased and ignores a stored dots mode', async ({ page }) => {
   const errors = trackErrors(page);
+  await page.addInitScript(() => localStorage.setItem('labelkit.designer.renderMode', 'dots'));
   await openDesigner(page, 'fixture=order-60x40');
-  await expect(page.getByTestId('render-smooth')).toHaveAttribute('aria-checked', 'true');
-  await setMode(page, 'dots');
+  await expect(page.getByTestId('render-smooth')).toHaveCount(0);
+  await expect(page.getByTestId('render-dots')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('labelkit.designer.renderMode'))).toBe('dots');
-  await openDesigner(page, 'fixture=order-60x40');
-  await expect(page.getByTestId('render-dots')).toHaveAttribute('aria-checked', 'true');
-  await setMode(page, 'smooth');
-  await openDesigner(page, 'fixture=order-60x40');
-  await expect(page.getByTestId('render-smooth')).toHaveAttribute('aria-checked', 'true');
-  expect(errors).toEqual([]);
-});
-
-test('smooth text is anti-aliased, dots are 1-bit, line breaks are identical', async ({ page }) => {
-  const errors = trackErrors(page);
-  await openDesigner(page, 'fixture=order-60x40');
   await page.getByTestId('btn-fit').click();
   const address = (await element(page, 'address'))!;
-  const receiver = (await element(page, 'receiver'))!;
-
-  await setMode(page, 'smooth');
-  const sAddr = await ink(page, address);
-  const sRecv = await ink(page, receiver);
-  await setMode(page, 'dots');
-  const dAddr = await ink(page, address);
-  const dRecv = await ink(page, receiver);
-
-  // Anti-aliasing produces many intermediate grey pixels; the dot view has (almost) none.
-  expect(sAddr.gray).toBeGreaterThan(sAddr.total * 0.02);
-  expect(dAddr.gray).toBeLessThan(sAddr.gray / 5);
-  expect(sAddr.black).toBeGreaterThan(0);
-  expect(dAddr.black).toBeGreaterThan(0);
-  // Same layout: the address wraps to the same number of lines in both modes.
-  expect(sAddr.bands).toBe(dAddr.bands);
-  expect(sAddr.bands).toBeGreaterThanOrEqual(2);
-  expect(sRecv.bands).toBe(dRecv.bands);
+  const inked = await ink(page, address);
+  expect(inked.gray).toBeGreaterThan(inked.total * 0.02);
+  expect(inked.black).toBeGreaterThan(0);
+  expect(inked.bands).toBeGreaterThanOrEqual(2);
   expect(errors).toEqual([]);
 });
 
-test('preview stays 1-bit in smooth mode', async ({ page }) => {
+test('preview scales the 1-bit bitmap smoothly', async ({ page }) => {
   const errors = trackErrors(page);
   await openDesigner(page, 'fixture=product-60x40');
-  await expect(page.getByTestId('render-smooth')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('btn-preview').click();
   const canvas = page.getByTestId('preview-canvas');
   await expect(canvas).toBeVisible();
-  const colors = await canvas.evaluate((c: HTMLCanvasElement) => {
-    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
-    const set = new Set<string>();
-    for (let i = 0; i < d.length; i += 4) set.add(`${d[i]},${d[i + 1]},${d[i + 2]},${d[i + 3]}`);
-    return [...set];
-  });
-  expect(colors.length).toBeLessThanOrEqual(2);
+  await expect(page.getByText('热敏点阵')).toHaveCount(0);
+  await page.getByRole('button', { name: '适应', exact: true }).click();
+  // imageSmoothingEnabled defaults to true, so the flag alone does not prove the
+  // scaled bitmap has intermediate grays. Sample the fit-scale canvas instead.
+  await expect
+    .poll(() =>
+      canvas.evaluate((c: HTMLCanvasElement) => {
+        if (c.width < 2 || c.height < 2) return 0;
+        const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let gray = 0;
+        let black = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] === 0) continue;
+          const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          if (l < 40) black++;
+          else if (l < 215) gray++;
+        }
+        return black > 0 ? gray : 0;
+      }),
+    )
+    .toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
-test('exported PNG stays 1-bit in smooth mode', async ({ page }) => {
+test('exported PNG stays 1-bit', async ({ page }) => {
   const errors = trackErrors(page);
   await openDesigner(page, 'fixture=product-60x40');
-  await expect(page.getByTestId('render-smooth')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('btn-preview').click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('preview-png').click()]);
   const b64 = (await readFile(await download.path())).toString('base64');
