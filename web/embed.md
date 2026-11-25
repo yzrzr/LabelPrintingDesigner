@@ -163,7 +163,7 @@ JS API 的容器同样要有高度。playground 用 `grid-template-rows: auto mi
 
 相对的 `templateUrl` 和 `thumbnail` 先相对目录对象上的 `baseUrl`。这个字段在 TypeScript 的 `TemplateCatalog` 里，[`template-catalog-1.0.json`](../spec/schema/template-catalog-1.0.json) 没有声明它。没有 `baseUrl` 时相对 `document.baseURI`。`host-demo` 的目录把 `templateUrl` 写成以 `/api/library/` 开头的路径，不依赖 `baseUrl`。
 
-仓库自带清单 [`fonts/manifest.json`](../fonts/manifest.json) 里的地址是 `fonts/LabelKitHeiGBK-Regular.otf`（粗体是 `fonts/LabelKitHeiGBK-Bold.otf`）。这是思源黑体的 GBK 子集，family 仍叫 `SourceHanSansSC`，显示名是「思源黑体 GBK」。来源、改名和未收录的字符见 [`fonts/README.md`](../fonts/README.md)。`baseUrl: '/'` 时浏览器请求 `/fonts/LabelKitHeiGBK-Regular.otf`。playground 把仓库根目录 `fonts/` 挂到 `/fonts/`。
+仓库自带清单 [`fonts/manifest.json`](../fonts/manifest.json) 里的地址是 `fonts/LabelKitHeiGB2312-Regular.otf`（粗体是 `fonts/LabelKitHeiGB2312-Bold.otf`）。这是思源黑体的 GB2312 子集（另含 `fonts/extra-characters.txt`），family 仍叫 `SourceHanSansSC`，显示名是「思源黑体 GB2312」。来源、改名和未收录的字符见 [`fonts/README.md`](../fonts/README.md)。`baseUrl: '/'` 时浏览器请求 `/fonts/LabelKitHeiGB2312-Regular.otf`。playground 把仓库根目录 `fonts/` 挂到 `/fonts/`。
 
 `host-demo` 的字体清单是 `/api/fonts/manifest.json`，`fonts-base` 是 `/`。示例后端把清单重写成实际加载成功的字体，face 的 `url` 已是 `/api/fonts/{套序号}/{sha256}/{文件名}`。
 

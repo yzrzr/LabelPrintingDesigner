@@ -57,10 +57,10 @@
   ],
   "fonts": [
     {
-      "family": "SourceHanSansSC", "displayName": "思源黑体 GBK",
+      "family": "SourceHanSansSC", "displayName": "思源黑体 GB2312",
       "faces": [
-        { "weight": 400, "style": "normal", "sha256": "1741113a75ecd5ab4363e3e3c074ca0ca70dfad7080e5ede0aeb3290fe492ef2" },
-        { "weight": 700, "style": "normal", "sha256": "a3ff627051b723b46b6e81fa8b023984be278b3605c3550b31bb2d5b3d51f50d" }
+        { "weight": 400, "style": "normal", "sha256": "58d9deeb007788de00f00d5e8d2cb48fe17ad9f153a40f85e582778cc227596b" },
+        { "weight": 700, "style": "normal", "sha256": "3402d970a7d21f35ebc40fb1a8e4b0da4d096a91a62f8fa1400fe276c56c02c4" }
       ],
       "fallback": []
     }

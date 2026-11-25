@@ -244,7 +244,7 @@ describe('fonts', () => {
     const p = ed.fontReport.value.problems.filter((x) => x.kind === 'fingerprint');
     expect(p).toHaveLength(1);
     expect(p[0].templateSha256).toBe('a'.repeat(64));
-    expect(p[0].localSha256).toBe('1741113a75ecd5ab4363e3e3c074ca0ca70dfad7080e5ede0aeb3290fe492ef2');
+    expect(p[0].localSha256).toBe('58d9deeb007788de00f00d5e8d2cb48fe17ad9f153a40f85e582778cc227596b');
   });
 });
 
@@ -268,7 +268,7 @@ describe('library cache', () => {
 
 describe('setFonts generation', () => {
   it('does not keep a family from a load that finished after it was replaced', async () => {
-    const font = fs.readFileSync(path.join(REPO, 'fonts', 'LabelKitHeiGBK-Regular.otf'));
+    const font = fs.readFileSync(path.join(REPO, 'fonts', 'LabelKitHeiGB2312-Regular.otf'));
     const bytes = font.buffer.slice(font.byteOffset, font.byteOffset + font.byteLength);
     const manifest = (family: string) => ({ fonts: [{ family, faces: [{ weight: 400, style: 'normal' as const, url: 'https://fonts.test/' + family + '.otf' }] }] });
     const ed = editor();

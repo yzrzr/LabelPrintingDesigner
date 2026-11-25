@@ -21,7 +21,7 @@ pnpm --filter @labelkit/designer build   # dist/label-designer.js（vue external
 pnpm e2e                          # Playwright，仅 Chrome：1920×950 主视口、1280×720 下限、触控；会自动 go run 后端
 ```
 
-字体：开发服务器把仓库根目录 `fonts/` 挂到 `/fonts/`，设计器读取与 Go 端相同的 `fonts/manifest.json` 并校验 sha256。默认文件是思源黑体的 GBK 子集（`fonts/README.md`）。默认家族的常规体就绪后即可编辑，其余字重在后台加载；本地渲染、导出和测试包会等模板用到的字重到齐。
+字体：开发服务器把仓库根目录 `fonts/` 挂到 `/fonts/`，设计器读取与 Go 端相同的 `fonts/manifest.json` 并校验 sha256。默认文件是思源黑体的 GB2312 子集（`fonts/README.md`）。默认家族的常规体就绪后即可编辑，其余字重在后台加载；本地渲染、导出和测试包会等模板用到的字重到齐。
 「字体」面板列出已注册字体、指纹校验结果和当前模板的字体问题（未注册的字体回退到默认字体并告警，模板 `fonts[].faces[].sha256` 与本地文件不一致时告警；`FontStrict` 下拒绝）。
 
 画布显示：工具栏「平滑 / 点阵」切换编辑画布的显示方式，默认平滑（抗锯齿文字），选择记在 localStorage `labelkit.designer.renderMode`。

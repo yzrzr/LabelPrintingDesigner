@@ -181,7 +181,7 @@ describe('fonts', () => {
     woff.set([0x77, 0x4f, 0x46, 0x46]);
     expect(checkFontFormat(woff.buffer)).toContain('WOFF');
     expect(checkFontFormat(new Uint8Array(64).buffer)).toContain('不是');
-    const otf = fs.readFileSync(path.join(REPO, 'fonts/LabelKitHeiGBK-Regular.otf'));
+    const otf = fs.readFileSync(path.join(REPO, 'fonts/LabelKitHeiGB2312-Regular.otf'));
     expect(checkFontFormat(otf.buffer.slice(otf.byteOffset, otf.byteOffset + 4096) as ArrayBuffer)).toBeNull();
   });
 });

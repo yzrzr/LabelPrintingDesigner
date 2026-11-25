@@ -5,27 +5,27 @@
   "fonts": [
     {
       "family": "SourceHanSansSC",
-      "displayName": "思源黑体 GBK",
+      "displayName": "思源黑体 GB2312",
       "faces": [
         {
           "weight": 400,
           "style": "normal",
-          "file": "LabelKitHeiGBK-Regular.otf",
-          "url": "fonts/LabelKitHeiGBK-Regular.otf",
-          "sha256": "1741113a75ecd5ab4363e3e3c074ca0ca70dfad7080e5ede0aeb3290fe492ef2",
+          "file": "LabelKitHeiGB2312-Regular.otf",
+          "url": "fonts/LabelKitHeiGB2312-Regular.otf",
+          "sha256": "58d9deeb007788de00f00d5e8d2cb48fe17ad9f153a40f85e582778cc227596b",
           "format": "opentype"
         },
         {
           "weight": 700,
           "style": "normal",
-          "file": "LabelKitHeiGBK-Bold.otf",
-          "url": "fonts/LabelKitHeiGBK-Bold.otf",
-          "sha256": "a3ff627051b723b46b6e81fa8b023984be278b3605c3550b31bb2d5b3d51f50d",
+          "file": "LabelKitHeiGB2312-Bold.otf",
+          "url": "fonts/LabelKitHeiGB2312-Bold.otf",
+          "sha256": "3402d970a7d21f35ebc40fb1a8e4b0da4d096a91a62f8fa1400fe276c56c02c4",
           "format": "opentype"
         }
       ],
       "fallback": [],
-      "license": "SIL Open Font License 1.1。本文件是 Source Han Sans CN 2.005 的 GBK 子集，已按保留字体名 Source 的要求改名为 LabelKit Hei GBK。见 fonts/README.md 与 fonts/LICENSE-SourceHanSans.txt。",
+      "license": "SIL Open Font License 1.1。本文件是 Source Han Sans CN 2.005 的 GB2312 子集（另含 fonts/extra-characters.txt），已按保留字体名 Source 的要求改名为 LabelKit Hei GB2312。见 fonts/README.md 与 fonts/LICENSE-SourceHanSans.txt。",
       "builtin": true
     }
   ]

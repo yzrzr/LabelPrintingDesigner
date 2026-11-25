@@ -1,0 +1,17 @@
+LabelKit Hei GB2312
+Copyright 2014-2025 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+
+This file is a subset of Source Han Sans CN, version 2.005 (Regular and Bold).
+The subset keeps GB2312-80, ASCII, common punctuation, characters already used
+in this repository, and the characters listed in fonts/extra-characters.txt.
+Glyph outlines of the characters that were kept are unchanged. CFF hints are
+not included. Because a subset is a modified version, and "Source" is a
+Reserved Font Name under the SIL Open Font License 1.1, the font's own names
+have been changed to LabelKit Hei GB2312 (PostScript: LabelKitHeiGB2312-Regular
+/ LabelKitHeiGB2312-Bold). The copyright, trademark, and license notices that
+record the reservation are kept inside the font, including name IDs 13 and 14.
+
+The full license text is fonts/LICENSE-SourceHanSans.txt.
+How the files were built, and what is not covered, is fonts/README.md.
+The unmodified Source Han Sans fonts may still use the name Source. These
+subset files may not.

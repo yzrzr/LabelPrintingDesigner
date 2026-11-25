@@ -1,11 +1,28 @@
 #!/usr/bin/env python3
-"""Build the GBK-coverage subset of Source Han Sans CN (Regular and Bold).
+"""Build the default-font subset of Source Han Sans CN (Regular and Bold).
+
+Coverage is GB2312-80 (6763 hanzi + 682 symbols), ASCII, the punctuation
+ranges below, characters already used in the repository, and the extra
+characters listed in fonts/extra-characters.txt. Glyphs missing from the
+upstream font are skipped.
 
 The subset is a modified font. SIL OFL 1.1 reserves the font name "Source",
-so every name that identifies the font is rewritten to "LabelKit Hei GBK".
-The copyright and trademark strings that state the reservation are kept.
-Glyph outlines and horizontal advances of kept characters are checked
-against the upstream files and must match exactly.
+so every name that identifies the font is rewritten to "LabelKit Hei GB2312".
+The copyright and trademark strings that state the reservation are kept,
+as are name IDs 13 and 14 (the OFL statement and URL) and name ID 5 (the
+upstream version record). Glyph outlines and horizontal advances of kept
+characters are checked against the upstream files and must match exactly.
+
+CFF hints are dropped. The Go rasterizer loads unhinted outlines
+(golang.org/x/image/font/sfnt.LoadGlyph does not apply hints) and measures
+advances with HintingNone. The designer reads opentype.js path commands;
+hintmask only skips mask bytes and does not move the outline.
+
+Reproducible bytes need fontTools 4.68.0. head.modified is left as it is in
+the upstream file (recalcTimestamp=False). The kept code points still include
+a scan of the repository, so a later edit that introduces a new character
+changes the subset on the next run. fonts/extra-characters.txt is the list
+meant to be appended by hand.
 
 Upstream files (Source Han Sans CN, version 2.005, the bytes previously
 shipped in this repo):
@@ -13,9 +30,7 @@ shipped in this repo):
   Regular  e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4
   Bold     62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6
 
-Coverage: Windows code page 936 (GBK, including ASCII and U+20AC), plus
-common punctuation and the extra characters that repository templates
-already use. See fonts/README.md.
+See fonts/README.md and fonts/extra-characters.txt.
 """
 
 from __future__ import annotations
@@ -25,20 +40,27 @@ import hashlib
 import sys
 from pathlib import Path
 
+import fontTools
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
+
+# Subset bytes were checked with this release. A different fontTools can
+# change the file even when the glyph set is the same.
+FONTTOOLS_VERSION = "4.68.0"
+# Kept through subsetting and through the rename: version, OFL statement, OFL URL.
+LICENSE_NAME_IDS = (5, 13, 14)
 
 UPSTREAM_SHA256 = {
     "regular": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
     "bold": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
 }
 
-FAMILY_EN = "LabelKit Hei GBK"
-FAMILY_ZH = "LabelKit 黑体 GBK"
-PS_FAMILY = "LabelKitHeiGBK"
+FAMILY_EN = "LabelKit Hei GB2312"
+FAMILY_ZH = "LabelKit 黑体 GB2312"
+PS_FAMILY = "LabelKitHeiGB2312"
 
-# Punctuation and symbols that show up on labels but are not all inside GBK.
+# Punctuation and symbols that show up on labels but are not all inside GB2312.
 PUNCT_RANGES = [
     (0x00A0, 0x00BF),  # Latin-1 punctuation and symbols
     (0x2000, 0x206F),  # General Punctuation
@@ -63,25 +85,31 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def gbk_codepoints() -> set[int]:
+def gb2312_codepoints() -> set[int]:
+    """GB2312-80 (6763 hanzi + 682 symbols) plus ASCII."""
     cps: set[int] = set(range(0x20, 0x7F))
-    for b in range(0x80, 0x100):
-        try:
-            s = bytes([b]).decode("gbk")
-        except UnicodeDecodeError:
-            continue
-        if len(s) == 1:
-            cps.add(ord(s))
-    for b1 in range(0x81, 0x100):
-        for b2 in range(0x40, 0x100):
-            if b2 == 0x7F:
-                continue
+    for b1 in range(0xA1, 0xF8):
+        for b2 in range(0xA1, 0xFF):
             try:
-                s = bytes([b1, b2]).decode("gbk")
+                s = bytes([b1, b2]).decode("gb2312")
             except UnicodeDecodeError:
                 continue
             if len(s) == 1:
                 cps.add(ord(s))
+    return cps
+
+
+def listed_codepoints(path: Path) -> set[int]:
+    """Characters in the plain-text extra list. '#' starts a comment."""
+    if not path.is_file():
+        raise SystemExit(f"missing extra character list: {path}")
+    cps: set[int] = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        body = line.split("#", 1)[0].strip()
+        for ch in body:
+            if ch.isspace():
+                continue
+            cps.add(ord(ch))
     return cps
 
 
@@ -107,12 +135,16 @@ def repo_codepoints(root: Path) -> set[int]:
     return cps
 
 
-def coverage(cmap: dict[int, str], repo: Path) -> tuple[set[int], list[str]]:
-    base = gbk_codepoints() | punct_codepoints()
+def coverage(cmap: dict[int, str], repo: Path) -> tuple[set[int], list[str], list[str]]:
+    base = gb2312_codepoints() | punct_codepoints()
     present = set(cmap)
-    extra = sorted((repo_codepoints(repo) & present) - base)
-    notes = [f"U+{cp:04X} {chr(cp)}" for cp in extra]
-    return (base & present) | set(extra), notes
+    from_repo = sorted((repo_codepoints(repo) & present) - base)
+    listed = listed_codepoints(repo / "fonts" / "extra-characters.txt")
+    skipped = sorted(cp for cp in listed if cp not in present)
+    requested = (base & present) | set(from_repo) | (listed & present)
+    notes = [f"U+{cp:04X} {chr(cp)}" for cp in from_repo]
+    skipped_notes = [f"U+{cp:04X} {chr(cp)}" for cp in skipped]
+    return requested, notes, skipped_notes
 
 
 def subset_options() -> Options:
@@ -122,12 +154,13 @@ def subset_options() -> Options:
     opt.layout_closure = False
     opt.bidi_closure = False
     opt.desubroutinize = False
-    opt.hinting = True
+    # Neither rasterizer applies CFF hints. Dropping them keeps the outline.
+    opt.hinting = False
     opt.notdef_glyph = True
     opt.notdef_outline = True
     opt.recalc_bounds = False
     opt.recalc_timestamp = False
-    opt.name_IDs = [0, 1, 2, 3, 4, 5, 6, 7]
+    opt.name_IDs = [0, 1, 2, 3, 4, 5, 6, 7, 13, 14]
     opt.name_languages = [0x0409, 0x0804]
     opt.drop_tables = opt.drop_tables + ["GSUB", "GPOS", "GDEF", "BASE", "VORG", "vhea", "vmtx"]
     return opt
@@ -138,7 +171,7 @@ def rewrite_names(font: TTFont, weight: str) -> None:
     full_en = f"{FAMILY_EN} {weight}"
     full_zh = f"{FAMILY_ZH} {weight}"
     name = font["name"]
-    kept = [rec for rec in name.names if rec.nameID in (0, 7, 13, 14)]
+    kept = [rec for rec in name.names if rec.nameID in (0, 7, *LICENSE_NAME_IDS)]
     name.names = kept
     name.setName(FAMILY_EN, 1, 3, 1, 0x409)
     name.setName(weight, 2, 3, 1, 0x409)
@@ -238,19 +271,49 @@ def verify(src: Path, out: Path, requested: set[int]) -> None:
         sub.close()
 
 
+def license_records(font: TTFont) -> dict[tuple[int, int, int, int], str]:
+    out: dict[tuple[int, int, int, int], str] = {}
+    for rec in font["name"].names:
+        if rec.nameID in LICENSE_NAME_IDS:
+            out[(rec.nameID, rec.platformID, rec.platEncID, rec.langID)] = rec.toUnicode()
+    return out
+
+
+def assert_license_kept(src: TTFont, out: TTFont, path: Path) -> None:
+    before = license_records(src)
+    after = license_records(out)
+    if not any(name_id == 13 for name_id, _, _, _ in before) or not any(name_id == 14 for name_id, _, _, _ in before):
+        raise SystemExit(f"{path}: upstream font has no OFL name ID 13/14 to keep")
+    if before != after:
+        raise SystemExit(f"{path}: name IDs {LICENSE_NAME_IDS} changed:\n  upstream {before}\n  subset   {after}")
+
+
 def build_one(src: Path, dest: Path, weight: str, requested: set[int]) -> None:
     print(f"subset {src.name} -> {dest.name}")
-    font = TTFont(src, lazy=False)
+    font = TTFont(src, lazy=False, recalcTimestamp=False)
     try:
+        original_license = license_records(font)
         subsetter = Subsetter(options=subset_options())
         subsetter.populate(unicodes=requested)
         subsetter.subset(font)
         rewrite_names(font, weight)
+        # Subsetter.subset does not replace the font, but save() rewrites
+        # head.modified unless this flag stays off. Pin it again in case a
+        # future fontTools resets the constructor flag during subsetting.
+        font.recalcTimestamp = False
+        if license_records(font) != original_license:
+            raise SystemExit(f"{dest.name}: name IDs {LICENSE_NAME_IDS} were dropped before save")
         dest.parent.mkdir(parents=True, exist_ok=True)
         font.save(dest)
     finally:
         font.close()
-    assert_no_reserved_name(TTFont(dest), dest)
+    saved = TTFont(dest, recalcTimestamp=False)
+    try:
+        assert_no_reserved_name(saved, dest)
+        with TTFont(src, lazy=False, recalcTimestamp=False) as upstream:
+            assert_license_kept(upstream, saved, dest)
+    finally:
+        saved.close()
     verify(src, dest, requested)
     digest = sha256_file(dest)
     print(f"  {dest.name} {dest.stat().st_size} bytes sha256 {digest}")
@@ -264,6 +327,13 @@ def main() -> int:
     p.add_argument("--repo", type=Path, default=Path("."))
     p.add_argument("--allow-different-upstream", action="store_true")
     args = p.parse_args()
+    if fontTools.__version__ != FONTTOOLS_VERSION:
+        print(
+            f"fontTools {fontTools.__version__} != {FONTTOOLS_VERSION}; "
+            "subset bytes are only reproducible on that version",
+            file=sys.stderr,
+        )
+        return 1
     for key, path in ("regular", args.regular), ("bold", args.bold):
         digest = sha256_file(path)
         expect = UPSTREAM_SHA256[key]
@@ -273,17 +343,21 @@ def main() -> int:
         print(f"upstream {key} {digest}")
     probe = TTFont(args.regular, lazy=True)
     try:
-        requested, extras = coverage(probe.getBestCmap() or {}, args.repo)
+        requested, extras, skipped = coverage(probe.getBestCmap() or {}, args.repo)
     finally:
         probe.close()
-    gbk = gbk_codepoints()
-    print(f"gbk {len(gbk)} codepoints; keeping {len(requested)} that exist in the font")
+    base = gb2312_codepoints()
+    print(f"gb2312+ascii {len(base)} codepoints; keeping {len(requested)} that exist in the font")
     if extras:
-        print("extra template characters:", ", ".join(extras))
+        print("extra repository characters:", ", ".join(extras))
     else:
-        print("no template characters outside GBK + punctuation")
-    build_one(args.regular, args.out / "LabelKitHeiGBK-Regular.otf", "Regular", requested)
-    build_one(args.bold, args.out / "LabelKitHeiGBK-Bold.otf", "Bold", requested)
+        print("no repository characters outside GB2312 + ASCII + punctuation + the extra list")
+    if skipped:
+        print("skipped, not in the upstream font:", ", ".join(skipped))
+    else:
+        print("every character in fonts/extra-characters.txt exists in the upstream font")
+    build_one(args.regular, args.out / "LabelKitHeiGB2312-Regular.otf", "Regular", requested)
+    build_one(args.bold, args.out / "LabelKitHeiGB2312-Bold.otf", "Bold", requested)
     return 0
 
 

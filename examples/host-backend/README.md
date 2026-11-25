@@ -24,7 +24,7 @@ go run . -addr 127.0.0.1:8090 -data ./data
 
 未传 `-fonts` 时：
 
-1. 从工作目录的**上级**往上，找到的第一份 `fonts/manifest.json`。在仓库里这是根目录的 LabelKit 黑体 GBK（思源黑体的 GBK 子集，与设计器同一对文件，说明见 [`fonts/README.md`](../../fonts/README.md)）。当前目录自己的 `fonts/` 不算这一步。
+1. 从工作目录的**上级**往上，找到的第一份 `fonts/manifest.json`。在仓库里这是根目录的 LabelKit 黑体 GB2312（思源黑体的 GB2312 子集，与设计器同一对文件，说明见 [`fonts/README.md`](../../fonts/README.md)）。当前目录自己的 `fonts/` 不算这一步。
 2. 若当前目录还有 `fonts/manifest.json`，再追加一份。本目录的 JetBrains Mono 就是这样叠在默认字体后面的。
 3. 第 1、2 步都没有时，才看环境变量 `LABELKIT_FONTS`（清单文件或目录），然后是程序旁边的 `fonts/manifest.json`。
 4. 还是没有，才用本机系统字体，并在日志里写一行「使用系统字体 …」。

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createElement, createTemplate, FontRegistry, loadManifest, renderLabelSync, sha256Hex } from '../src';
 
-const fontFile = path.resolve(__dirname, '../../../../fonts/LabelKitHeiGBK-Regular.otf');
+const fontFile = path.resolve(__dirname, '../../../../fonts/LabelKitHeiGB2312-Regular.otf');
 
 describe('font fingerprint', () => {
   it('records the file hash and warns when the manifest hash differs', async () => {

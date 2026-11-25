@@ -45,9 +45,10 @@ function manifestFrom(opt: NonNullable<DesignerOptions['fonts']>['manifest']): F
 
 /**
  * Load the font manifest (same file as the Go side).
- * The default family's regular face is fetched and checked first. As soon as it
- * is usable the editor becomes ready; every other face continues in the background
- * and the canvas redraws when it arrives. A superseded `setFonts` drops late results.
+ * Every face starts downloading together. As soon as the default family's regular
+ * face is usable the editor becomes ready; the other faces finish in the background
+ * and the canvas redraws when they arrive. A hung regular request does not keep
+ * the other weights from starting. A superseded `setFonts` drops late results.
  */
 export async function loadEditorFonts(editor: Editor): Promise<void> {
   const gen = editor.fontGeneration;
@@ -98,33 +99,42 @@ export async function loadEditorFonts(editor: Editor): Promise<void> {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.arrayBuffer();
     };
+    // Face updates share one reactive array. Publish them one at a time so two
+    // responses finishing together cannot overwrite each other's status.
+    let publish = Promise.resolve();
+    const exclusive = <T>(fn: () => T): Promise<T> => {
+      const run = publish.then(fn, fn);
+      publish = run.then(
+        () => undefined,
+        () => undefined,
+      );
+      return run;
+    };
     const apply = async (font: FontDescriptor, face: FontFaceDescriptor): Promise<FontLoadResult> => {
       const r = await loadFace(scratch, font, face, fetchFace, { verifySha256: verify });
       if (!current()) return r;
-      editor.fontFaces.value = editor.fontFaces.value.map((f) =>
-        f.family === r.family && f.weight === r.weight && f.style === r.style
-          ? { ...f, status: !r.ok ? 'failed' : r.sha256Mismatch ? 'mismatch' : 'ok', actualSha256: r.actualSha256, bytes: r.bytes, error: r.error }
-          : f,
-      );
-      if (r.ok) {
-        const loaded = scratch.matchFace(r.family, r.weight, r.style === 'italic');
-        if (loaded && loaded.weight === r.weight && loaded.italic === (r.style === 'italic')) editor.fonts.addFace(loaded);
-      }
-      const row = editor.fontFaces.value.find((f) => f.family === r.family && f.weight === r.weight && f.style === r.style);
-      if (row && (row.status === 'failed' || row.status === 'mismatch')) editor.reportFontLoad(row);
-      if (r.ok && r.family === def && r.weight === 400 && r.style === 'normal' && editor.fontState.status === 'loading') {
-        editor.fontState.status = 'ready';
-        editor.fontState.message = jobs.length > 1 ? '其余字体仍在加载…' : '';
-      }
-      editor.renderVersion.value++;
-      return r;
+      return exclusive(() => {
+        if (!current()) return r;
+        editor.fontFaces.value = editor.fontFaces.value.map((f) =>
+          f.family === r.family && f.weight === r.weight && f.style === r.style
+            ? { ...f, status: !r.ok ? 'failed' : r.sha256Mismatch ? 'mismatch' : 'ok', actualSha256: r.actualSha256, bytes: r.bytes, error: r.error }
+            : f,
+        );
+        if (r.ok) {
+          const loaded = scratch.matchFace(r.family, r.weight, r.style === 'italic');
+          if (loaded && loaded.weight === r.weight && loaded.italic === (r.style === 'italic')) editor.fonts.addFace(loaded);
+        }
+        const row = editor.fontFaces.value.find((f) => f.family === r.family && f.weight === r.weight && f.style === r.style);
+        if (row && (row.status === 'failed' || row.status === 'mismatch')) editor.reportFontLoad(row);
+        if (r.ok && r.family === def && r.weight === 400 && r.style === 'normal' && editor.fontState.status === 'loading') {
+          editor.fontState.status = 'ready';
+          editor.fontState.message = jobs.length > 1 ? '其余字体仍在加载…' : '';
+        }
+        editor.renderVersion.value++;
+        return r;
+      });
     };
-    const first = jobs.find((j) => j.font.family === def && j.face.weight === 400 && (j.face.style ?? 'normal') === 'normal');
-    const rest = first ? jobs.filter((j) => j !== first) : jobs;
-    const results: FontLoadResult[] = [];
-    if (first) results.push(await apply(first.font, first.face));
-    if (!current()) return;
-    results.push(...(await Promise.all(rest.map((j) => apply(j.font, j.face)))));
+    const results = await Promise.all(jobs.map((j) => apply(j.font, j.face)));
     if (!current()) return;
     const failed = results.filter((r) => !r.ok);
     const mismatch = results.filter((r) => r.sha256Mismatch);
