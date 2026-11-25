@@ -9,6 +9,8 @@ export interface CachedElement {
   canvas: HTMLCanvasElement | null;
   error?: string;
   pending?: boolean;
+  /** The element needs a face that is still downloading. Do not draw a fallback weight. */
+  fontLoading?: boolean;
   warnings: Warning[];
   /** Rendered with a fallback font or a face whose fingerprint differs from the template (FT-05). */
   fontWarn?: string;
@@ -103,6 +105,9 @@ export class RenderCache {
       warn,
       irPayloads: false,
     };
+    if (this.editor.elementFontLoading(el)) {
+      return { el, version, mask: null, canvas: null, pending: true, fontLoading: true, warnings };
+    }
     const runs: TextRun[] = [];
     if (this.editor.ui.renderMode === 'smooth') ctx.textSink = (r) => runs.push(r);
     try {

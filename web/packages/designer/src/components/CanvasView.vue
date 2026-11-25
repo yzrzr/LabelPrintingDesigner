@@ -11,6 +11,7 @@ import Icon from './Icon.vue';
 
 const RULER = 22;
 const ed = useEditor();
+const fontHold = computed(() => ed.fontState.status === 'ready' && ed.usesLoadingFont());
 const viewport = ref<HTMLDivElement | null>(null);
 const canvas = ref<HTMLCanvasElement | null>(null);
 const rulerX = ref<HTMLCanvasElement | null>(null);
@@ -322,6 +323,7 @@ onBeforeUnmount(() => {
         <button type="button" class="ld-btn ld-icon-btn" title="更多（对齐、图层、锁定…）" @click="openMoreMenu"><Icon name="more" /></button>
       </div>
       <div v-if="ed.fontState.status === 'loading'" class="ld-canvas-note">正在加载字体…</div>
+      <div v-else-if="fontHold" class="ld-canvas-note">部分文字的字体仍在加载…</div>
       <div v-else-if="ed.fontState.status === 'error'" class="ld-canvas-note is-error">{{ ed.fontState.message }}</div>
       <div v-if="ed.scope.value" class="ld-scope-bar">
         <button type="button" class="ld-btn ld-btn-sm" data-testid="exit-list" @click="ed.exitList()"><Icon name="back" :size="15" />完成列表编辑</button>

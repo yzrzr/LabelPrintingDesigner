@@ -37,13 +37,25 @@ async function doImport() {
   await ed.importJson(await f.text());
 }
 
-function exportJson() {
+async function exportJson() {
+  try {
+    await ed.whenOutputFonts();
+  } catch (e) {
+    ed.toast(e instanceof Error ? e.message : String(e), 'error');
+    return;
+  }
   const t = ed.exportTemplate();
   downloadBlob(new Blob([JSON.stringify(t, null, 2)], { type: 'application/json' }), `${safeFileName(t.meta?.name ?? 'label')}.label.json`);
   ed.events.emit('export', { kind: 'template', template: t });
 }
 
-function exportBundle() {
+async function exportBundle() {
+  try {
+    await ed.whenOutputFonts();
+  } catch (e) {
+    ed.toast(e instanceof Error ? e.message : String(e), 'error');
+    return;
+  }
   const bytes = ed.exportTestBundle();
   const name = safeFileName(ed.template.value.meta?.name ?? 'label');
   downloadBlob(new Blob([bytes as BlobPart], { type: 'application/zip' }), `${name}.test-bundle.zip`);

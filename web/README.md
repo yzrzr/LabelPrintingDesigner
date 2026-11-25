@@ -21,8 +21,8 @@ pnpm --filter @labelkit/designer build   # dist/label-designer.js（vue external
 pnpm e2e                          # Playwright，仅 Chrome：1920×950 主视口、1280×720 下限、触控；会自动 go run 后端
 ```
 
-字体：开发服务器把仓库根目录 `fonts/` 挂到 `/fonts/`，设计器读取与 Go 端相同的 `fonts/manifest.json` 并校验 sha256。
-「字体」面板列出已注册字体、指纹校验结果和当前模板的字体问题（未注册的字体回退到默认字体并告警，模板 `fonts[].faces[].sha256` 与本地文件不一致时告警）。
+字体：开发服务器把仓库根目录 `fonts/` 挂到 `/fonts/`，设计器读取与 Go 端相同的 `fonts/manifest.json` 并校验 sha256。默认文件是思源黑体的 GB2312 子集（`fonts/README.md`）。默认家族的常规体就绪后即可编辑，其余字重在后台加载；本地渲染、导出和测试包会等模板用到的字重到齐。
+「字体」面板列出已注册字体、指纹校验结果和当前模板的字体问题（未注册的字体回退到默认字体并告警，模板 `fonts[].faces[].sha256` 与本地文件不一致时告警；`FontStrict` 下拒绝）。
 
 画布显示：工具栏「平滑 / 点阵」切换编辑画布的显示方式，默认平滑（抗锯齿文字），选择记在 localStorage `labelkit.designer.renderMode`。
 两种模式用 core 的同一次排版结果（断行、外框完全一致），平滑只换文字的绘制方式；本地预览、导出 PNG 和模板库缩略图始终是 1-bit 点阵。
@@ -69,8 +69,8 @@ const d = LabelDesigner.create('#designer', { variables, sampleData, fonts: { ma
 d.on('change', ({ template }) => autosave(template));
 d.getTemplate(); d.setTemplate(t); d.setVariables(v); d.setSampleData(data);
 d.undo(); d.redo(); d.isDirty(); d.markSaved(); d.validate();
-await d.renderLocal(data, { format: 'png' });   // 本地预览，每页一个 PNG
-d.exportTemplate(); d.exportTestBundle(); d.importTemplate(json);
+await d.renderLocal(data, { format: 'png' });   // 本地预览，每页一个 PNG；会等模板用到的字体
+await d.exportTemplate(); await d.exportTestBundle(); await d.importTemplate(json);
 d.destroy();
 ```
 

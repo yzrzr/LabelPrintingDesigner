@@ -169,6 +169,7 @@ export class TemplateLibrary {
     const ed = this.editor;
     const template = await this.loadTemplate(item);
     const d = data === undefined ? sampleDataFromVariables(template.variableSchema ?? []) : data;
+    await this.editor.whenOutputFonts(template, d);
     const out = await renderLabel(template, d, { fonts: ed.fonts, images: ed.images, now: ed.now(), maxLabels });
     return { template, out };
   }

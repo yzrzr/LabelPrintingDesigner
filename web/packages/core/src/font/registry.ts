@@ -332,7 +332,8 @@ export class FontRegistry {
   }
 }
 
-function pickWeight(faces: LoadedFace[], want: number): LoadedFace {
+/** CSS font-weight matching (layout-rules §4.1). `faces` must be non-empty. */
+export function pickWeight<T extends { weight: number }>(faces: T[], want: number): T {
   const exact = faces.find((f) => f.weight === want);
   if (exact) return exact;
   const lighter = faces.filter((f) => f.weight < want).sort((a, b) => b.weight - a.weight);
@@ -378,6 +379,39 @@ export function checkFontFormat(data: ArrayBuffer): string | null {
   return null;
 }
 
+/** Load one face into `registry`. The caller decides when to publish `onLoaded`. */
+export async function loadFace(
+  registry: FontRegistry,
+  font: FontDescriptor,
+  face: FontFaceDescriptor,
+  fetchFace: (face: FontFaceDescriptor, font: FontDescriptor) => Promise<ArrayBuffer>,
+  options: { verifySha256?: boolean } = {},
+): Promise<FontLoadResult> {
+  const r: FontLoadResult = { family: font.family, weight: face.weight, style: face.style ?? 'normal', ok: false, ...(face.sha256 ? { expectedSha256: face.sha256 } : {}) };
+  try {
+    const data = await fetchFace(face, font);
+    r.bytes = data.byteLength;
+    const bad = checkFontFormat(data);
+    if (bad) throw new Error(bad);
+    let sha = face.sha256;
+    let mismatch = false;
+    if (options.verifySha256 !== false && typeof crypto !== 'undefined' && crypto.subtle) {
+      const actual = await sha256Hex(data);
+      r.actualSha256 = actual;
+      if (face.sha256 && actual !== face.sha256) {
+        r.sha256Mismatch = true;
+        mismatch = true;
+      }
+      sha = actual;
+    }
+    registry.addFace(parseFontData(data, font.family, face.weight, face.style === 'italic', sha, mismatch));
+    r.ok = true;
+  } catch (e) {
+    r.error = e instanceof Error ? e.message : String(e);
+  }
+  return r;
+}
+
 /**
  * Load every face of a manifest into the registry. `fetchFace` returns the font bytes
  * for a face (browser: fetch(url); Node: fs.readFile(file)).
@@ -396,28 +430,7 @@ export async function loadManifest(
     for (const face of font.faces) {
       jobs.push(
         (async () => {
-          const r: FontLoadResult = { family: font.family, weight: face.weight, style: face.style ?? 'normal', ok: false, ...(face.sha256 ? { expectedSha256: face.sha256 } : {}) };
-          try {
-            const data = await fetchFace(face, font);
-            r.bytes = data.byteLength;
-            const bad = checkFontFormat(data);
-            if (bad) throw new Error(bad);
-            let sha = face.sha256;
-            let mismatch = false;
-            if (options.verifySha256 !== false && typeof crypto !== 'undefined' && crypto.subtle) {
-              const actual = await sha256Hex(data);
-              r.actualSha256 = actual;
-              if (face.sha256 && actual !== face.sha256) {
-                r.sha256Mismatch = true;
-                mismatch = true;
-              }
-              sha = actual;
-            }
-            registry.addFace(parseFontData(data, font.family, face.weight, face.style === 'italic', sha, mismatch));
-            r.ok = true;
-          } catch (e) {
-            r.error = e instanceof Error ? e.message : String(e);
-          }
+          const r = await loadFace(registry, font, face, fetchFace, options);
           results.push(r);
           options.onLoaded?.(r);
         })(),

@@ -79,7 +79,7 @@ func TestFingerprintProblemKeepsTheFace(t *testing.T) {
 	if manifest == "" {
 		t.Skip("no fonts")
 	}
-	src, err := os.ReadFile(filepath.Join(filepath.Dir(manifest), "SourceHanSansCN-Regular.otf"))
+	src, err := os.ReadFile(filepath.Join(filepath.Dir(manifest), "LabelKitHeiGB2312-Regular.otf"))
 	if err != nil {
 		t.Skip(err)
 	}

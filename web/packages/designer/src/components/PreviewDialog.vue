@@ -18,23 +18,28 @@ const view = ref<HTMLCanvasElement | null>(null);
 let seq = 0;
 let renderTimer: ReturnType<typeof setTimeout> | null = null;
 
-async function render() {
+async function render(): Promise<boolean> {
   const mine = ++seq;
   loading.value = true;
   error.value = '';
   try {
+    await ed.whenOutputFonts();
+    if (mine !== seq) return false;
     const result = await renderLabel(ed.template.value, ed.testData.value, { fonts: ed.fonts, images: ed.images, now: ed.now() });
-    if (mine !== seq) return;
+    if (mine !== seq) return false;
     out.value = result;
     if (index.value >= result.pages.length) index.value = 0;
+    return true;
   } catch (e) {
-    if (mine !== seq) return;
+    if (mine !== seq) return false;
     error.value = e instanceof Error ? e.message : String(e);
+    return false;
   } finally {
-    if (mine !== seq) return;
-    loading.value = false;
-    await nextTick();
-    paint();
+    if (mine === seq) {
+      loading.value = false;
+      await nextTick();
+      paint();
+    }
   }
 }
 
@@ -82,8 +87,9 @@ onBeforeUnmount(() => {
 });
 
 async function exportPng() {
+  if (!(await render())) return;
   const o = out.value;
-  const p = page.value;
+  const p = o?.pages[index.value];
   if (!o || !p) return;
   const blob = await canvasToPng(bitmapToCanvas(p.bitmap, o.widthDots, o.heightDots));
   downloadBlob(blob, `${safeFileName(ed.template.value.meta?.name ?? 'label')}-${p.index}.png`);
@@ -91,13 +97,14 @@ async function exportPng() {
 }
 
 async function exportBundle() {
+  if (!(await render())) return;
   const o = out.value;
+  if (!o) return;
   const extra: Record<string, Uint8Array> = {};
-  if (o)
-    for (const p of o.pages.slice(0, 20)) {
-      const blob = await canvasToPng(bitmapToCanvas(p.bitmap, o.widthDots, o.heightDots));
-      extra[`preview/page-${p.index}.png`] = new Uint8Array(await blob.arrayBuffer());
-    }
+  for (const p of o.pages.slice(0, 20)) {
+    const blob = await canvasToPng(bitmapToCanvas(p.bitmap, o.widthDots, o.heightDots));
+    extra[`preview/page-${p.index}.png`] = new Uint8Array(await blob.arrayBuffer());
+  }
   const bytes = ed.exportTestBundle(extra);
   downloadBlob(new Blob([bytes as BlobPart], { type: 'application/zip' }), `${safeFileName(ed.template.value.meta?.name ?? 'label')}.test-bundle.zip`);
 }
@@ -164,8 +171,8 @@ function onKey(e: KeyboardEvent) {
             <li v-if="out && !out.warnings.length && !out.errors.length" class="is-ok"><Icon name="check" :size="14" />没有问题</li>
           </ul>
           <div class="ld-col">
-            <button type="button" class="ld-btn ld-block" data-testid="preview-png" :disabled="!page" @click="exportPng"><Icon name="image" />导出当前页 PNG</button>
-            <button type="button" class="ld-btn ld-block" data-testid="preview-bundle" @click="exportBundle"><Icon name="package" />导出测试包（含预览图）</button>
+            <button type="button" class="ld-btn ld-block" data-testid="preview-png" :disabled="loading || !page" @click="exportPng"><Icon name="image" />导出当前页 PNG</button>
+            <button type="button" class="ld-btn ld-block" data-testid="preview-bundle" :disabled="loading || !out" @click="exportBundle"><Icon name="package" />导出测试包（含预览图）</button>
           </div>
         </aside>
       </div>

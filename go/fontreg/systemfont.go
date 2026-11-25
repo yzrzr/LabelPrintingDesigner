@@ -79,8 +79,10 @@ var builtinSystemCandidates = []SystemCandidate{
 	{Files: []string{"simfang.ttf"}, Family: "FangSong", DisplayName: "仿宋", Weight: 400},
 	{Files: []string{"NotoSansSC-Regular.otf", "NotoSansSC-Regular.ttf"}, Family: "NotoSansSC", DisplayName: "Noto Sans SC", Weight: 400},
 	{Files: []string{"NotoSansSC-Bold.otf", "NotoSansSC-Bold.ttf"}, Family: "NotoSansSC", DisplayName: "Noto Sans SC", Weight: 700},
-	{Files: []string{"SourceHanSansCN-Regular.otf", "SourceHanSansSC-Regular.otf"}, Family: "SourceHanSansSC", DisplayName: "思源黑体", Weight: 400},
-	{Files: []string{"SourceHanSansCN-Bold.otf", "SourceHanSansSC-Bold.otf"}, Family: "SourceHanSansSC", DisplayName: "思源黑体", Weight: 700},
+	// Upstream Source Han Sans filenames come first. LabelKitHeiGB2312 is the renamed
+	// GB2312 subset shipped in this repo; an unmodified system install still wins.
+	{Files: []string{"SourceHanSansCN-Regular.otf", "SourceHanSansSC-Regular.otf", "LabelKitHeiGB2312-Regular.otf"}, Family: "SourceHanSansSC", DisplayName: "思源黑体", Weight: 400},
+	{Files: []string{"SourceHanSansCN-Bold.otf", "SourceHanSansSC-Bold.otf", "LabelKitHeiGB2312-Bold.otf"}, Family: "SourceHanSansSC", DisplayName: "思源黑体", Weight: 700},
 	{Files: []string{"DroidSansFallbackFull.ttf", "DroidSansFallback.ttf"}, Family: "DroidSansFallback", DisplayName: "Droid Sans Fallback", Weight: 400},
 	{Files: []string{"Arial Unicode.ttf", "Arial Unicode MS.ttf"}, Family: "ArialUnicode", DisplayName: "Arial Unicode MS", Weight: 400},
 	{Files: []string{"arial.ttf"}, Family: "Arial", DisplayName: "Arial", Weight: 400},

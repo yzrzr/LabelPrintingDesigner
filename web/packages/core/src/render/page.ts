@@ -292,6 +292,26 @@ interface RecordScope {
   index?: { $index: number; $count: number };
 }
 
+/**
+ * One scope per label `renderLabel` draws for `data`: each array record, the
+ * perItem `item`, and `$now`. The designer's font wait uses this so a missing
+ * glyph is judged against the same text the page will draw.
+ */
+export function recordEvalScopes(t: LabelTemplate, data: unknown, opts: { now?: string; tzOffsetMinutes?: number; warn?: (w: Warning) => void } = {}): { record: number; scope: EvalScope }[] {
+  const warn = opts.warn ?? (() => {});
+  const now = opts.now ?? toRfc3339(new Date(), opts.tzOffsetMinutes);
+  return expandRecords(t, data, warn).map((rec) => ({
+    record: rec.record,
+    scope: {
+      data: rec.data,
+      locals: rec.locals,
+      system: { $now: now, $copy: 1, $page: 1, $pages: 1, ...(rec.index ?? {}) },
+      tzOffsetMinutes: opts.tzOffsetMinutes,
+      warn,
+    },
+  }));
+}
+
 function expandRecords(t: LabelTemplate, data: unknown, warn: (w: Warning) => void): RecordScope[] {
   const roots = Array.isArray(data) ? data : [data ?? {}];
   const db = t.dataBinding;
@@ -379,15 +399,9 @@ function renderLabelBody(t: LabelTemplate, data: unknown, opts: RenderOptions, d
   if (jobCopies <= 0) jobCopies = 1;
   let totalCopies = 0;
   let stop = false;
-  for (const rec of expandRecords(t, data, warn)) {
+  for (const rec of recordEvalScopes(t, data, { now, tzOffsetMinutes: opts.tzOffsetMinutes, warn })) {
     if (stop) break;
-    const baseScope: EvalScope = {
-      data: rec.data,
-      locals: rec.locals,
-      system: { $now: now, $copy: 1, $page: 1, $pages: 1, ...(rec.index ?? {}) },
-      tzOffsetMinutes: opts.tzOffsetMinutes,
-      warn,
-    };
+    const baseScope = rec.scope;
     const total = recordPages(t, baseScope, maxRows);
     let copies = jobCopies;
     const cs = t.dataBinding?.copies;

@@ -12,14 +12,17 @@ import {
   filterPresets,
   FontRegistry,
   GENERATOR,
+  pickWeight,
   History,
   embeddedImageIsJpeg,
   importTemplate,
   newId,
   JPEG_PREVIEW_NOTE,
   parsePathString,
+  recordEvalScopes,
   referencedVariables,
   resolvePath,
+  renderTemplate,
   sampleDataFromVariables,
   toRfc3339,
   uniqueId,
@@ -237,6 +240,17 @@ export class Editor {
   private reportedFonts = new Set<string>();
   /** Bumped by setFonts() so a superseded manifest load does not overwrite state. */
   fontGeneration = 0;
+  /** How long render/export/print wait for a face that is still loading. */
+  fontWaitMs = 120_000;
+  /**
+   * The default family's regular face keeps the network to itself for this long.
+   * Other weights start after it succeeds or fails, or when this wait elapses
+   * with the request still outstanding. 10s covers the 1.6MB regular file down
+   * to about 1.5 Mbps, so a slow download is not shared with bold. A request
+   * that has not returned by then is treated as stuck. `fontWaitMs` still marks
+   * faces that never settle as failed.
+   */
+  fontRegularHeadStartMs = 10_000;
 
   constructor(options: DesignerOptions = {}, env: EditorEnv = {}) {
     this.options = options;
@@ -1222,6 +1236,178 @@ export class Editor {
     }
   }
 
+  /**
+   * The face CSS would pick for this request, after faces that already failed are set aside.
+   * A loading result means the caller must not draw with another weight or a fallback family yet.
+   */
+  loadingFaceFor(family: string, weight: number, italic: boolean, seen = new Set<string>()): FontFaceState | null {
+    if (!family || seen.has(family)) return null;
+    seen.add(family);
+    const faces = this.fontFaces.value.filter((f) => f.family === family);
+    const follow = () => {
+      for (const fb of this.fonts.fallbackChain(family)) {
+        const hit = this.loadingFaceFor(fb, weight, italic, seen);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    if (!faces.length) return follow();
+    const style = italic ? 'italic' : 'normal';
+    const styled = faces.filter((f) => f.style === style);
+    const pool = (styled.length ? styled : faces).filter((f) => f.status !== 'failed');
+    if (!pool.length) return follow();
+    const pick = pickWeight(pool, weight);
+    return pick.status === 'loading' ? pick : null;
+  }
+
+  private fontRequestsOf(els: LabelElement[], scopes: EvalScope[]): { family: string; weight: number; italic: boolean; text: string }[] {
+    const out: { family: string; weight: number; italic: boolean; text: string }[] = [];
+    const shown = (src: string | undefined) => {
+      const raw = src ?? '';
+      if (!raw.includes('{{')) return raw;
+      // No labels are drawn when the record list is empty, so there is no glyph to wait for.
+      if (!scopes.length) return '';
+      let text = '';
+      for (const scope of scopes) {
+        try {
+          text += renderTemplate(raw, scope);
+        } catch {
+          text += raw;
+        }
+      }
+      return text;
+    };
+    // An omitted font or weight is the default family at 400, which is what the renderer uses.
+    const add = (f: { family?: string; weight?: number; italic?: boolean } | undefined, text: string) => {
+      out.push({ family: f?.family || this.fonts.defaultFamily, weight: f?.weight ?? 400, italic: !!f?.italic, text });
+    };
+    walkElements(els, (el) => {
+      if (el.type === 'text') add(el.props.font, shown(el.props.content));
+      // humanReadable defaults to shown, in the default family at 8pt / weight 400.
+      if (el.type === 'barcode' && el.props.humanReadable?.show !== false) add(el.props.humanReadable?.font, shown(el.props.content));
+      if (el.type === 'list' && el.props.truncateIndicator?.font) add(el.props.truncateIndicator.font, shown(el.props.truncateIndicator.content));
+    });
+    return out;
+  }
+
+  /**
+   * A character missing from the face CSS already picked still has to wait for the
+   * fallback weight `glyphFace` would use. Drawing it with a lighter face that
+   * happens to be loaded is the bug this avoids.
+   */
+  private fallbackGlyphLoading(r: { family: string; weight: number; italic: boolean; text: string }): boolean {
+    const face = this.fonts.matchFace(r.family, r.weight, r.italic);
+    if (!face || !r.text) return false;
+    let missing = false;
+    for (const ch of r.text) {
+      const cp = ch.codePointAt(0);
+      if (cp !== undefined && !face.hasGlyph(cp)) {
+        missing = true;
+        break;
+      }
+    }
+    if (!missing) return false;
+    for (const fb of this.fonts.fallbackChain(r.family)) {
+      if (this.loadingFaceFor(fb, r.weight, r.italic)) return true;
+    }
+    return false;
+  }
+
+  private requestPending(r: { family: string; weight: number; italic: boolean; text: string }): boolean {
+    return !!this.loadingFaceFor(r.family, r.weight, r.italic) || this.fallbackGlyphLoading(r);
+  }
+
+  private requestData(t: LabelTemplate): unknown {
+    return t === this.template.value ? this.testData.value : sampleDataFromVariables(t.variableSchema ?? []);
+  }
+
+  /**
+   * Scopes for text that output will actually draw. The canvas uses `designScope`
+   * (first record only). Print, preview, and `renderLocal` follow `renderLabel`:
+   * every array record, the perItem item, and `$now`.
+   */
+  private outputScopes(t: LabelTemplate, data: unknown): EvalScope[] {
+    return recordEvalScopes(t, data, { now: toRfc3339(this.now()) }).map((r) => r.scope);
+  }
+
+  /** True when `el` (or a list child) needs a face that has not finished loading. */
+  elementFontLoading(el: LabelElement): boolean {
+    return this.fontRequestsOf([el], [this.designScope()]).some((r) => this.requestPending(r));
+  }
+
+  /** True when the template needs a face that has not finished loading. */
+  usesLoadingFont(t: LabelTemplate = this.template.value): boolean {
+    return this.fontRequestsOf(t.elements, this.outputScopes(t, this.requestData(t))).some((r) => this.requestPending(r));
+  }
+
+  private outputFontsReady(t: LabelTemplate, data: unknown): boolean {
+    const status = this.fontState.status;
+    if (status === 'idle' || status === 'error') return false;
+    if (status === 'loading' && this.fontFaces.value.length === 0) return false;
+    return !this.fontRequestsOf(t.elements, this.outputScopes(t, data)).some((r) => this.requestPending(r));
+  }
+
+  /** Mark faces that never settled so the next export uses the failure fallback. */
+  abandonLoadingFaces(): void {
+    const pending = this.fontFaces.value.filter((f) => f.status === 'loading');
+    if (!pending.length) return;
+    const failed = new Set(pending.map((f) => `${f.family}\0${f.weight}\0${f.style}`));
+    this.fontFaces.value = this.fontFaces.value.map((f) => {
+      if (!failed.has(`${f.family}\0${f.weight}\0${f.style}`)) return f;
+      const next: FontFaceState = { ...f, status: 'failed', error: '字体加载超时' };
+      this.reportFontLoad(next);
+      return next;
+    });
+    const n = this.fontFaces.value.filter((f) => f.status === 'failed').length;
+    if (this.fonts.isEmpty()) {
+      this.fontState.status = 'error';
+      this.fontState.message = '字体全部加载失败，文字无法渲染';
+    } else {
+      if (this.fontState.status === 'loading') this.fontState.status = 'ready';
+      this.fontState.message = `${n} 个字体文件加载失败`;
+    }
+    this.renderVersion.value++;
+  }
+
+  /**
+   * Resolves when every face the template needs has settled (loaded, mismatched, or failed).
+   * Render, export, and print call this so they never emit a fallback for a face
+   * that is merely slow. Omit `t` to follow the template the editor has now,
+   * including edits made while this wait is in progress. Pass `data` when output
+   * will render that value instead of the editor sample (`renderLocal`).
+   */
+  async whenOutputFonts(t?: LabelTemplate, data?: unknown): Promise<void> {
+    const pinnedData = arguments.length >= 2;
+    const start = Date.now();
+    for (;;) {
+      if (this.fontState.status === 'error') throw new Error(this.fontState.message || '字体全部加载失败，文字无法渲染');
+      const current = t ?? this.template.value;
+      const payload = pinnedData ? data : this.requestData(current);
+      if (this.outputFontsReady(current, payload)) return;
+      if (Date.now() - start > this.fontWaitMs) {
+        this.abandonLoadingFaces();
+        throw new Error('字体加载超时，已停止输出以免用尚未加载的字重');
+      }
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  }
+
+  /** Resolves when every manifest face has settled, or the load failed. */
+  async whenFontsSettled(): Promise<void> {
+    const start = Date.now();
+    for (;;) {
+      const status = this.fontState.status;
+      if (status === 'error') return;
+      const faces = this.fontFaces.value;
+      if (status !== 'idle' && faces.length > 0 && faces.every((f) => f.status !== 'loading')) return;
+      if (Date.now() - start > this.fontWaitMs) {
+        this.abandonLoadingFaces();
+        throw new Error('字体加载超时');
+      }
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  }
+
   usedFontRefs(t: LabelTemplate): FontRef[] {
     const fams = new Set<string>();
     walkElements(t.elements, (el) => {
@@ -1327,6 +1513,8 @@ export class Editor {
     const problems: FontProblem[] = [];
     if (this.fontState.status !== 'ready') return { usage, problems };
     for (const [family, ids] of usage) {
+      // A face that is still downloading is not a missing font. Wait, don't fall back yet.
+      if (this.fontFaces.value.some((f) => f.family === family && f.status === 'loading') && !this.fonts.hasFamily(family)) continue;
       if (this.fonts.hasFamily(family)) continue;
       const usedFamily = this.fonts.fallbackChain(family).find((f) => this.fonts.hasFamily(f));
       problems.push({ kind: 'missing', family, usedFamily, elementIds: ids, message: usedFamily ? `字体 ${family} 未注册，已回退到 ${usedFamily}` : `字体 ${family} 未注册，且没有可用的回退字体` });

@@ -149,18 +149,22 @@ export class LabelDesigner {
 
   async renderLocal(data?: unknown, opts: RenderLocalOptions = {}): Promise<Blob[] | RenderedBitmap[]> {
     const ed = this.editor;
+    if (data !== undefined) await ed.whenOutputFonts(undefined, data);
+    else await ed.whenOutputFonts();
     const out = await renderLabel(ed.template.value, data === undefined ? ed.testData.value : data, { fonts: ed.fonts, images: ed.images, now: ed.now() });
     if (opts.format === 'bitmap') return out.pages.map((p) => ({ width: out.widthDots, height: out.heightDots, dpi: out.dpi, data: p.bitmap }));
     return Promise.all(out.pages.map((p) => canvasToPng(bitmapToCanvas(p.bitmap, out.widthDots, out.heightDots))));
   }
 
-  exportTemplate(): string {
+  async exportTemplate(): Promise<string> {
+    await this.editor.whenOutputFonts();
     const t = this.editor.exportTemplate();
     this.editor.events.emit('export', { kind: 'template', template: t });
     return JSON.stringify(t, null, 2);
   }
 
-  exportTestBundle(): Blob {
+  async exportTestBundle(): Promise<Blob> {
+    await this.editor.whenOutputFonts();
     return new Blob([this.editor.exportTestBundle() as BlobPart], { type: 'application/zip' });
   }
 
@@ -177,10 +181,19 @@ export class LabelDesigner {
     return this.editor.mode.value;
   }
 
-  /** Wait until fonts have loaded (or failed). */
+  /**
+   * Wait until every manifest face has settled (loaded, mismatched, or failed).
+   * The editor becomes usable earlier, when the default regular face is ready;
+   * `fontState.status === 'ready'` is that moment. Output methods wait only for
+   * the faces the current template needs (`whenOutputFonts`).
+   */
   async whenFontsReady(): Promise<void> {
-    const ed = this.editor;
-    while (ed.fontState.status === 'loading' || ed.fontState.status === 'idle') await new Promise((r) => setTimeout(r, 50));
+    await this.editor.whenFontsSettled();
+  }
+
+  /** Wait until the current template's faces have settled. */
+  whenOutputFonts(): Promise<void> {
+    return this.editor.whenOutputFonts();
   }
 
   on<K extends DesignerEventName>(name: K, fn: (payload: DesignerEvents[K]) => unknown): () => void {
