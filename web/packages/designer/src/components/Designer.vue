@@ -13,6 +13,7 @@ import LayersPanel from './panels/LayersPanel.vue';
 import PagePanel from './panels/PagePanel.vue';
 import PropertiesPanel from './panels/PropertiesPanel.vue';
 import VariablesPanel from './panels/VariablesPanel.vue';
+import Popover from './controls/Popover.vue';
 import PreviewDialog from './PreviewDialog.vue';
 import Toolbar from './Toolbar.vue';
 
@@ -183,7 +184,14 @@ const menuStyle = computed(() => {
   const W = root.value?.clientWidth ?? 1000;
   const H = root.value?.clientHeight ?? 800;
   const h = m.items.length * (coarse.value ? 44 : 32) + 12;
-  return { left: Math.min(W - 230, m.x + off.x) + 'px', top: Math.max(8, Math.min(H - h - 8, m.y + off.y)) + 'px' };
+  const menuW = Math.max(80, Math.min(220, W - 16));
+  const menuH = Math.min(h, Math.max(80, H - 16));
+  return {
+    left: Math.max(8, Math.min(W - menuW - 8, m.x + off.x)) + 'px',
+    top: Math.max(8, Math.min(H - menuH - 8, m.y + off.y)) + 'px',
+    maxWidth: menuW + 'px',
+    maxHeight: menuH + 'px',
+  };
 });
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -311,12 +319,12 @@ const pageInfo = computed(() => `${ed.template.value.page.width} × ${ed.templat
         <button type="button" class="ld-btn ld-btn-sm" data-testid="issues" :class="{ 'is-error': errorCount, 'is-warn': !errorCount && warnCount }" @click="issuesOpen = !issuesOpen">
           <Icon :name="issues.length ? 'warn' : 'check'" :size="14" />{{ issues.length ? `${errorCount} 错误 · ${warnCount} 警告` : '校验通过' }}
         </button>
-        <div v-if="issuesOpen" class="ld-popover is-right is-up ld-issues-pop">
+        <Popover :open="issuesOpen" align="right" up portal extra-class="ld-issues-pop" testid="pop-issues" @close="issuesOpen = false">
           <ul class="ld-issues">
             <li v-for="(i, n) in issues" :key="n" :class="{ 'is-error': i.level === 'error' }" @click="selectIssue(i)"><Icon name="warn" :size="14" />{{ i.elementId ? i.elementId + '：' : '' }}{{ i.message }}</li>
             <li v-if="!issues.length" class="is-ok"><Icon name="check" :size="14" />没有问题</li>
           </ul>
-        </div>
+        </Popover>
       </span>
       <span :class="{ 'ld-dirty': ed.dirty.value }">{{ ed.dirty.value ? '● 未保存' : '已保存' }}</span>
       <span>{{ Math.round(ed.view.zoom * 100) }}%</span>

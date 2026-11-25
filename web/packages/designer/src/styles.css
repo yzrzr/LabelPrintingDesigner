@@ -51,12 +51,14 @@
 .ld-root.ld-coarse {
   --ld-ctl: 44px;
   --ld-font: 14px;
+  /* Two 40px stepper buttons leave no room for "123.5 mm" when a 280px panel holds two fields. */
+  --ld-right-w: clamp(440px, 28vw, 520px);
 }
 
 /* ---------------------------------------------------------------- toolbar */
 /* overflow-x: auto cannot be paired with overflow-y: visible — the visible axis
    computes to auto, so this bar is a scrollport on both axes and clips descendants.
-   Popovers (新建 / 对齐) are teleported to .ld-float-layer. Horizontal scrolling
+   Popovers (新建 / 对齐 / 变量) are teleported to .ld-float-layer. Horizontal scrolling
    stays so a narrow embed can still reach every button. */
 .ld-toolbar {
   display: flex;
@@ -208,6 +210,10 @@
 
 .ld-zoom {
   width: 128px;
+}
+
+.ld-coarse .ld-zoom {
+  width: 168px;
 }
 
 .ld-zoom .ld-field-label {
@@ -484,19 +490,29 @@
 
 .ld-num-box .ld-input {
   border: 0;
-  min-width: 0;
+  flex: 1 1 auto;
+  width: auto;
+  /* Border-box, so the extra 8px covers the horizontal padding and still fits "123.5". */
+  min-width: calc(5.5ch + 8px);
   text-align: right;
   padding: 0 4px;
   outline: none;
   min-height: calc(var(--ld-ctl) - 2px);
 }
 
+/* The 新建 popover is 300px with two steppers; values there are short (60 × 40). */
+.ld-popover .ld-num-box .ld-input {
+  min-width: 3.2ch;
+}
+
 .ld-num-suffix {
   display: flex;
   align-items: center;
+  flex: none;
   padding-right: 4px;
   color: var(--ld-muted);
   font-size: 11px;
+  white-space: nowrap;
 }
 
 .ld-num-btn {
@@ -667,7 +683,9 @@
   gap: 8px;
   width: 300px;
   max-height: 70vh;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 10px;
   background: #fff;
   border: 1px solid var(--ld-border);
@@ -735,11 +753,40 @@
   display: inline-flex;
 }
 
+.ld-varpicker-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff;
+}
+
 .ld-varpicker-list {
   display: flex;
   flex-direction: column;
   max-height: 320px;
+  min-height: 0;
   overflow: auto;
+}
+
+.ld-varpicker-list .ld-menu-item {
+  min-width: 0;
+}
+
+.ld-varpicker-list .ld-menu-item > span,
+.ld-varpicker-list .ld-menu-item code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-varpicker-list .ld-menu-item > span {
+  flex: 1 1 auto;
+}
+
+.ld-varpicker-list .ld-menu-item code {
+  flex: 0 1 auto;
+  max-width: 58%;
 }
 
 .ld-menu-item {
@@ -791,11 +838,20 @@
   position: absolute;
   z-index: 60;
   width: 220px;
+  max-height: calc(100% - 16px);
+  overflow: auto;
   padding: 6px;
   background: #fff;
   border: 1px solid var(--ld-border);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(140, 149, 159, 0.35);
+}
+
+.ld-context-menu .ld-menu-item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---------------------------------------------------------------- left panels */
@@ -1154,11 +1210,13 @@
   display: flex;
   gap: 6px;
   align-items: flex-start;
+  min-width: 0;
   padding: 6px 8px;
   border-radius: 4px;
   font-size: 12px;
   color: var(--ld-warn);
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 .ld-issues li:hover {

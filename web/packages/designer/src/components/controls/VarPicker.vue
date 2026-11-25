@@ -34,10 +34,10 @@ function pick(path: string, type: string) {
 <template>
   <span class="ld-varpicker">
     <button type="button" class="ld-btn ld-btn-sm" :title="title ?? '插入变量'" @click="open = !open"><Icon name="variable" :size="15" /><span>变量</span></button>
-    <Popover :open="open" align="right" @close="open = false">
-      <input v-model="q" class="ld-input" placeholder="搜索变量" />
+    <Popover :open="open" align="right" portal testid="pop-vars" @close="open = false">
+      <input v-model="q" class="ld-input ld-varpicker-search" placeholder="搜索变量" />
       <div class="ld-varpicker-list">
-        <button v-for="it in items" :key="it.key" type="button" class="ld-menu-item" :style="{ paddingLeft: 10 + it.depth * 12 + 'px' }" @click="pick(it.path, it.type)">
+        <button v-for="it in items" :key="it.key" type="button" class="ld-menu-item" :style="{ paddingLeft: 10 + it.depth * 12 + 'px' }" :title="`${it.label} ${it.path}`" @click="pick(it.path, it.type)">
           <span>{{ it.label }}</span>
           <code class="ld-muted">{{ it.path }}</code>
         </button>

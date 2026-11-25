@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
 import { FLOAT_LAYER_KEY } from '../context';
+import { placePopover } from './popover-place';
 
-const props = defineProps<{ open: boolean; align?: 'left' | 'right'; up?: boolean; portal?: boolean; testid?: string }>();
+const props = defineProps<{ open: boolean; align?: 'left' | 'right'; up?: boolean; portal?: boolean; testid?: string; extraClass?: string }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
 const el = ref<HTMLElement | null>(null);
 const marker = ref<HTMLElement | null>(null);
 const floatLayer = inject(FLOAT_LAYER_KEY, null);
 const portalTarget = computed(() => (props.portal ? (floatLayer?.value ?? null) : null));
-const floatStyle = ref<{ top: string; left: string; right: string; bottom: string; maxHeight: string; visibility: 'visible' }>();
+const floatStyle = ref<{ top: string; left: string; right: string; bottom: string; maxWidth: string; maxHeight: string; visibility: 'visible' }>();
+const openedUp = ref(false);
 
 function anchorEl(): HTMLElement | null {
   if (props.portal) return marker.value?.parentElement ?? null;
@@ -73,6 +75,8 @@ let outsideTimer: ReturnType<typeof setTimeout> | null = null;
 let focusTimer: ReturnType<typeof setTimeout> | null = null;
 let resizeObs: ResizeObserver | null = null;
 let scrollTargets: HTMLElement[] = [];
+let preferredWidth = 0;
+let placeTries = 0;
 
 function place() {
   const pop = el.value;
@@ -81,31 +85,30 @@ function place() {
   if (!pop || !layer || !anchor) return;
   const layerRect = layer.getBoundingClientRect();
   const anchorRect = anchor.getBoundingClientRect();
-  if (layerRect.width < 1 || layerRect.height < 1) return;
-
-  const gap = 6;
-  const margin = 8;
-  const below = layerRect.bottom - anchorRect.bottom - gap - margin;
-  const above = anchorRect.top - layerRect.top - gap - margin;
-  const cap = Math.floor(window.innerHeight * 0.7);
-  const maxH = Math.max(80, Math.min(cap, Math.floor(props.up ? above : below)));
-
-  const width = pop.offsetWidth;
-  const height = pop.offsetHeight;
-  // Stay with the button, but keep the panel inside .ld-root. That root is
-  // overflow:hidden, so a toolbar scroll that follows the button off-screen
-  // would clip the panel the same way the toolbar used to.
-  let left = props.align === 'right' ? anchorRect.right - layerRect.left - width : anchorRect.left - layerRect.left;
-  const maxLeft = layerRect.width - width - margin;
-  left = maxLeft < margin ? margin : Math.min(Math.max(left, margin), maxLeft);
-  const top = props.up ? anchorRect.top - layerRect.top - height - gap : anchorRect.bottom - layerRect.top + gap;
-
+  // offsetWidth is the stylesheet width until max-width clamps it. Remember the
+  // unconstrained size so a later resize can grow back up to it.
+  if (!pop.style.maxWidth && pop.offsetWidth > 0) preferredWidth = pop.offsetWidth;
+  if (preferredWidth < 1) {
+    if (placeTries++ < 8) requestAnimationFrame(() => { if (props.open) place(); });
+    return;
+  }
+  const placed = placePopover({
+    layer: { left: layerRect.left, top: layerRect.top, right: layerRect.right, bottom: layerRect.bottom, width: layerRect.width, height: layerRect.height },
+    anchor: { left: anchorRect.left, top: anchorRect.top, right: anchorRect.right, bottom: anchorRect.bottom },
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    preferredWidth,
+    align: props.align ?? 'left',
+    preferUp: !!props.up,
+  });
+  if (!placed) return;
+  openedUp.value = placed.up;
   const next = {
-    top: `${Math.round(top)}px`,
-    left: `${Math.round(left)}px`,
-    right: 'auto',
-    bottom: 'auto',
-    maxHeight: `${maxH}px`,
+    top: placed.top,
+    left: placed.left,
+    right: placed.right,
+    bottom: placed.bottom,
+    maxWidth: placed.maxWidth,
+    maxHeight: placed.maxHeight,
     visibility: 'visible' as const,
   };
   const prev = floatStyle.value;
@@ -115,6 +118,7 @@ function place() {
     prev.left === next.left &&
     prev.right === next.right &&
     prev.bottom === next.bottom &&
+    prev.maxWidth === next.maxWidth &&
     prev.maxHeight === next.maxHeight &&
     prev.visibility === next.visibility
   ) {
@@ -145,6 +149,8 @@ function stopTracking() {
   scrollTargets = [];
   window.removeEventListener('resize', place);
   window.removeEventListener('scroll', place, true);
+  preferredWidth = 0;
+  placeTries = 0;
 }
 
 function focusInside() {
@@ -198,6 +204,7 @@ watch(
       window.removeEventListener('keydown', onKey, true);
       stopTracking();
       floatStyle.value = undefined;
+      openedUp.value = false;
       const back = restoreTo;
       restoreTo = null;
       if (back?.isConnected) back.focus({ preventScroll: true });
@@ -222,7 +229,7 @@ onBeforeUnmount(() => {
       v-if="open"
       ref="el"
       class="ld-popover"
-      :class="[align === 'right' ? 'is-right' : 'is-left', up ? 'is-up' : '', portalTarget ? 'is-floating' : '']"
+      :class="[align === 'right' ? 'is-right' : 'is-left', (portalTarget ? openedUp : up) ? 'is-up' : '', portalTarget ? 'is-floating' : '', extraClass]"
       :style="portalTarget ? floatStyle : undefined"
       :tabindex="portalTarget ? -1 : undefined"
       :data-testid="testid"
