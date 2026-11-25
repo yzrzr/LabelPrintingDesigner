@@ -76,7 +76,12 @@ export interface DesignerOptions {
   /** Test data supplied by the host (object = one record, array = several). */
   sampleData?: unknown;
   unit?: DisplayUnit;
-  /** Control density; `auto` uses `(any-pointer: coarse)`. */
+  /**
+   * Control density.
+   * `touch` / `desktop` are fixed by the host and hide the toolbar switch.
+   * `auto` (default) follows `(any-pointer: coarse)` until the user toggles that switch for this page.
+   * The switch is not stored. While it is off, a finger or pen keeps desktop visuals and the larger hit area.
+   */
   layout?: 'auto' | 'desktop' | 'touch';
   presets?: {
     sizes?: SizePreset[];

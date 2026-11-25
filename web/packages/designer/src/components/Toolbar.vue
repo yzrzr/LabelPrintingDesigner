@@ -67,6 +67,19 @@ function zoomInput(v: number | undefined) {
 
 const showSave = computed(() => ed.options.features?.save !== false);
 const sel = computed(() => ed.selection.value.length);
+const showTouchToggle = computed(() => ed.options.layout !== 'touch' && ed.options.layout !== 'desktop');
+const touchTitle = computed(() =>
+  ed.ui.coarse
+    ? '触屏模式：开。大按钮、圆形手柄和浮动工具栏。点击关闭'
+    : '触屏模式：关。桌面布局和方形手柄；手指仍用更大的点选范围。点击开启',
+);
+
+function toggleTouch() {
+  const next = !ed.ui.coarse;
+  ed.ui.touchOverride = next;
+  ed.ui.coarse = next;
+  if (!next) ed.ui.touch = false;
+}
 </script>
 
 <template>
@@ -137,6 +150,18 @@ const sel = computed(() => ed.selection.value.length);
     </div>
     <div class="ld-tb-spacer"></div>
     <div class="ld-tb-group">
+      <button
+        v-if="showTouchToggle"
+        type="button"
+        class="ld-btn"
+        :class="{ 'is-active': ed.ui.coarse }"
+        data-testid="btn-touch"
+        :aria-pressed="ed.ui.coarse ? 'true' : 'false'"
+        :title="touchTitle"
+        @click="toggleTouch"
+      >
+        <Icon name="hand" /><span class="ld-tb-label">触屏</span>
+      </button>
       <button v-if="ed.options.features?.panels?.fonts !== false" type="button" class="ld-btn" data-testid="btn-fonts" title="字体管理" @click="ed.ui.fontsOpen = true"><Icon name="font" /><span class="ld-tb-label">字体</span></button>
       <button type="button" class="ld-btn ld-primary" data-testid="btn-preview" @click="ed.ui.previewOpen = true"><Icon name="preview" /><span>预览</span></button>
     </div>

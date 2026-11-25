@@ -77,6 +77,8 @@ defineLabelDesignerElement();
 
 HTML 属性只有：`mode`（`design` / `preview` / `readonly`）、`unit`（`mm` / `inch` / `dot`）、`layout`（`auto` / `desktop` / `touch`）、`fonts-manifest`、`fonts-base`。变量、模板、模板库用 JS 属性 `options` / `template` / `variables` / `sampleData`，不能写成 HTML attribute。
 
+`layout` 缺省是 `auto`：按 `(any-pointer: coarse)` 决定触屏布局，工具栏显示「触屏」开关。开关的初始状态就是这个判断；用户点过之后，这次打开不再跟随设备，刷新后重新按设备判断，不写入 localStorage。按下是触屏布局（大按钮、圆形手柄、选中浮动工具栏）。弹起是桌面密度和方形手柄，不显示浮动工具栏，手指或手写笔点上去也不会改外观，但点选范围仍然更大。传入 `touch` 或 `desktop` 时宿主说了算，开关不显示；`desktop` 仍会在手指或笔落下后使用触屏外观。挂载后再改 `layout` 不会重新加载。
+
 用 `label-designer.js`（vue external）时要自己调用 `defineLabelDesignerElement()`，并且打包器要解析 `vue`。
 
 ### JS API
@@ -483,7 +485,7 @@ cd web && pnpm install && pnpm --filter host-demo dev
 cd web && pnpm dev
 ```
 
-`http://127.0.0.1:5173`。查询参数只对这个页面有效：`?fresh` 不读草稿，`?layout=auto|desktop|touch`，`?fixture=`，`?db=`。
+`http://127.0.0.1:5173`。查询参数只对这个页面有效：`?fresh` 不读草稿，`?layout=auto|desktop|touch`，`?fixture=`，`?db=`。省略 `layout` 或写成 `auto` 时，工具栏有「触屏」开关；`touch` / `desktop` 隐藏开关。
 
 | | playground | host-demo |
 | --- | --- | --- |
