@@ -122,6 +122,21 @@ export interface DesignerOptions {
      * Distinct from `panels.data` (the test-data panel) and from a list element's own data source.
      */
     dataBinding?: boolean;
+    /**
+     * Which sources a user may assign to an image element. Omitted fields stay allowed.
+     * `url`: an address typed, pasted, duplicated, or dropped (http(s), data:, blob:, or any other
+     * non-empty string that is not `asset:` and not a complete `{{variable}}`). An unclosed `{{`
+     * is a URL and does not throw. `false` hides that field.
+     * `variable`: a complete `{{variable}}` from the properties picker or the variables panel. `false` removes it.
+     * The same switches apply to images nested in a list: `updateElement` and `setProp` refuse a newly assigned source.
+     * Upload stays available either way (`assets.uploadImage`, or an embedded `asset:`).
+     * Images that already use a turned-off source are not rewritten; preview, export, and print keep them.
+     * Set before mount, on `options`, not as an HTML attribute.
+     */
+    imageSources?: {
+      url?: boolean;
+      variable?: boolean;
+    };
   };
   assets?: {
     /** Upload an image and return its URL; default: embed as a data URL asset. */

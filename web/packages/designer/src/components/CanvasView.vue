@@ -6,6 +6,7 @@ import { CanvasController } from '../canvas/controller';
 import { drawRuler, drawScene } from '../canvas/draw';
 import { buildContextMenu } from '../canvas/menu';
 import { boundsOf, unionRects } from '../editor/geometry';
+import { shouldAcceptExternalDrop } from '../editor/image-source';
 import { useEditor } from './context';
 import Icon from './Icon.vue';
 
@@ -217,12 +218,15 @@ function openMoreMenu(e: MouseEvent) {
 // --- Drop from insert/variables panels (mouse DnD) -------------------------
 
 function onDragOver(e: DragEvent) {
-  if (e.dataTransfer?.types.includes('application/x-labelkit')) e.preventDefault();
+  if (e.dataTransfer && shouldAcceptExternalDrop(e.dataTransfer.types, ed.allowsImageUrl())) e.preventDefault();
 }
 
 function onDrop(e: DragEvent) {
   const raw = e.dataTransfer?.getData('application/x-labelkit');
-  if (!raw) return;
+  if (!raw) {
+    if (ed.dropImageLink(e.dataTransfer?.getData('text/uri-list') ?? '', e.dataTransfer?.getData('text/plain') ?? '')) e.preventDefault();
+    return;
+  }
   e.preventDefault();
   const r = viewport.value!.getBoundingClientRect();
   const at = ed.screenToPage(e.clientX - r.left, e.clientY - r.top);

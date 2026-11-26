@@ -187,6 +187,7 @@ cd examples/host-backend && go run . -addr 127.0.0.1:8090 -data ./data
 - `features.save`：是否显示保存按钮以及响应 Ctrl+S。默认显示。设 `false` 时 `save()` 直接返回，不发 `save` 事件。
 - `features.jpegPreviewNotice`：加载仍含 JPEG 的模板时，是否在设计器底部显示一条不抢焦点的提示。默认显示。设 `false` 只关掉这条提示，`jpegPreviewNotice` 事件仍会发出。要在挂载前设置。
 - `features.dataBinding`：右侧「标签设置」里的「数据绑定」区（出纸方式、明细数据源、明细变量名、每条记录份数）。默认显示（不传或 `true`）。设 `false` 时整块不渲染，不留标题，也不留这段的空白。模板里的 `dataBinding` 原样保留，预览、导出和打印仍用这份值。要在挂载前放进 `options`，例如 `features: { dataBinding: false }`。没有对应的 HTML 属性。左侧「数据」面板仍由 `features.panels.data` 控制。
+- `features.imageSources`：图片来源开关，`url` 和 `variable` 各自默认允许（不传或 `true`）。`url: false` 关掉地址（http(s)、`data:`、blob、相对路径，以及其它不是 `asset:`、也不是写完整的 `{{变量}}` 的字符串；没写完的 `{{` 也算地址，不会抛错）。`variable: false` 关掉写完整的 `{{变量}}`。属性面板只留下仍允许的入口，不留空输入框；两个都关时只剩「上传图片」。上传仍走 `assets.uploadImage`，没有回调时嵌成 `asset:`。已经写在模板里的 URL 或变量不改写、不清空，预览、导出和打印照旧；面板用只读的「当前来源」标出，并可以改成上传。粘贴、复制一份、`addElement`、`updateElement`、`setProp` 和变量面板（点击或拖到画布）都不能新写入被关掉的来源，列表里的子图片也一样。把链接拖到画布上不会变成图片地址；`url: false` 时这次拖放会被拒绝。`setTemplate` 和导入整份模板不改已有图片。要在挂载前放进 `options`，例如 `features: { imageSources: { url: false } }`。没有对应的 HTML 属性。
 
 ## 5. 保存和保存失败
 
@@ -427,7 +428,7 @@ el.options = {
 };
 ```
 
-返回的字符串写入图片元素的 `props.src`。之后排版时设计器 `fetch` 这个地址，不会另加认证头。`resolveUrl` 可选，在加载前改写地址。
+返回的字符串写入图片元素的 `props.src`。之后排版时设计器 `fetch` 这个地址，不会另加认证头。`resolveUrl` 可选，在加载前改写地址。`features.imageSources` 关掉 URL 或变量之后，这个回调返回的地址仍然写入，不受那两个开关限制。
 
 示例后端没有图片上传接口。`assets` 必须在挂载前放进 `options`；挂载后再写 `el.options = { assets }` 不会生效。
 
