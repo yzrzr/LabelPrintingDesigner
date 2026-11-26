@@ -50,6 +50,14 @@ import type { DesignerEvents, DesignerMode, DesignerOptions } from '../types';
 import { alignItems, distributeItems, type AlignKind } from './align';
 import { Emitter } from './emitter';
 import { boundsOf, r2, unionRects, type Point, type Rect } from './geometry';
+import {
+  allowsImageUrl,
+  allowsImageVariable,
+  imageSourceBlocked,
+  imageSourceBlockedMessage,
+  rejectDroppedImageLink,
+  withoutDisallowedImageSources,
+} from './image-source';
 import { containerInfo, draftElements, findList, sectionGeometry, type ContainerInfo, type ListScope, type SectionName } from './scope';
 import { TemplateLibrary } from '../library/library';
 
@@ -240,6 +248,8 @@ export class Editor {
 
   private clipboard: ClipboardPayload | null = null;
   private pasteCount = 0;
+  /** Image elements omitted by insertElements because their source is turned off. */
+  private imageSourcesDropped = 0;
   private reportedFonts = new Set<string>();
   /** Bumped by setFonts() so a superseded manifest load does not overwrite state. */
   fontGeneration = 0;
@@ -474,6 +484,14 @@ export class Editor {
     Object.assign(next, src);
     next.id = target.id;
     next.type = target.type;
+    if (target.type === 'image') {
+      const nextSrc = (next as typeof target).props.src;
+      const why = typeof nextSrc === 'string' && nextSrc !== target.props.src ? imageSourceBlocked(nextSrc, this.options.features?.imageSources) : null;
+      if (why) {
+        this.toast(imageSourceBlockedMessage([why]), 'error');
+        return false;
+      }
+    }
     const probe = createTemplate({ width: this.template.value.page.width, height: this.template.value.page.height });
     probe.elements = [next];
     const errors = validateSchema(probe).filter((e) => e.path.startsWith('/elements'));
@@ -515,7 +533,8 @@ export class Editor {
   }
 
   /** Set a nested property on several elements (path relative to the element). Coalesces repeated edits. */
-  setProp(ids: string[], path: (string | number)[], value: unknown, label = '修改属性') {
+  setProp(ids: string[], path: (string | number)[], value: unknown, label = '修改属性', opts?: { imageUpload?: boolean }): boolean {
+    if (!opts?.imageUpload && this.imageSrcAssignmentBlocked(ids, path, value)) return false;
     return this.editElements(
       ids,
       (el) => {
@@ -531,6 +550,44 @@ export class Editor {
       },
       { label, key: `${ids.join(',')}:${path.join('.')}` },
     );
+  }
+
+  /**
+   * Set image `props.src`. `upload` is the file button: the string from `assets.uploadImage`
+   * or an `asset:` key is stored even when URL or variable sources are turned off.
+   */
+  setImageSrc(ids: string[], src: string, label = '图片来源', via: 'edit' | 'upload' = 'edit'): boolean {
+    return this.setProp(ids, ['props', 'src'], src, label, via === 'upload' ? { imageUpload: true } : undefined);
+  }
+
+  allowsImageUrl(): boolean {
+    return allowsImageUrl(this.options.features?.imageSources);
+  }
+
+  allowsImageVariable(): boolean {
+    return allowsImageVariable(this.options.features?.imageSources);
+  }
+
+  /**
+   * A link dragged onto the canvas. This does not assign the URL (that was never a source).
+   * When URL sources are off, the drop is rejected and a toast explains why.
+   * Returns true when the drop was rejected.
+   */
+  dropImageLink(uriList: string, plain = ''): boolean {
+    const message = rejectDroppedImageLink(uriList, plain, this.allowsImageUrl());
+    if (!message) return false;
+    this.toast(message, 'error');
+    return true;
+  }
+
+  private imageSrcAssignmentBlocked(ids: string[], path: (string | number)[], value: unknown): boolean {
+    if (path.length !== 2 || path[0] !== 'props' || path[1] !== 'src' || typeof value !== 'string') return false;
+    const why = imageSourceBlocked(value, this.options.features?.imageSources);
+    if (!why) return false;
+    const set = new Set(ids);
+    if (!this.container.value.elements.some((el) => set.has(el.id) && el.type === 'image')) return false;
+    this.toast(imageSourceBlockedMessage([why]), 'error');
+    return true;
   }
 
   beginTransaction(label: string) {
@@ -583,13 +640,19 @@ export class Editor {
     const scope = this.scope.value;
     const c = this.container.value;
     const taken = collectIds(c.elements);
-    const added: LabelElement[] = [];
+    const prepared: LabelElement[] = [];
     for (const src of els) {
       if (c.list && src.type === 'list') continue;
       const el = deepClone(src);
       assignUniqueIds(el, taken);
-      added.push(el);
+      prepared.push(el);
     }
+    const filtered = withoutDisallowedImageSources(prepared, this.options.features?.imageSources);
+    if (filtered.blocked.length) {
+      this.imageSourcesDropped += filtered.blocked.length;
+      this.toast(imageSourceBlockedMessage(filtered.blocked), 'error');
+    }
+    const added = filtered.elements;
     if (!added.length) return [];
     this.edit(
       (d) => {
@@ -830,23 +893,36 @@ export class Editor {
     }
     p ??= this.clipboard;
     if (!p) return false;
+    if (this.readonly) {
+      this.pasteCount++;
+      this.pastePayload(p, 2 * this.pasteCount);
+      return true;
+    }
+    const droppedAt = this.imageSourcesDropped;
+    const inserted = this.pastePayload(p, 2 * (this.pasteCount + 1));
+    if (!inserted && this.imageSourcesDropped > droppedAt) return false;
     this.pasteCount++;
-    this.pastePayload(p, 2 * this.pasteCount);
     return true;
   }
 
   async pasteFromSystem(): Promise<boolean> {
     try {
       const text = await navigator.clipboard?.readText();
-      if (text && this.paste(text)) return true;
+      if (text) {
+        const droppedAt = this.imageSourcesDropped;
+        if (this.paste(text)) return true;
+        // The system clipboard was a designer payload whose images were refused.
+        // Do not fall through to the internal clipboard.
+        if (this.imageSourcesDropped > droppedAt) return false;
+      }
     } catch {
       /* permission denied */
     }
     return this.paste();
   }
 
-  private pastePayload(p: ClipboardPayload, offset: number) {
-    if (this.readonly) return;
+  private pastePayload(p: ClipboardPayload, offset: number): number {
+    if (this.readonly) return 0;
     const c = this.container.value;
     const els = deepClone(p.elements).map((e) => ({ ...e, x: r2(e.x - c.origin.x + offset), y: r2(e.y - c.origin.y + offset), locked: undefined }));
     for (const e of els) delete (e as Partial<LabelElement>).locked;
@@ -864,16 +940,19 @@ export class Editor {
         this.toast(`图片资源 ${k} 未粘贴：${e instanceof Error ? e.message : String(e)}`, 'error');
       }
     }
+    let inserted: LabelElement[] = [];
     if (accepted.length) {
       this.history.begin('粘贴');
       this.edit((d) => {
         d.assets ??= {};
         for (const [k, v] of accepted) d.assets[k] = v;
       });
-      this.insertElements(els);
-      this.history.commit();
+      inserted = this.insertElements(els);
+      if (!inserted.length) this.history.rollback();
+      else this.history.commit();
       this.syncFlags();
-    } else this.insertElements(els);
+    } else inserted = this.insertElements(els);
+    return inserted.length;
   }
 
   // ---------------------------------------------------------------------------
@@ -969,13 +1048,17 @@ export class Editor {
         this.history.seal();
         return;
       }
-      if (el.type === 'image') {
+      if (el.type === 'image' && this.allowsImageVariable()) {
         this.setProp([el.id], ['props', 'src'], expr, '绑定变量');
         this.history.seal();
         return;
       }
     }
     const type: ElementType = field.type === 'image' ? 'image' : 'text';
+    if (type === 'image' && !this.allowsImageVariable()) {
+      this.toast(imageSourceBlockedMessage(['variable']), 'error');
+      return;
+    }
     const el = this.addElement(type, at, { select: false });
     if (!el) return;
     if (el.type === 'text') this.setProp([el.id], ['props', 'content'], expr, '绑定变量');

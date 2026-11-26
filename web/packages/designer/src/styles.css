@@ -474,6 +474,13 @@
   color: var(--ld-muted);
 }
 
+.ld-src-readonly {
+  min-height: 0;
+  align-items: flex-start;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
 .ld-num-box {
   display: flex;
   align-items: stretch;

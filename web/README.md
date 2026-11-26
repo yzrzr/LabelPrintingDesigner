@@ -114,5 +114,46 @@ const d = LabelDesigner.create('#designer', {
 <LabelDesignerView :options="{ features: { dataBinding: false } }" :variables="vars" :sample-data="data" />
 ```
 
+### 图片来源
+
+选项名：`features.imageSources.url` 和 `features.imageSources.variable`。两个都默认允许：不传 `imageSources`，或某个字段不传 / 传 `true`，对应来源就开着。可以只关一个。
+
+- `url`：图片地址。包括 http(s)、`data:`、blob、相对路径，以及其它不是 `asset:`、也不是 `{{变量}}` 的字符串。
+- `variable`：`{{变量}}`。属性里的「变量」按钮、变量面板里点击、以及把变量拖到画布，都算这一条。
+
+传 `false` 关掉对应来源。属性面板只渲染还开着的入口，不留空的输入框。两个都关时，图片区块在「上传图片」前面没有来源框，也没有变量按钮。上传不受影响：有 `assets.uploadImage` 就用它的返回值，否则把文件嵌成 `asset:`（内容是 data URL）。上传回调返回的字符串即使是 URL，也会写入。
+
+模板里已经是 URL 或变量的图片保持原样，设计器不会改写或清空。预览、导出和打印仍用这个地址。面板上用只读的「当前来源」标出来，用户可以改成上传；另一个来源如果还开着，也可以改成那个来源。
+
+粘贴、复制一份、`addElement`、`updateElement` 同样不能新写入被关掉的来源。右键菜单没有单独的设来源项，菜单里的粘贴走同一条限制。把链接拖到画布上本来就不会变成图片地址；`url: false` 时这次拖放会被拒绝并提示。`setTemplate` 和导入整份模板不改已有图片。
+
+和其它 `features` 一样，在挂载前传入。自定义元素没有对应的 HTML 属性。
+
+```ts
+import { LabelDesigner } from '@labelkit/designer';
+
+const d = LabelDesigner.create('#designer', {
+  variables,
+  sampleData,
+  features: { imageSources: { url: false, variable: false } },
+});
+```
+
+只关地址、仍允许变量：`features: { imageSources: { url: false } }`。只关变量：`features: { imageSources: { variable: false } }`。
+
+```html
+<script type="module">
+  import { defineLabelDesignerElement } from '@labelkit/designer/element';
+  defineLabelDesignerElement();
+  const el = document.querySelector('label-designer');
+  el.options = { variables, sampleData, template, features: { imageSources: { url: false } } };
+</script>
+<label-designer></label-designer>
+```
+
+```vue
+<LabelDesignerView :options="{ features: { imageSources: { variable: false } } }" :variables="vars" :sample-data="data" />
+```
+
 事件：`ready`、`change`、`dirtyChange`、`save`、`selectionChange`、`elementAdd`、`elementRemove`、`templateCreateFromPreset`、`import`、`export`、`fontMissing`、`jpegPreviewNotice`、`validate`、`error`。
-选项见 `packages/designer/src/types.ts`（尺寸/打印机预设、字体、功能裁剪、图片上传、`features.dataBinding`）。
+选项见 `packages/designer/src/types.ts`（尺寸/打印机预设、字体、功能裁剪、图片上传、`features.dataBinding`、`features.imageSources`）。
