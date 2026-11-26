@@ -82,5 +82,37 @@ d.destroy();
 <LabelDesignerView v-model:template="tpl" :variables="vars" :sample-data="data" @save="onSave" />
 ```
 
+### 数据绑定区
+
+选项名：`features.dataBinding`。默认显示：不传，或传 `true`，右侧「标签设置」里的「数据绑定」都在。传 `false` 时这一整块不渲染，包括标题、「出纸方式」、「明细数据源」、「明细变量名」和「每条记录份数」，面板上也不留出这段的空白。
+
+模板里已经有的 `dataBinding` 保持原样。设计器不会清空它，也不会改写。预览、导出和打印仍按模板里的值算出纸方式和份数。快捷键、右键菜单和命令都不写这份数据，页面上只有这一块会编辑它。左侧「数据」面板（测试数据）由 `features.panels.data` 控制；列表元素自己的数据源在元素属性里。这两处跟 `features.dataBinding` 无关。
+
+和其它 `features` 一样，在挂载前传入。自定义元素没有对应的 HTML 属性。
+
+```ts
+import { LabelDesigner } from '@labelkit/designer';
+
+const d = LabelDesigner.create('#designer', {
+  variables,
+  sampleData,
+  features: { dataBinding: false },
+});
+```
+
+```html
+<script type="module">
+  import { defineLabelDesignerElement } from '@labelkit/designer/element';
+  defineLabelDesignerElement();
+  const el = document.querySelector('label-designer');
+  el.options = { variables, sampleData, template, features: { dataBinding: false } };
+</script>
+<label-designer></label-designer>
+```
+
+```vue
+<LabelDesignerView :options="{ features: { dataBinding: false } }" :variables="vars" :sample-data="data" />
+```
+
 事件：`ready`、`change`、`dirtyChange`、`save`、`selectionChange`、`elementAdd`、`elementRemove`、`templateCreateFromPreset`、`import`、`export`、`fontMissing`、`jpegPreviewNotice`、`validate`、`error`。
-选项见 `packages/designer/src/types.ts`（尺寸/打印机预设、字体、功能裁剪、图片上传）。
+选项见 `packages/designer/src/types.ts`（尺寸/打印机预设、字体、功能裁剪、图片上传、`features.dataBinding`）。

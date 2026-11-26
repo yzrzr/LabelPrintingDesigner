@@ -12,6 +12,7 @@ import Icon from '../Icon.vue';
 const ed = useEditor();
 const t = computed(() => ed.template.value);
 const ro = computed(() => ed.readonly);
+const showDataBinding = computed(() => ed.options.features?.dataBinding !== false);
 const dpi = computed(() => t.value.printProfile?.dpi ?? 203);
 
 const presetId = computed(() => ed.sizePresets.value.find((p) => p.width === t.value.page.width && p.height === t.value.page.height)?.id ?? 'custom');
@@ -127,7 +128,7 @@ const listVars = computed(() => ed.effectiveVariables.value.filter((v) => v.type
         <NumField :model-value="t.printProfile?.threshold ?? 128" label="图片阈值" :step="8" :min="0" :max="255" :decimals="0" :disabled="ro" @update:model-value="profile('threshold', $event ?? 128)" />
       </div>
     </section>
-    <section class="ld-section">
+    <section v-if="showDataBinding" class="ld-section" data-testid="section-data-binding">
       <div class="ld-section-title">数据绑定</div>
       <Seg label="出纸方式" :model-value="t.dataBinding?.mode ?? 'single'" :options="[{ value: 'single', label: '每条记录一张' }, { value: 'perItem', label: '每个明细一张' }]" :disabled="ro" @update:model-value="binding('mode', $event)" />
       <template v-if="t.dataBinding?.mode === 'perItem'">
