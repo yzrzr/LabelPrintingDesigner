@@ -114,6 +114,14 @@ export interface DesignerOptions {
      * Default true. `false` hides the notice; the `jpegPreviewNotice` event still fires.
      */
     jpegPreviewNotice?: boolean;
+    /**
+     * Page-settings「数据绑定」section: 出纸方式, 明细数据源, and copies per record.
+     * Omitted or `true` shows it. `false` removes the whole section, title and spacing included.
+     * The template's `dataBinding` is left unchanged and still drives preview, export, and print.
+     * Set before mount, like the other feature flags. Passed on `options`, not as an HTML attribute.
+     * Distinct from `panels.data` (the test-data panel) and from a list element's own data source.
+     */
+    dataBinding?: boolean;
   };
   assets?: {
     /** Upload an image and return its URL; default: embed as a data URL asset. */

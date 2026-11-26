@@ -186,6 +186,7 @@ cd examples/host-backend && go run . -addr 127.0.0.1:8090 -data ./data
 - `features.allowCreate` / `features.allowDelete`：能否新建、删除。
 - `features.save`：是否显示保存按钮以及响应 Ctrl+S。默认显示。设 `false` 时 `save()` 直接返回，不发 `save` 事件。
 - `features.jpegPreviewNotice`：加载仍含 JPEG 的模板时，是否在设计器底部显示一条不抢焦点的提示。默认显示。设 `false` 只关掉这条提示，`jpegPreviewNotice` 事件仍会发出。要在挂载前设置。
+- `features.dataBinding`：右侧「标签设置」里的「数据绑定」区（出纸方式、明细数据源、明细变量名、每条记录份数）。默认显示（不传或 `true`）。设 `false` 时整块不渲染，不留标题，也不留这段的空白。模板里的 `dataBinding` 原样保留，预览、导出和打印仍用这份值。要在挂载前放进 `options`，例如 `features: { dataBinding: false }`。没有对应的 HTML 属性。左侧「数据」面板仍由 `features.panels.data` 控制。
 
 ## 5. 保存和保存失败
 
