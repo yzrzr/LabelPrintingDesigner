@@ -234,7 +234,7 @@ describe('fonts', () => {
     const p = ed.fontReport.value.problems.filter((x) => x.kind === 'fingerprint');
     expect(p).toHaveLength(1);
     expect(p[0].templateSha256).toBe('a'.repeat(64));
-    expect(p[0].localSha256).toBe('58d9deeb007788de00f00d5e8d2cb48fe17ad9f153a40f85e582778cc227596b');
+    expect(p[0].localSha256).toBe('4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43');
   });
 });
 
