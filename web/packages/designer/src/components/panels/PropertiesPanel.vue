@@ -2,6 +2,7 @@
 import { ELEMENT_LABELS, uniqueId, type LabelElement } from '@labelkit/core';
 import { computed, ref } from 'vue';
 import { pickFile, readImageAsset } from '../../editor/browser';
+import { imageSourceBlocked, imageSourceKind } from '../../editor/image-source';
 import { useEditor } from '../context';
 import Check from '../controls/Check.vue';
 import NumField from '../controls/NumField.vue';
@@ -69,7 +70,7 @@ async function uploadImage() {
   if (!f) return;
   try {
     if (ed.options.assets?.uploadImage) {
-      s(['props', 'src'], await ed.options.assets.uploadImage(f), '更换图片');
+      ed.setImageSrc(ids.value, await ed.options.assets.uploadImage(f), '更换图片', 'upload');
     } else {
       const asset = await readImageAsset(f);
       const key = uniqueId(f.name.replace(/\.[^.]+$/, '') || 'image', new Set(Object.keys(ed.template.value.assets ?? {})));
@@ -78,12 +79,25 @@ async function uploadImage() {
         d.assets ??= {};
         d.assets[key] = { type: 'image', mime: asset.mime, name: asset.name, data: asset.data, width: asset.width, height: asset.height };
       });
-      s(['props', 'src'], `asset:${key}`);
+      ed.setImageSrc(ids.value, `asset:${key}`, '更换图片', 'upload');
       ed.commitTransaction();
     }
   } catch (e) {
     ed.toast(`图片上传失败：${e instanceof Error ? e.message : String(e)}`, 'error');
   }
+}
+
+const allowImageUrl = computed(() => ed.allowsImageUrl());
+const allowImageVariable = computed(() => ed.allowsImageVariable());
+const imageKind = computed(() => imageSourceKind(g<string>('props', 'src') ?? ''));
+/** Current source is one the host turned off. Shown read-only; upload can still replace it. */
+const imageSourceReadonly = computed(() => imageSourceBlocked(g<string>('props', 'src') ?? '', ed.options.features?.imageSources) !== null);
+const showImageSrcField = computed(() => allowImageUrl.value || allowImageVariable.value);
+const imageSrcPlaceholder = computed(() => (allowImageVariable.value ? '图片 URL 或 {{变量}}' : '图片 URL'));
+
+function onImageSrcInput(e: Event) {
+  const input = e.target as HTMLInputElement;
+  if (!ed.setImageSrc(ids.value, input.value, '图片来源')) input.value = imageSourceReadonly.value ? '' : imageSrcLabel.value;
 }
 
 const imageSrcLabel = computed(() => {
@@ -290,11 +304,16 @@ const moduleDots = computed(() => Math.max(1, Math.round(((g<number>('props', 'm
     </section>
 
     <!-- Image -->
-    <section v-if="sameType === 'image'" class="ld-section">
+    <section v-if="sameType === 'image'" class="ld-section" data-testid="section-image">
       <div class="ld-section-title">图片</div>
-      <div class="ld-field">
-        <span class="ld-field-label ld-row-between">来源 <VarPicker @pick="s(['props', 'src'], $event, '绑定变量')" /></span>
-        <input class="ld-input" :value="imageSrcLabel" placeholder="图片 URL 或 {{变量}}" :disabled="ro" @change="s(['props', 'src'], ($event.target as HTMLInputElement).value, '图片来源')" />
+      <div v-if="imageSourceReadonly" class="ld-field" data-testid="image-src-readonly">
+        <span class="ld-field-label">当前来源</span>
+        <span class="ld-static ld-src-readonly">{{ imageSrcLabel }}</span>
+      </div>
+      <div v-if="showImageSrcField" class="ld-field" data-testid="image-src-field">
+        <span class="ld-field-label ld-row-between">来源 <VarPicker v-if="allowImageVariable" data-testid="image-var" @pick="ed.setImageSrc(ids, $event, '绑定变量')" /></span>
+        <input v-if="allowImageUrl" class="ld-input" data-testid="image-src" :value="imageSourceReadonly ? '' : imageSrcLabel" :placeholder="imageSrcPlaceholder" :disabled="ro" @change="onImageSrcInput" />
+        <span v-else-if="imageKind === 'variable'" class="ld-static ld-src-readonly" data-testid="image-src-current">{{ imageSrcLabel }}</span>
       </div>
       <button type="button" class="ld-btn ld-block" :disabled="ro" data-testid="image-upload" @click="uploadImage"><Icon name="import" />上传图片</button>
       <Seg label="缩放" :model-value="g<string>('props', 'fit') ?? 'contain'" :options="[{ value: 'contain', label: '适应' }, { value: 'cover', label: '填满' }, { value: 'fill', label: '拉伸' }, { value: 'none', label: '原始' }]" :disabled="ro" @update:model-value="s(['props', 'fit'], $event, '缩放')" />

@@ -86,6 +86,7 @@ const selectedTarget = computed(() => {
   const s = ed.selectedElements.value;
   if (s.length !== 1) return null;
   const t = s[0].type;
+  if (t === 'image' && !ed.allowsImageVariable()) return null;
   return t === 'text' || t === 'barcode' || t === 'qrcode' || t === 'image' ? s[0] : null;
 });
 </script>
