@@ -110,6 +110,30 @@ function payload(elements: LabelElement[]) {
   return JSON.stringify({ kind: 'labelkit/elements', version: '1.0', elements });
 }
 
+function templateWithList(): LabelTemplate {
+  const t = template();
+  const list = createElement('list', { x: 0, y: 28 }, new Set(t.elements.map((e) => e.id))) as ListElement;
+  list.id = 'rows';
+  list.props.header = { height: 4, elements: [picture('headUrl', URL, 0)] };
+  list.props.row.elements = [picture('nestedUrl', URL, 0), picture('nestedVar', VAR, 6), picture('nestedAsset', 'asset:logo', 12)];
+  list.props.footer = { height: 4, elements: [picture('footVar', VAR, 0)] };
+  t.elements.push(list);
+  return t;
+}
+
+function listOf(ed: Editor): ListElement {
+  const el = ed.template.value.elements.find((e) => e.id === 'rows');
+  if (!el || el.type !== 'list') throw new Error('missing list');
+  return el;
+}
+
+function nested(ed: Editor, id: string): ImageElement {
+  const list = listOf(ed);
+  const found = [list.props.header, list.props.row, list.props.footer].flatMap((sec) => sec?.elements ?? []).find((e) => e.id === id);
+  if (!found || found.type !== 'image') throw new Error(`missing nested image ${id}`);
+  return found;
+}
+
 const mounted: Array<{ unmount(): void }> = [];
 
 function mount(ed: Editor, panel: Component) {
@@ -170,6 +194,11 @@ describe('image source classification', () => {
     expect(imageSourceKind('blob:https://example/111')).toBe('url');
     expect(imageSourceKind('/images/a.png')).toBe('url');
     expect(imageSourceKind('https://example.com/\\{{x}}')).toBe('url');
+    expect(() => imageSourceKind('https://x/{{id')).not.toThrow();
+    expect(imageSourceKind('https://x/{{id')).toBe('url');
+    expect(imageSourceKind('{{sku.image')).toBe('url');
+    expect(imageSourceKind('{{')).toBe('url');
+    expect(imageSourceKind('asset:{{logo')).toBe('asset');
   });
 
   it('blocks only the switch that is false', () => {
@@ -181,6 +210,9 @@ describe('image source classification', () => {
     expect(imageSourceBlocked(VAR, { url: false })).toBeNull();
     expect(imageSourceBlocked(VAR, { variable: false })).toBe('variable');
     expect(imageSourceBlocked(URL, { variable: false })).toBeNull();
+    expect(imageSourceBlocked('https://x/{{id', { url: false })).toBe('url');
+    expect(imageSourceBlocked('https://x/{{id', { variable: false })).toBeNull();
+    expect(imageSourceBlocked('{{sku.image', { variable: false })).toBeNull();
   });
 
   it('treats a dropped link as a url only when that source is off', () => {
@@ -553,5 +585,101 @@ describe('features.imageSources url and variable off', () => {
     expect(img(ed, 'varImg').props.src).toBe(VAR);
     expect(img(ed, 'dataImg').props.src).toBe(DATA);
     expect(ed.template.value.assets?.logo).toMatchObject({ data: DATA });
+  });
+});
+
+describe('image sources inside a list', () => {
+  const features = { imageSources: { url: false, variable: false } } as const;
+
+  it('refuses a new url or variable on a nested image and keeps the ones already there', () => {
+    const ed = make({ features }, templateWithList());
+    expect(nested(ed, 'nestedUrl').props.src).toBe(URL);
+    expect(nested(ed, 'headUrl').props.src).toBe(URL);
+    expect(nested(ed, 'footVar').props.src).toBe(VAR);
+
+    expect(ed.updateElement('rows', { width: 40 })).toBe(true);
+    expect(listOf(ed).width).toBe(40);
+    expect(ed.setProp(['rows'], ['props', 'rowHeight'], 6)).toBe(true);
+    expect(ed.setProp(['rows'], ['props', 'row', 'elements', 2, 'props', 'fit'], 'cover')).toBe(true);
+    expect(nested(ed, 'nestedAsset').props).toMatchObject({ src: 'asset:logo', fit: 'cover' });
+    expect(ed.setProp(['rows'], ['props', 'row', 'elements', 2, 'props', 'src'], 'asset:other')).toBe(true);
+    expect(nested(ed, 'nestedAsset').props.src).toBe('asset:other');
+
+    expect(ed.setProp(['rows'], ['props', 'row', 'elements', 0, 'props', 'src'], 'https://cdn.example/other.png')).toBe(false);
+    expect(ed.setProp(['rows'], ['props', 'row', 'elements', 1, 'props', 'src'], '{{sku.code}}')).toBe(false);
+    expect(ed.setProp(['rows'], ['props', 'header', 'elements', 0, 'props', 'src'], 'https://cdn.example/head.png')).toBe(false);
+    expect(ed.setProp(['rows'], ['props', 'footer', 'elements', 0, 'props', 'src'], '{{sku.code}}')).toBe(false);
+    expect(ed.setProp(['rows'], ['props', 'row', 'elements', 3], picture('extra', URL, 18))).toBe(false);
+    expect(nested(ed, 'nestedUrl').props.src).toBe(URL);
+    expect(nested(ed, 'nestedVar').props.src).toBe(VAR);
+    expect(nested(ed, 'headUrl').props.src).toBe(URL);
+    expect(nested(ed, 'footVar').props.src).toBe(VAR);
+    expect(listOf(ed).props.row.elements).toHaveLength(3);
+    expect(ed.ui.toast?.message).toContain('URL');
+
+    const list = listOf(ed);
+    expect(
+      ed.updateElement('rows', {
+        props: {
+          ...list.props,
+          row: { ...list.props.row, elements: [...list.props.row.elements, picture('extraUrl', 'https://cdn.example/extra.png', 18), picture('extraVar', VAR, 24)] },
+        },
+      }),
+    ).toBe(false);
+    expect(listOf(ed).props.row.elements.map((e) => e.id)).toEqual(['nestedUrl', 'nestedVar', 'nestedAsset']);
+    expect(ed.ui.toast?.message).toContain('变量');
+    expect(ed.updateElement('nestedUrl', { props: { src: 'https://cdn.example/other.png', fit: 'contain', dither: 'floyd-steinberg' } })).toBe(false);
+    expect(nested(ed, 'nestedUrl').props).toMatchObject({ src: URL, hostOnly: 'nestedUrl' });
+
+    ed.enterList('rows');
+    expect(ed.setProp(['nestedUrl'], ['props', 'src'], 'https://cdn.example/other.png')).toBe(false);
+    expect(nested(ed, 'nestedUrl').props.src).toBe(URL);
+  });
+
+  it('writes a nested url when that source is allowed', () => {
+    const ed = make({}, templateWithList());
+    expect(ed.setProp(['rows'], ['props', 'row', 'elements', 0, 'props', 'src'], 'https://cdn.example/other.png')).toBe(true);
+    expect(nested(ed, 'nestedUrl').props.src).toBe('https://cdn.example/other.png');
+    const list = listOf(ed);
+    expect(
+      ed.updateElement('rows', {
+        props: { ...list.props, row: { ...list.props.row, elements: [...list.props.row.elements, picture('extra', URL, 20)] } },
+      }),
+    ).toBe(true);
+    expect(listOf(ed).props.row.elements.some((e) => e.id === 'extra')).toBe(true);
+  });
+});
+
+describe('unclosed image interpolation', () => {
+  it('saves an unfinished brace as a url and does not throw while typing', async () => {
+    const ed = make();
+    const { host } = mountProps(ed, 'assetImg');
+    await nextTick();
+    const input = section(host).querySelector('[data-testid="image-src"]') as HTMLInputElement;
+    input.value = 'https://x/{{id';
+    expect(() => input.dispatchEvent(new Event('change', { bubbles: true }))).not.toThrow();
+    await nextTick();
+    expect(img(ed, 'assetImg').props.src).toBe('https://x/{{id');
+
+    const variableOff = make({ features: { imageSources: { variable: false } } });
+    expect(variableOff.setProp(['assetImg'], ['props', 'src'], 'https://x/{{id')).toBe(true);
+    expect(img(variableOff, 'assetImg').props.src).toBe('https://x/{{id');
+  });
+
+  it('refuses that url when the url source is off without throwing', async () => {
+    const ed = make({ features: { imageSources: { url: false } } });
+    expect(() => ed.setProp(['assetImg'], ['props', 'src'], 'https://x/{{id')).not.toThrow();
+    expect(ed.setProp(['assetImg'], ['props', 'src'], 'https://x/{{id')).toBe(false);
+    expect(img(ed, 'assetImg').props.src).toBe('asset:logo');
+    expect(ed.ui.toast?.message).toContain('URL');
+
+    const t = template();
+    (t.elements[0] as ImageElement).props.src = 'https://x/{{id';
+    const loaded = make({ features: { imageSources: { url: false } } }, t);
+    const panel = mountProps(loaded, 'urlImg');
+    await nextTick();
+    expect(section(panel.host).querySelector('[data-testid="image-src-readonly"]')!.textContent).toContain('https://x/{{id');
+    expect(img(loaded, 'urlImg').props.src).toBe('https://x/{{id');
+    expect(() => renderLabelSync(loaded.exportTemplate(), { sku: { image: RESOLVED, code: 'A-1' } }, { fonts: new FontRegistry(), images: { get: () => GRAY, load: async () => GRAY }, now: NOW })).not.toThrow();
   });
 });

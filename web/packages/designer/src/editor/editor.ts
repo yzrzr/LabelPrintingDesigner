@@ -53,8 +53,8 @@ import { boundsOf, r2, unionRects, type Point, type Rect } from './geometry';
 import {
   allowsImageUrl,
   allowsImageVariable,
-  imageSourceBlocked,
   imageSourceBlockedMessage,
+  introducedImageSourceBlocks,
   rejectDroppedImageLink,
   withoutDisallowedImageSources,
 } from './image-source';
@@ -203,6 +203,20 @@ function walkElements(els: LabelElement[], fn: (el: LabelElement) => void) {
     fn(el);
     if (el.type === 'list') for (const s of [el.props.header, el.props.row, el.props.footer]) if (s) walkElements(s.elements, fn);
   }
+}
+
+/** Set a nested field. `path` is relative to the element. Missing objects along the path are created. */
+function applyProp(el: LabelElement, path: (string | number)[], value: unknown) {
+  if (!path.length) return;
+  let o = el as unknown as Record<string | number, unknown>;
+  for (let i = 0; i < path.length - 1; i++) {
+    const k = path[i]!;
+    if (o[k] === undefined || o[k] === null || typeof o[k] !== 'object') o[k] = {};
+    o = o[k] as Record<string | number, unknown>;
+  }
+  const last = path[path.length - 1]!;
+  if (value === undefined) delete o[last];
+  else o[last] = value;
 }
 
 export class Editor {
@@ -484,13 +498,10 @@ export class Editor {
     Object.assign(next, src);
     next.id = target.id;
     next.type = target.type;
-    if (target.type === 'image') {
-      const nextSrc = (next as typeof target).props.src;
-      const why = typeof nextSrc === 'string' && nextSrc !== target.props.src ? imageSourceBlocked(nextSrc, this.options.features?.imageSources) : null;
-      if (why) {
-        this.toast(imageSourceBlockedMessage([why]), 'error');
-        return false;
-      }
+    const blocked = this.imageSourcesRestricted() ? introducedImageSourceBlocks(target, next, this.options.features?.imageSources) : [];
+    if (blocked.length) {
+      this.toast(imageSourceBlockedMessage(blocked), 'error');
+      return false;
     }
     const probe = createTemplate({ width: this.template.value.page.width, height: this.template.value.page.height });
     probe.elements = [next];
@@ -535,21 +546,7 @@ export class Editor {
   /** Set a nested property on several elements (path relative to the element). Coalesces repeated edits. */
   setProp(ids: string[], path: (string | number)[], value: unknown, label = '修改属性', opts?: { imageUpload?: boolean }): boolean {
     if (!opts?.imageUpload && this.imageSrcAssignmentBlocked(ids, path, value)) return false;
-    return this.editElements(
-      ids,
-      (el) => {
-        let o = el as unknown as Record<string | number, unknown>;
-        for (let i = 0; i < path.length - 1; i++) {
-          const k = path[i];
-          if (o[k] === undefined || o[k] === null || typeof o[k] !== 'object') o[k] = {};
-          o = o[k] as Record<string | number, unknown>;
-        }
-        const last = path[path.length - 1];
-        if (value === undefined) delete o[last];
-        else o[last] = value;
-      },
-      { label, key: `${ids.join(',')}:${path.join('.')}` },
-    );
+    return this.editElements(ids, (el) => applyProp(el, path, value), { label, key: `${ids.join(',')}:${path.join('.')}` });
   }
 
   /**
@@ -580,13 +577,27 @@ export class Editor {
     return true;
   }
 
+  private imageSourcesRestricted(): boolean {
+    const sources = this.options.features?.imageSources;
+    return sources?.url === false || sources?.variable === false;
+  }
+
+  /**
+   * Refuse `setProp` when the write would put a turned-off source on an image,
+   * including an image nested in a list. Images that already have that src stay.
+   * `editor.edit` is not checked: a host recipe can still change the draft.
+   */
   private imageSrcAssignmentBlocked(ids: string[], path: (string | number)[], value: unknown): boolean {
-    if (path.length !== 2 || path[0] !== 'props' || path[1] !== 'src' || typeof value !== 'string') return false;
-    const why = imageSourceBlocked(value, this.options.features?.imageSources);
-    if (!why) return false;
+    if (!this.imageSourcesRestricted()) return false;
     const set = new Set(ids);
-    if (!this.container.value.elements.some((el) => set.has(el.id) && el.type === 'image')) return false;
-    this.toast(imageSourceBlockedMessage([why]), 'error');
+    const blocked = this.container.value.elements.flatMap((el) => {
+      if (!set.has(el.id)) return [];
+      const next = deepClone(el);
+      applyProp(next, path, value);
+      return introducedImageSourceBlocks(el, next, this.options.features?.imageSources);
+    });
+    if (!blocked.length) return false;
+    this.toast(imageSourceBlockedMessage(blocked), 'error');
     return true;
   }
 
