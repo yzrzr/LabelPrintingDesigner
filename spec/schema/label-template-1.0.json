@@ -256,7 +256,7 @@
         "locked": { "type": "boolean", "default": false },
         "hidden": { "type": "boolean", "default": false, "description": "隐藏：设计时不显示，也不打印。" },
         "printable": { "type": "boolean", "default": true, "description": "false：设计时可见但不打印（参考线、注释）。" },
-        "visibleIf": { "type": "string", "maxLength": 1024, "description": "条件显示。1.0 渲染端支持变量路径与 !路径 的真值判断；完整表达式为 P1。" },
+        "visibleIf": { "type": "string", "maxLength": 1024, "description": "条件显示。条件表达式，不用 {{ }} 包起来：变量路径、字面量、{{ pipeline }}，用 == != > >= < <= 比较，用 ! && || 和括号组合，见 expression.md §5。" },
         "showOn": { "enum": ["all", "firstPage", "lastPage"], "default": "all", "description": "分页时的显示规则。" },
         "renderHint": { "enum": ["bitmap", "native"], "description": "原生指令优化提示（P2），1.0 忽略。" },
         "extensions": { "$ref": "#/$defs/extensions" },

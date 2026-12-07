@@ -339,7 +339,7 @@ func (c *ctx) pageCount(els []template.Element, scope *expr.Scope) (int, error) 
 		if e.List == nil || !e.IsPrintable() || e.List.Overflow != "paginate" {
 			continue
 		}
-		if vis, _ := expr.Condition(scope, e.VisibleIf); !vis {
+		if vis, _ := expr.Condition(scope, c.env, e.VisibleIf); !vis {
 			continue
 		}
 		items, err := c.listItems(e, scope)
@@ -379,9 +379,9 @@ func (c *ctx) element(e *template.Element, scope *expr.Scope, ox, oy float64, pa
 		}
 	}
 	if e.VisibleIf != "" {
-		vis, ok := expr.Condition(scope, e.VisibleIf)
+		vis, ok := expr.Condition(scope, c.env, e.VisibleIf)
 		if !ok {
-			c.warn("feature-unsupported", fmt.Sprintf("visibleIf %q uses syntax outside the 1.0 subset; element is shown", e.VisibleIf))
+			c.warn("feature-unsupported", fmt.Sprintf("visibleIf %q cannot be parsed (%v); element is shown", e.VisibleIf, expr.CheckCondition(e.VisibleIf)))
 		}
 		if !vis {
 			return nil, nil

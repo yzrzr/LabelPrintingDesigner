@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ELEMENT_LABELS, uniqueId, type LabelElement } from '@labelkit/core';
-import { computed, ref } from 'vue';
+import { conditionProblem, ELEMENT_LABELS, uniqueId, type LabelElement } from '@labelkit/core';
+import { computed, ref, watch } from 'vue';
 import { pickFile, readImageAsset } from '../../editor/browser';
 import { imageSourceBlocked, imageSourceKind } from '../../editor/image-source';
 import { useEditor } from '../context';
@@ -19,6 +19,11 @@ const sameType = computed(() => (els.value.length && els.value.every((e) => e.ty
 const ro = computed(() => ed.readonly || els.value.every((e) => e.locked));
 const inList = computed(() => !!ed.scope.value);
 const contentRef = ref<HTMLTextAreaElement | null>(null);
+const visibleIfRef = ref<HTMLInputElement | null>(null);
+/** What is typed in the condition box before it is committed on change; drives the live syntax hint. */
+const visibleIfDraft = ref<string | null>(null);
+watch(ids, () => (visibleIfDraft.value = null));
+const visibleIfProblem = computed(() => conditionProblem(visibleIfDraft.value ?? g<string>('visibleIf')));
 
 /** Read a nested value from the first selected element. */
 function g<T = unknown>(...path: (string | number)[]): T | undefined {
@@ -62,7 +67,18 @@ function insertAtCaret(text: string, path: (string | number)[] = ['props', 'cont
 }
 
 function setVisibleIf(v: string) {
+  visibleIfDraft.value = null;
   s(['visibleIf'], v.trim() ? v.trim() : undefined, '条件显示');
+}
+
+/** Variable picker for the condition: insert the bare path at the caret instead of replacing the condition. */
+function insertVisibleIfPath(path: string) {
+  const input = visibleIfRef.value;
+  const cur = visibleIfDraft.value ?? g<string>('visibleIf') ?? '';
+  const a = input?.selectionStart ?? cur.length;
+  const b = input?.selectionEnd ?? cur.length;
+  setVisibleIf(cur.slice(0, a) + path + cur.slice(b));
+  ed.history.seal();
 }
 
 async function uploadImage() {
@@ -367,9 +383,20 @@ const moduleDots = computed(() => Math.max(1, Math.round(((g<number>('props', 'm
     <section v-if="first" class="ld-section">
       <div class="ld-section-title">显示条件</div>
       <div class="ld-field">
-        <span class="ld-field-label ld-row-between">变量为真时显示（!变量 取反） <VarPicker mode="path" @pick="setVisibleIf($event)" /></span>
-        <input class="ld-input" :value="g<string>('visibleIf') ?? ''" placeholder="例如 order.isUrgent" :disabled="ro" @change="setVisibleIf(($event.target as HTMLInputElement).value)" />
+        <span class="ld-field-label ld-row-between">条件成立时显示 <VarPicker mode="path" @pick="insertVisibleIfPath($event)" /></span>
+        <input
+          ref="visibleIfRef"
+          class="ld-input"
+          :value="g<string>('visibleIf') ?? ''"
+          placeholder="例如 order.isUrgent 或 order.status != 'cancelled'"
+          :disabled="ro"
+          data-testid="prop-visible-if"
+          @input="visibleIfDraft = ($event.target as HTMLInputElement).value"
+          @change="setVisibleIf(($event.target as HTMLInputElement).value)"
+        />
       </div>
+      <p v-if="visibleIfProblem" class="ld-hint ld-error" data-testid="visible-if-problem">{{ visibleIfProblem }}。打印时按显示处理。</p>
+      <p v-else class="ld-hint">可以比较和组合：<code>order.status != 'cancelled' &amp;&amp; order.qty &gt; 0</code>。支持 == != &gt; &gt;= &lt; &lt;=、&amp;&amp;（并且）、||（或者）、!（取反）和括号，文字加引号。</p>
       <Seg
         v-if="!inList"
         label="分页时显示"

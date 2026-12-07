@@ -72,12 +72,20 @@ func TestCondition(t *testing.T) {
 	scope := &Scope{Root: map[string]any{"yes": true, "zero": 0.0, "list": []any{}, "s": "x"}}
 	cases := map[string]bool{"yes": true, "!yes": false, "zero": false, "list": false, "s": true, "missing": false, " ! missing ": true}
 	for cond, want := range cases {
-		if got, ok := Condition(scope, cond); !ok || got != want {
+		if got, ok := Condition(scope, nil, cond); !ok || got != want {
 			t.Errorf("Condition(%q) = %v,%v want %v", cond, got, ok, want)
 		}
 	}
-	if got, ok := Condition(scope, "a > 1"); ok || !got {
-		t.Errorf("unsupported expression should be visible and not ok, got %v,%v", got, ok)
+	if got, ok := Condition(scope, nil, "s == 'x' && !zero"); !ok || !got {
+		t.Errorf("expression: got %v,%v", got, ok)
+	}
+	for _, bad := range []string{"a > ", "a = 1", "(a", "a == 1 == 1", "a b"} {
+		if got, ok := Condition(scope, nil, bad); ok || !got {
+			t.Errorf("%q: bad syntax should be visible and not ok, got %v,%v", bad, got, ok)
+		}
+		if CheckCondition(bad) == nil {
+			t.Errorf("%q: CheckCondition should fail", bad)
+		}
 	}
 }
 

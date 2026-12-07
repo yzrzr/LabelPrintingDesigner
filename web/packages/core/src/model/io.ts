@@ -1,5 +1,5 @@
 // Import (schema check + migration + id conflict repair), sample data, design-time validation.
-import { collectPaths, parsePathString } from '../expr';
+import { collectConditionPaths, collectPaths, parsePathString } from '../expr';
 import { validateSchema, type SchemaError } from '../schema';
 import { mmToDots } from '../units';
 import { deepClone, elementBounds, uniqueId } from './factory';
@@ -184,6 +184,10 @@ export function validateTemplate(t: LabelTemplate, opts: ValidateOptions = {}): 
     if (el.type === 'text' && el.props.font.size < 8 && /[\u3400-\u9fff]/.test(el.props.content))
       issues.push({ level: 'warning', code: 'small-font', message: `字号 ${el.props.font.size}pt 偏小，203 DPI 下中文笔画可能粘连`, elementId: el.id });
     if (known) {
+      for (const p of collectConditionPaths(el.visibleIf)) {
+        const n = normalizePath(p, aliases);
+        if (n && !known.has(n)) issues.push({ level: 'warning', code: 'variable-missing', message: `显示条件里的失效变量：${p}`, elementId: el.id });
+      }
       for (const s of templateStrings(el))
         for (const p of collectPaths(s)) {
           const n = normalizePath(p, aliases);
@@ -208,10 +212,7 @@ export function referencedVariables(t: LabelTemplate): string[] {
   const add = (el: LabelElement, alias?: string) => {
     for (const s of templateStrings(el))
       for (const p of collectPaths(s)) if (!p.startsWith('$') && (!alias || !p.startsWith(alias + '.'))) out.add(p);
-    if (el.visibleIf) {
-      const v = el.visibleIf.replace(/^\s*!\s*/, '').trim();
-      if (v && !v.startsWith('$')) out.add(v);
-    }
+    for (const p of collectConditionPaths(el.visibleIf)) if (!p.startsWith('$') && (!alias || !p.startsWith(alias + '.'))) out.add(p);
   };
   for (const el of t.elements) {
     add(el);

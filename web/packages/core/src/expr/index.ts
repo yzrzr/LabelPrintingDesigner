@@ -322,18 +322,335 @@ export function isTruthy(v: unknown): boolean {
   return true;
 }
 
-/** visibleIf: 1.0 supports `path` and `!path` only (expression.md §5). */
+// ---------------------------------------------------------------------------
+// visibleIf conditions (expression.md §5). go/internal/expr/condition.go is the same.
+
+type CompareOp = '==' | '!=' | '>' | '>=' | '<' | '<=';
+
+export type ConditionNode =
+  | { kind: 'literal'; value: Literal }
+  | { kind: 'path'; path: PathNode }
+  | { kind: 'pipeline'; pipeline: Pipeline; raw: string }
+  | { kind: 'not'; operand: ConditionNode }
+  | { kind: 'and' | 'or'; left: ConditionNode; right: ConditionNode }
+  | { kind: 'compare'; op: CompareOp; left: ConditionNode; right: ConditionNode };
+
+type CondToken =
+  | { kind: 'op'; text: string; at: number }
+  | { kind: 'literal'; value: Literal; at: number }
+  | { kind: 'path'; path: PathNode; at: number }
+  | { kind: 'pipeline'; pipeline: Pipeline; raw: string; at: number }
+  | { kind: 'end'; at: number };
+
+const COND_OPERATORS = ['&&', '||', '==', '!=', '>=', '<=', '>', '<', '!', '(', ')'];
+const COMPARE_OPS = new Set(['==', '!=', '>', '>=', '<', '<=']);
+const COND_NUMBER = /-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/y;
+const NUMERIC_TEXT = /^[ \t\n\r]*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[ \t\n\r]*$/;
+const condCache = new Map<string, ConditionNode | ExprError>();
+
+/** Parse a visibleIf expression. Throws ExprError on bad syntax. Empty input is not allowed. */
+export function parseCondition(src: string): ConditionNode {
+  const hit = condCache.get(src);
+  if (hit instanceof ExprError) throw hit;
+  if (hit) return hit;
+  let result: ConditionNode | ExprError;
+  try {
+    result = parseConditionUncached(src);
+  } catch (e) {
+    if (!(e instanceof ExprError)) throw e;
+    result = e;
+  }
+  if (condCache.size > 2000) condCache.clear();
+  condCache.set(src, result);
+  if (result instanceof ExprError) throw result;
+  return result;
+}
+
+/** Message for the designer when visibleIf cannot be parsed; null when it is fine or empty. */
+export function conditionProblem(src: string | undefined): string | null {
+  if (src === undefined || src.trim() === '') return null;
+  try {
+    parseCondition(src);
+    return null;
+  } catch (e) {
+    return e instanceof ExprError ? e.message : String(e);
+  }
+}
+
+/**
+ * visibleIf. Empty is true. Bad syntax shows the element and warns `feature-unsupported`.
+ * Variable lookups inside the condition never warn: a missing path is null.
+ */
 export function evalVisibleIf(expr: string | undefined, scope: EvalScope): boolean {
   if (expr === undefined || expr.trim() === '') return true;
-  const m = /^\s*(!?)\s*([$A-Za-z_][A-Za-z0-9_]*(?:\.[$A-Za-z_][A-Za-z0-9_]*|\.\d+|\[\d+\])*)\s*$/.exec(expr);
-  if (!m) {
-    scope.warn?.({ code: 'feature-unsupported', message: `visibleIf 1.0 只支持 path 与 !path：${expr}` });
+  let node: ConditionNode;
+  try {
+    node = parseCondition(expr);
+  } catch (e) {
+    scope.warn?.({ code: 'feature-unsupported', message: `visibleIf 写法不对，按显示处理：${e instanceof Error ? e.message : String(e)}` });
     return true;
   }
-  const path = parsePathString(m[2]);
-  const r = resolvePath(path.segments, scope);
-  const truthy = r === MISSING ? false : isTruthy(r);
-  return m[1] === '!' ? !truthy : truthy;
+  return isTruthy(evalCondition(node, { ...scope, warn: undefined }));
+}
+
+/** Variable paths a visibleIf reads, including those inside `{{ }}` operands. Bad syntax gives []. */
+export function collectConditionPaths(src: string | undefined): string[] {
+  if (!src || !src.trim()) return [];
+  let node: ConditionNode;
+  try {
+    node = parseCondition(src);
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  const walk = (n: ConditionNode) => {
+    if (n.kind === 'path') out.push(n.path.raw);
+    else if (n.kind === 'pipeline' && n.pipeline.operand.kind === 'path') out.push(n.pipeline.operand.raw);
+    else if (n.kind === 'not') walk(n.operand);
+    else if (n.kind === 'and' || n.kind === 'or' || n.kind === 'compare') {
+      walk(n.left);
+      walk(n.right);
+    }
+  };
+  walk(node);
+  return out;
+}
+
+function parseConditionUncached(src: string): ConditionNode {
+  const tokens = tokenizeCondition(src);
+  let i = 0;
+  const peek = () => tokens[i];
+  const isOp = (text: string) => {
+    const t = peek();
+    return t.kind === 'op' && t.text === text;
+  };
+  const fail = (msg: string): never => {
+    throw new ExprError(`${msg}（位置 ${peek().at}）`, src);
+  };
+  const or = (): ConditionNode => {
+    let left = and();
+    while (isOp('||')) {
+      i++;
+      left = { kind: 'or', left, right: and() };
+    }
+    return left;
+  };
+  const and = (): ConditionNode => {
+    let left = compare();
+    while (isOp('&&')) {
+      i++;
+      left = { kind: 'and', left, right: compare() };
+    }
+    return left;
+  };
+  const compare = (): ConditionNode => {
+    const left = unary();
+    const t = peek();
+    if (t.kind !== 'op' || !COMPARE_OPS.has(t.text)) return left;
+    i++;
+    const right = unary();
+    const n = peek();
+    if (n.kind === 'op' && COMPARE_OPS.has(n.text)) fail('比较不能连着写，请用 && 连接');
+    return { kind: 'compare', op: t.text as CompareOp, left, right };
+  };
+  const unary = (): ConditionNode => {
+    if (isOp('!')) {
+      i++;
+      return { kind: 'not', operand: unary() };
+    }
+    return primary();
+  };
+  const primary = (): ConditionNode => {
+    const t = peek();
+    switch (t.kind) {
+      case 'literal':
+        i++;
+        return { kind: 'literal', value: t.value };
+      case 'path':
+        i++;
+        return { kind: 'path', path: t.path };
+      case 'pipeline':
+        i++;
+        return { kind: 'pipeline', pipeline: t.pipeline, raw: t.raw };
+      case 'end':
+        return fail('表达式不完整');
+      case 'op':
+        if (t.text !== '(') return fail(`这里不能是 “${t.text}”`);
+        i++;
+        {
+          const inner = or();
+          if (!isOp(')')) fail('缺少 “)”');
+          i++;
+          return inner;
+        }
+    }
+  };
+  const node = or();
+  if (peek().kind !== 'end') fail('多出了内容，条件之间请用 && 或 || 连接');
+  return node;
+}
+
+function tokenizeCondition(src: string): CondToken[] {
+  const out: CondToken[] = [];
+  let i = 0;
+  const fail = (msg: string, at: number): never => {
+    throw new ExprError(`${msg}（位置 ${at}）`, src);
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
+      i++;
+      continue;
+    }
+    const at = i;
+    if (src.startsWith('{{', i)) {
+      const { pipeline, end } = parsePipeline(src, i + 2);
+      out.push({ kind: 'pipeline', pipeline, raw: src.slice(i, end), at });
+      i = end;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      let text = '';
+      let j = i + 1;
+      for (;;) {
+        if (j >= src.length) fail('字符串未结束', at);
+        const ch = src[j];
+        if (ch === '\\' && (src[j + 1] === "'" || src[j + 1] === '"' || src[j + 1] === '\\')) {
+          text += src[j + 1];
+          j += 2;
+          continue;
+        }
+        if (ch === c) break;
+        text += ch;
+        j++;
+      }
+      out.push({ kind: 'literal', value: text, at });
+      i = j + 1;
+      continue;
+    }
+    const op = COND_OPERATORS.find((o) => src.startsWith(o, i));
+    if (op) {
+      out.push({ kind: 'op', text: op, at });
+      i += op.length;
+      continue;
+    }
+    COND_NUMBER.lastIndex = i;
+    const num = COND_NUMBER.exec(src);
+    if (num) {
+      const next = src[i + num[0].length] ?? '';
+      if (/[A-Za-z0-9_$.]/.test(next)) fail(`无效的数字 “${num[0]}${next}”`, at);
+      out.push({ kind: 'literal', value: Number(num[0]), at });
+      i += num[0].length;
+      continue;
+    }
+    if (/[$A-Za-z_]/.test(c)) {
+      const word = /^[$A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i))![0];
+      const next = src[i + word.length] ?? '';
+      if ((word === 'true' || word === 'false' || word === 'null') && next !== '.' && next !== '[') {
+        out.push({ kind: 'literal', value: word === 'true' ? true : word === 'false' ? false : null, at });
+        i += word.length;
+        continue;
+      }
+      const lx = new Lexer(src, i);
+      const path = parsePath(lx);
+      out.push({ kind: 'path', path, at });
+      i = lx.pos;
+      continue;
+    }
+    if (c === '=') fail('判断相等请写 ==', at);
+    if (c === '&' || c === '|') fail('并且写 &&，或者写 ||', at);
+    fail(`意外的字符 “${String.fromCodePoint(src.codePointAt(i)!)}”`, at);
+  }
+  out.push({ kind: 'end', at: src.length });
+  return out;
+}
+
+function evalCondition(node: ConditionNode, scope: EvalScope): unknown {
+  switch (node.kind) {
+    case 'literal':
+      return node.value;
+    case 'path': {
+      const r = resolvePath(node.path.segments, scope);
+      return r === MISSING ? null : r;
+    }
+    case 'pipeline':
+      return evalPipeline(node.pipeline, scope, node.raw);
+    case 'not':
+      return !isTruthy(evalCondition(node.operand, scope));
+    case 'and':
+      return isTruthy(evalCondition(node.left, scope)) && isTruthy(evalCondition(node.right, scope));
+    case 'or':
+      return isTruthy(evalCondition(node.left, scope)) || isTruthy(evalCondition(node.right, scope));
+    case 'compare':
+      return compareValues(node.op, evalCondition(node.left, scope), evalCondition(node.right, scope));
+  }
+}
+
+/**
+ * Comparison rules (expression.md §5):
+ * - A boolean on either side: compare truthiness, so `x == false` is `!x`.
+ * - null / missing on either side: equal only when both are; ordering is false.
+ * - == / != with a number on either side: the other side must be a number or a numeric string; else unequal.
+ *   Two strings compare exactly.
+ * - > >= < <=: numeric when both sides are numbers or numeric strings; code point order when both are strings; else false.
+ */
+function compareValues(op: CompareOp, a: unknown, b: unknown): boolean {
+  if (op === '==' || op === '!=') {
+    const eq = looseEqual(a, b);
+    return op === '==' ? eq : !eq;
+  }
+  const o = ordering(a, b);
+  if (o === null) return false;
+  if (op === '>') return o > 0;
+  if (op === '>=') return o >= 0;
+  if (op === '<') return o < 0;
+  return o <= 0;
+}
+
+function looseEqual(a: unknown, b: unknown): boolean {
+  if (typeof a === 'boolean' || typeof b === 'boolean') return isTruthy(a) === isTruthy(b);
+  const an = a === null || a === undefined;
+  const bn = b === null || b === undefined;
+  if (an || bn) return an && bn;
+  if (typeof a === 'number' || typeof b === 'number') {
+    const x = condNumber(a);
+    const y = condNumber(b);
+    return x !== null && y !== null && x === y;
+  }
+  return typeof a === 'string' && typeof b === 'string' && a === b;
+}
+
+function ordering(a: unknown, b: unknown): number | null {
+  const x = condNumber(a);
+  const y = condNumber(b);
+  if (x !== null && y !== null) return x === y ? 0 : x < y ? -1 : 1;
+  if (typeof a === 'string' && typeof b === 'string') return compareCodePoints(a, b);
+  return null;
+}
+
+function condNumber(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string' && NUMERIC_TEXT.test(v)) {
+    const n = Number(v.trim());
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+/** Code point order, the same as Go's byte-wise comparison of UTF-8 strings. */
+function compareCodePoints(a: string, b: string): number {
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const x = a.codePointAt(i)!;
+    const y = b.codePointAt(j)!;
+    if (x !== y) return x < y ? -1 : 1;
+    i += x > 0xffff ? 2 : 1;
+    j += y > 0xffff ? 2 : 1;
+  }
+  if (i < a.length) return 1;
+  if (j < b.length) return -1;
+  return 0;
 }
 
 /** Collect variable paths referenced by a template string (for validation / requiredVariables). */

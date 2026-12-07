@@ -28,6 +28,7 @@ type exprCase struct {
 	Copies   int             `json:"copies"`
 	Items    json.RawMessage `json:"items"`
 	Error    string          `json:"error"`
+	Visible  *bool           `json:"visible"`
 	Warnings []string        `json:"warnings"`
 }
 
@@ -57,6 +58,23 @@ func TestExprCases(t *testing.T) {
 				kind = "expr"
 			}
 			switch kind {
+			case "visibleIf":
+				var data any
+				if err := json.Unmarshal(c.Data, &data); err != nil {
+					t.Fatal(err)
+				}
+				scope := &expr.Scope{Root: data, Vars: map[string]any{"$now": "2026-10-21T10:00:00+08:00"}}
+				got, ok := expr.Condition(scope, &expr.Env{Location: loc}, c.Template)
+				warnings := []string{}
+				if !ok {
+					warnings = append(warnings, "feature-unsupported")
+				}
+				if c.Visible == nil || got != *c.Visible {
+					t.Errorf("visible %v, want %v", got, c.Visible)
+				}
+				if !reflect.DeepEqual(warnings, c.Warnings) {
+					t.Errorf("warnings %v, want %v", warnings, c.Warnings)
+				}
 			case "expr":
 				var data any
 				if len(c.Data) > 0 {

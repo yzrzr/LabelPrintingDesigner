@@ -323,29 +323,6 @@ func Truthy(v any) bool {
 	return true
 }
 
-// Condition evaluates a P0 visibleIf: "path" or "!path". ok is false when the
-// expression uses syntax outside the P0 subset.
-func Condition(scope *Scope, cond string) (visible bool, ok bool) {
-	c := strings.TrimSpace(cond)
-	if c == "" {
-		return true, true
-	}
-	neg := false
-	if strings.HasPrefix(c, "!") {
-		neg = true
-		c = strings.TrimSpace(c[1:])
-	}
-	v, _, err := Lookup(scope, c)
-	if err != nil {
-		return true, false
-	}
-	t := Truthy(v)
-	if neg {
-		t = !t
-	}
-	return t, true
-}
-
 // ToString converts a value to its template string form.
 func ToString(v any, env *Env) string {
 	switch c := v.(type) {

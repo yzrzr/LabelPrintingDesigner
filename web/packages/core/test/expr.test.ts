@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evalVisibleIf, ExprError, formatFixed, numberToString, parseTemplate, renderTemplate, type Warning } from '../src';
+import { collectConditionPaths, conditionProblem, evalVisibleIf, ExprError, formatFixed, numberToString, parseTemplate, renderTemplate, type Warning } from '../src';
 
 const data = {
   order: { orderNo: 'SO202610210001', totalAmount: 1234.5, isUrgent: true, createdAt: '2026-10-21T09:30:05+08:00', receiver: { phone: '13812345678', name: '张三' } },
@@ -89,9 +89,24 @@ describe('visibleIf (expression.md §5)', () => {
     expect(v('missing.path')).toBe(false);
     expect(v('! missing')).toBe(true);
   });
-  it('unsupported expressions show and warn', () => {
+  it('comparisons and logic', () => {
     const ws: Warning[] = [];
-    expect(v('order.totalAmount > 100', ws)).toBe(true);
+    expect(v('order.isUrgent && zero == 0', ws)).toBe(true);
+    expect(v('!order.isUrgent || missing != null', ws)).toBe(false);
+    expect(ws).toEqual([]);
+  });
+  it('bad syntax shows and warns', () => {
+    const ws: Warning[] = [];
+    expect(v('order.isUrgent = 1', ws)).toBe(true);
     expect(ws[0].code).toBe('feature-unsupported');
+    expect(ws[0].message).toContain('==');
+  });
+  it('conditionProblem and collectConditionPaths', () => {
+    expect(conditionProblem('')).toBeNull();
+    expect(conditionProblem("a.b != 'x' && (c > 1 || !d)")).toBeNull();
+    expect(conditionProblem('a &')).toContain('&&');
+    expect(conditionProblem('(a')).toContain(')');
+    expect(collectConditionPaths("order.a == 'x' && {{order.b | upper}} != '' || !$index")).toEqual(['order.a', 'order.b', '$index']);
+    expect(collectConditionPaths('a =')).toEqual([]);
   });
 });

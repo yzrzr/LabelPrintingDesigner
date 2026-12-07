@@ -1,6 +1,6 @@
 # 模板字符串与过滤器规范 v1.0（P0 子集）
 
-> 设计器（TS）与 Go 各实现一份，均为自研受限解析器，不使用 `eval` / `new Function`。完整表达式（四则运算、比较、三元、聚合）为 P1。
+> 设计器（TS）与 Go 各实现一份，均为自研受限解析器，不使用 `eval` / `new Function`。条件显示支持比较与 `&&` / `||` / `!`（§5）；四则运算、三元、聚合为 P1。
 
 ## 1. 模板字符串
 
@@ -58,10 +58,41 @@ literal  := 'single quoted' | "double quoted" | number | true | false | null
 - `pad`：`length` 夹到 `[0, 1000]`，超出告警 `filter-input`。填充字符为空时用 `0`；多于一个码点时只用第一个码点。用一次重复补齐，结果的码点数不超过 `length`。
 - `mask`：`keepStart`、`keepEnd` 先按上面的规则取值，再各自夹到 `[0, 码点数]`（负数变成 0，不 panic）。`char` 为空时用 `*`，多于一个码点时只用第一个。
 
-## 5. 条件显示 visibleIf（P0）
+## 5. 条件显示 visibleIf
 
-- 1.0 只支持 `path` 与 `!path`（可有空白）。真值规则：false、0、空串、null、缺失、空数组为假，其余为真。
-- 其他写法渲染端按「显示」处理并给出 `feature-unsupported` 告警（完整表达式为 P1）。
+`visibleIf` 是一个条件表达式，**不用** `{{ }}` 包起来；空串或只有空白时显示。
+
+```
+cond     := or
+or       := and ( '||' and )*
+and      := compare ( '&&' compare )*
+compare  := unary ( cmpop unary )?
+unary    := '!' unary | primary
+primary  := '(' cond ')' | path | literal | '{{' pipeline '}}'
+cmpop    := '==' | '!=' | '>' | '>=' | '<' | '<='
+literal  := 'single quoted' | "double quoted" | number | true | false | null
+number   := '-'? ( digits ( '.' digits )? | '.' digits ) ( [eE] [+-]? digits )?
+```
+- `path` 与 §2 相同。`{{ pipeline }}` 与 §2 相同，可以带过滤器，例如 `{{order.status | upper}} == 'PAID'`。
+- 字符串字面量内 `\'`、`\"`、`\\` 是转义。数字后面不能紧跟字母、数字、`_`、`$` 或 `.`。空白（空格、制表、换行）可出现在记号之间。
+- 优先级从高到低：`!`、比较、`&&`、`||`。比较不结合：`a == b == c` 是语法错误。`!a == b` 是 `(!a) == b`。
+- `&&`、`||`、`!` 的结果是布尔；单独的值按真值规则：false、0、空串、null、缺失、空数组为假，其余为真。
+
+### 取值
+- 路径不存在时值为 null，**不**告警 `variable-missing`；`{{ }}` 里的路径与过滤器也不告警（条件不产生告警，语法错误除外）。
+- 作用域与 §3 相同（列表行别名 → 系统变量 → 数据根）。`{{ }}` 里的 `date` 过滤器用渲染时区。
+
+### 比较
+1. 有一边是布尔：两边都按真值规则转成布尔再比。`order.vip == false` 等于 `!order.vip`。
+2. 否则有一边是 null（含缺失）：`==` 只在两边都是 null 时成立；`>`、`>=`、`<`、`<=` 不成立。空串不等于 null。
+3. `==`、`!=`：有一边是数字时，另一边须是数字或**数字串**，按数值比，否则不相等；两边都是字符串时逐码点比较，区分大小写；其他组合（对象、数组）不相等。
+4. `>`、`>=`、`<`、`<=`：两边都是数字或数字串时按数值比；两边都是字符串时按 Unicode 码点字典序比（`order.date >= '2026-12-01'`）；其他组合不成立。
+- 数字串：整段匹配 `^[ \t\n\r]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r]*$` 且值有限，例如 `"18.50"`、`"007"`。
+- 两个数字串用 `==` 比较时仍按字符串比：`'18.50' == '18.5'` 不成立。
+
+### 错误
+- 语法错误（例如把 `==` 写成 `=`、括号不配对、未知过滤器、`{{` 没有配对的 `}}`）：渲染端按「显示」处理并告警 `feature-unsupported`。设计器在输入框下提示错误位置。
+- 1.0 的 `path`、`!path` 写法含义不变。
 
 ## 6. 份数
 
@@ -82,3 +113,4 @@ literal  := 'single quoted' | "double quoted" | number | true | false | null
 | `expr` | `template` 在 `data` 上求值，`$now` 固定为 `2026-10-21T10:00:00+08:00`，时区 `Asia/Shanghai` |
 | `copies` | `input` 是 `dataBinding.copies` 的插值结果。成功时 `copies` 是解析后的份数（尚未乘 `printProfile.copies` 与记录数）。超限时没有页，`error` 为 `limit-labels` |
 | `perItem` | `template` 对 `items` 逐条求值，`outputs` 是每条的结果 |
+| `visibleIf` | `template` 是 visibleIf 条件，在 `data` 上求值，`visible` 是结果。语法错误时 `visible` 为 true，`warnings` 为 `["feature-unsupported"]` |

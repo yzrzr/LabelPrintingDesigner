@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { createTemplate, FontRegistry, renderLabel, renderLabelSync, renderTemplate, type LabelTemplate, type Warning } from '../src';
+import { createTemplate, evalVisibleIf, FontRegistry, renderLabel, renderLabelSync, renderTemplate, type LabelTemplate, type Warning } from '../src';
 import { FIXTURES, fixtureNames, fonts, images } from './helpers';
 
 const NOW = '2026-10-21T10:00:00+08:00';
@@ -75,6 +75,7 @@ describe('expression cases (spec/fixtures/expr-cases.json)', () => {
       error?: string;
       items?: unknown;
       outputs?: string[];
+      visible?: boolean;
       warnings: string[];
     }>;
   };
@@ -83,6 +84,11 @@ describe('expression cases (spec/fixtures/expr-cases.json)', () => {
     it(c.name, async () => {
       const warnings: string[] = [];
       const warn = (w: Warning) => warnings.push(w.code);
+      if (c.kind === 'visibleIf') {
+        expect(evalVisibleIf(c.template, { data: c.data ?? {}, system: { $now: NOW }, tzOffsetMinutes: TZ, warn })).toBe(c.visible);
+        expect(warnings).toEqual(c.warnings);
+        return;
+      }
       if (c.kind === 'copies') {
         const t = createTemplate({ width: 20, height: 15 });
         t.dataBinding = { copies: c.input ?? '' };
