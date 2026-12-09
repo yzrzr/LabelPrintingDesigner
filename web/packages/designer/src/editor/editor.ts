@@ -205,6 +205,28 @@ function walkElements(els: LabelElement[], fn: (el: LabelElement) => void) {
   }
 }
 
+/**
+ * Keep only assets an image `src` can reach. `asset:<id>` keeps that id. A source with
+ * `{{…}}` whose literal part starts with `asset:` (`asset:tag_{{kind}}`) keeps every id with
+ * that prefix. A pure variable (`{{sku.image}}`) is not treated as an asset reference.
+ */
+function referencedAssets(t: LabelTemplate): NonNullable<LabelTemplate['assets']> | undefined {
+  if (!t.assets) return t.assets;
+  const exact = new Set<string>();
+  const prefixes: string[] = [];
+  walkElements(t.elements, (el) => {
+    if (el.type !== 'image') return;
+    const src = el.props.src.trim();
+    if (!src.startsWith('asset:')) return;
+    const at = src.indexOf('{{');
+    if (at < 0) exact.add(src.slice(6));
+    else prefixes.push(src.slice(6, at));
+  });
+  const out: NonNullable<LabelTemplate['assets']> = {};
+  for (const [k, v] of Object.entries(t.assets)) if (exact.has(k) || prefixes.some((p) => k.startsWith(p))) out[k] = v;
+  return out;
+}
+
 /** Set a nested field. `path` is relative to the element. Missing objects along the path are created. */
 function applyProp(el: LabelElement, path: (string | number)[], value: unknown) {
   if (!path.length) return;
@@ -1529,9 +1551,14 @@ export class Editor {
     return out;
   }
 
-  /** Template prepared for saving/export: timestamps, required variables, font fingerprints. */
+  /**
+   * Template prepared for saving/export: timestamps, required variables, font fingerprints,
+   * and only the assets an image still references. The live template keeps every asset so undo works.
+   */
   exportTemplate(): LabelTemplate {
     const t = deepClone(this.template.value);
+    const assets = referencedAssets(t);
+    if (assets) t.assets = assets;
     t.meta = { ...(t.meta ?? {}), updatedAt: toRfc3339(this.now(), 0).replace('+00:00', 'Z'), generator: GENERATOR, requiredVariables: referencedVariables(t) };
     if (this.variables.value.length) t.variableSchema = deepClone(this.variables.value);
     const used = this.usedFontRefs(t);

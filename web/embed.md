@@ -193,6 +193,8 @@ cd examples/host-backend && go run . -addr 127.0.0.1:8090 -data ./data
 
 用户点工具栏「保存」或按 Ctrl+S 时发出 `save`。`template` 是整份模板 JSON。导出时会把模板里实际引用的路径写进 `meta.requiredVariables`；宿主传过变量时，还会带上 `variableSchema` 快照。
 
+`assets` 只保留图片还在引用的资源。删掉或换掉内嵌图片后，旧的 `asset:` 数据不会再出现在 `save`、`getTemplate()`、`exportTemplate()` 和测试包里，宿主可以直接把 `template` 整份写进数据库。判定规则：`src` 为 `asset:<id>` 时保留这个 id；`src` 以 `asset:` 开头并带插值（如 `asset:tag_{{item.kind}}`）时，保留 id 以 `{{` 前那段开头的所有资源；纯变量（如 `{{sku.image}}`）不算引用，数据里返回 `asset:<id>` 指向的资源会被清掉。编辑中的模板不清理，撤销删除后图片还在；`change` 事件给的是编辑中的模板，资源也没有清理。
+
 ### Web Component
 
 监听必须加在元素自己身上。失败放进交给 `waitUntil` 的 Promise。`host-demo` 的写法（[`main.js`](apps/host-demo/main.js)）是：`PUT` 当前模板，HTTP 失败时在页面日志里记一笔并 `return false`。

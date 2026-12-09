@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { importTemplate, validateSchema, type LabelTemplate, type ListElement, type TextElement, type VariableField } from '@labelkit/core';
+import { createElement, importTemplate, validateSchema, type LabelTemplate, type ListElement, type TextElement, type VariableField } from '@labelkit/core';
 import { readImageAsset } from '../src/editor/browser';
 import { Editor, EXT_KEY } from '../src/editor/editor';
 import { flattenVariables } from '../src/editor/variables';
@@ -562,6 +562,43 @@ describe('import / export', () => {
       d.dataBinding = { ...d.dataBinding, copies: '2' };
     });
     expect(ed.renderVersion.value).toBe(v3 + 1);
+  });
+
+  it('drops unreferenced assets from the save payload and the export, but keeps them in the live template', async () => {
+    const png = (n: string) => ({ type: 'image' as const, mime: 'image/png', data: `data:image/png;base64,${n}` });
+    const ed = editor();
+    const top = ed.addElement('image')!;
+    const list = ed.addElement('list') as ListElement;
+    const gone = ed.addElement('image')!;
+    ed.edit((d) => {
+      d.assets = { top: png('AA'), inList: png('BB'), gone: png('CC'), stale: png('DD'), tag_a: png('EE'), tag_b: png('FF') };
+      for (const el of d.elements) {
+        if (el.id === top.id && el.type === 'image') el.props.src = 'asset:top';
+        if (el.id === gone.id && el.type === 'image') el.props.src = 'asset:gone';
+        if (el.id === list.id && el.type === 'list') {
+          const child = createElement('image', { x: 0, y: 0 }, new Set(['x']));
+          if (child.type === 'image') child.props.src = 'asset:inList';
+          const tagged = createElement('image', { x: 0, y: 0 }, new Set(['x', 'y']));
+          if (tagged.type === 'image') tagged.props.src = 'asset:tag_{{item.kind}}';
+          el.props.row.elements.push(child, tagged);
+        }
+      }
+    });
+    ed.removeElements([gone.id]);
+
+    let saved: LabelTemplate | undefined;
+    ed.events.on('save', ({ template }) => {
+      saved = template;
+      return true;
+    });
+    expect(await ed.save()).toBe(true);
+    expect(Object.keys(saved!.assets ?? {}).sort()).toEqual(['inList', 'tag_a', 'tag_b', 'top']);
+    expect(Object.keys(ed.exportTemplate().assets ?? {}).sort()).toEqual(['inList', 'tag_a', 'tag_b', 'top']);
+    expect(validateSchema(saved!)).toEqual([]);
+
+    expect(Object.keys(ed.template.value.assets ?? {})).toContain('gone');
+    ed.undo();
+    expect(ed.exportTemplate().assets?.gone).toEqual(png('CC'));
   });
 
   it('awaits save handlers and keeps the template dirty when one rejects the save', async () => {
