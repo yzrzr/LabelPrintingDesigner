@@ -1,4 +1,4 @@
-import { ExprError, hasInterpolation, type LabelElement } from '@labelkit/core';
+import { childElementLists, ExprError, hasInterpolation, type LabelElement } from '@labelkit/core';
 
 /** Host switches for who may assign an image source. Omitted or `true` keeps the source. */
 export interface ImageSourceOptions {
@@ -78,6 +78,8 @@ export function withoutDisallowedImageSources(
           const sec = el.props[key];
           if (sec) sec.elements = visit(sec.elements);
         }
+      } else if (el.type === 'stack') {
+        el.props.elements = visit(el.props.elements);
       }
       out.push(el);
     }
@@ -93,12 +95,7 @@ function eachImage(el: unknown, fn: (id: string, src: string) => void) {
     if (typeof node.props?.src === 'string') fn(node.id, node.props.src);
     return;
   }
-  if (node.type !== 'list') return;
-  for (const key of LIST_SECTIONS) {
-    const children = node.props[key]?.elements;
-    if (!children) continue;
-    for (const child of children) eachImage(child, fn);
-  }
+  for (const children of childElementLists(node)) for (const child of children) eachImage(child, fn);
 }
 
 /**

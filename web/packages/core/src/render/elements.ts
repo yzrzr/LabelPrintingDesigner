@@ -3,7 +3,7 @@ import { BarcodeError, elementDots, encodeLinear } from '../barcode/linear';
 import { encodeQr } from '../barcode/qr';
 import { ExprError, renderTemplate, type EvalScope, type Warning } from '../expr';
 import type { FontRegistry, GlyphCommand, ResolvedFace } from '../font/registry';
-import { layoutText, Measurer, type TextLayout } from '../layout/text';
+import { layoutText, Measurer, type TextLayout, type TextLayoutInput } from '../layout/text';
 import type {
   Rotation,
   BarcodeElement,
@@ -96,6 +96,8 @@ export interface ElementResult {
   error?: string;
   /** Image still loading (designer re-renders when it arrives). */
   pending?: boolean;
+  /** Element `error` / `pending` belong to when it is not the rendered top-level element (stack children). */
+  elementId?: string;
 }
 
 export interface Box {
@@ -119,13 +121,18 @@ function bind(src: string | undefined, ctx: RenderContext): string {
   return renderTemplate(src ?? '', ctx.scope);
 }
 
-export function renderElement(el: LabelElement, origin: { x: number; y: number }, ctx: RenderContext): ElementResult {
+/**
+ * Render one leaf element (not list / stack: those return nothing here). `box` replaces the element box
+ * of a text element (a stack child cut or grown to its laid-out height, layout-rules §8A.7); other types
+ * ignore it.
+ */
+export function renderElement(el: LabelElement, origin: { x: number; y: number }, ctx: RenderContext, box?: Box): ElementResult {
   const warn = (w: Warning) => ctx.warn({ ...w, elementId: w.elementId ?? el.id });
   const local: RenderContext = { ...ctx, warn, scope: { ...ctx.scope, warn } };
   try {
     switch (el.type) {
       case 'text':
-        return renderText(el, origin, local);
+        return renderText(el, origin, local, box);
       case 'barcode':
         return renderBarcode(el, origin, local);
       case 'qrcode':
@@ -176,8 +183,12 @@ export interface TextBoxSpec {
   strikethrough?: boolean;
 }
 
-/** Warn when the face used differs from the fingerprint recorded in `template.fonts` (FT-05, Go `font-fingerprint-mismatch`). */
-function checkFingerprint(r: ResolvedFace, ctx: RenderContext) {
+/**
+ * Warn when the face used differs from the fingerprint recorded in `template.fonts` (FT-05, Go
+ * `font-fingerprint-mismatch`). Once per face per render (`ctx.fontChecked`), on the element being laid out
+ * or measured (stack, `textGrowHeight`) when the face is first resolved.
+ */
+export function checkFingerprint(r: ResolvedFace, ctx: RenderContext) {
   const sha = r.face.sha256;
   if (!sha) return;
   if (ctx.fontChecked) {
@@ -192,29 +203,30 @@ function checkFingerprint(r: ResolvedFace, ctx: RenderContext) {
   }
 }
 
+/** The `layoutText` input for a text box spec (also what a stack measures, `textGrowHeight`). */
+export function textLayoutInput(spec: TextBoxSpec, ctx: RenderContext): TextLayoutInput {
+  return {
+    text: spec.text,
+    family: spec.font.family || ctx.fonts.defaultFamily,
+    sizePt: spec.font.size,
+    weight: spec.font.weight,
+    italic: spec.font.italic,
+    w: spec.w,
+    h: spec.h,
+    dpi: ctx.dpi,
+    paddingDots: mmToDots(spec.padding ?? 0, ctx.dpi),
+    letterSpacingMm: spec.letterSpacing,
+    lineHeight: spec.lineHeight,
+    align: spec.align,
+    vAlign: spec.vAlign,
+    overflow: spec.overflow,
+    minFontSize: spec.minFontSize,
+    maxLines: spec.maxLines,
+  };
+}
+
 export function layoutTextBox(spec: TextBoxSpec, ctx: RenderContext): TextLayout | null {
-  const layout = layoutText(
-    {
-      text: spec.text,
-      family: spec.font.family || ctx.fonts.defaultFamily,
-      sizePt: spec.font.size,
-      weight: spec.font.weight,
-      italic: spec.font.italic,
-      w: spec.w,
-      h: spec.h,
-      dpi: ctx.dpi,
-      paddingDots: mmToDots(spec.padding ?? 0, ctx.dpi),
-      letterSpacingMm: spec.letterSpacing,
-      lineHeight: spec.lineHeight,
-      align: spec.align,
-      vAlign: spec.vAlign,
-      overflow: spec.overflow,
-      minFontSize: spec.minFontSize,
-      maxLines: spec.maxLines,
-    },
-    ctx.fonts,
-    ctx.warn,
-  );
+  const layout = layoutText(textLayoutInput(spec, ctx), ctx.fonts, ctx.warn);
   if (layout) checkFingerprint(layout.primary, ctx);
   return layout;
 }
@@ -395,9 +407,9 @@ function textOp(
   };
 }
 
-function renderText(el: TextElement, origin: { x: number; y: number }, ctx: RenderContext): ElementResult {
+function renderText(el: TextElement, origin: { x: number; y: number }, ctx: RenderContext, laidOut?: Box): ElementResult {
   const p = el.props;
-  const box = elementBox(el, origin, ctx.dpi);
+  const box = laidOut ?? elementBox(el, origin, ctx.dpi);
   const text = bind(p.content, ctx);
   const layout = layoutTextBox({ ...p, text, w: box.w, h: box.h }, ctx);
   if (!layout) return { mask: null, ops: [], error: '没有可用字体' };

@@ -5,8 +5,10 @@ import { useEditor } from '../context';
 import Icon from '../Icon.vue';
 
 const ed = useEditor();
-const ICONS: Record<ElementType, string> = { text: 'text', image: 'image', barcode: 'barcode', qrcode: 'qrcode', line: 'line', rect: 'rect', list: 'list' };
-const HINTS: Record<ElementType, string> = {
+// 纵向排列通过“组成”创建，不在插入面板里提供。
+type PanelType = Exclude<ElementType, 'stack'>;
+const ICONS: Record<PanelType, string> = { text: 'text', image: 'image', barcode: 'barcode', qrcode: 'qrcode', line: 'line', rect: 'rect', list: 'list' };
+const HINTS: Record<PanelType, string> = {
   text: '固定文字或 {{变量}}',
   image: 'Logo、图标，自动二值化',
   barcode: 'Code128 / EAN / Code39',
@@ -15,8 +17,8 @@ const HINTS: Record<ElementType, string> = {
   rect: '边框、色块',
   list: '订单明细等循环区域',
 };
-const types = computed<ElementType[]>(() => {
-  const all: ElementType[] = ['text', 'barcode', 'qrcode', 'image', 'line', 'rect', 'list'];
+const types = computed<PanelType[]>(() => {
+  const all: PanelType[] = ['text', 'barcode', 'qrcode', 'image', 'line', 'rect', 'list'];
   const allowed = ed.options.features?.elements;
   return all.filter((t) => (!allowed || allowed.includes(t)) && !(t === 'list' && ed.scope.value));
 });

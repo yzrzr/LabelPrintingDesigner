@@ -1,6 +1,6 @@
 import type { ElementType, LabelElement, LabelTemplate, ListElement } from './types';
 
-export const SCHEMA_VERSION = '1.0';
+export const SCHEMA_VERSION = '1.1';
 export const SCHEMA_URL = 'https://labelkit.internal/schemas/label-template/1.0.json';
 export const GENERATOR = 'label-designer@0.1.0';
 export const DEFAULT_FAMILY = 'SourceHanSansSC';
@@ -93,22 +93,36 @@ export function uniqueId(base: string, taken: Set<string>): string {
 export function collectIds(elements: LabelElement[], out = new Set<string>()): Set<string> {
   for (const el of elements) {
     out.add(el.id);
-    if (el.type === 'list') {
-      for (const sec of [el.props.header, el.props.row, el.props.footer]) collectIds(sec?.elements ?? [], out);
-    }
+    for (const list of childElementLists(el)) collectIds(list, out);
   }
   return out;
+}
+
+/** Child element lists of a container (list header/row/footer, stack elements); [] for leaf elements. */
+export function childElementLists(el: LabelElement): LabelElement[][] {
+  if (el.type === 'list') {
+    return [el.props.header, el.props.row, el.props.footer].filter((s) => !!s).map((s) => s!.elements ?? []);
+  }
+  if (el.type === 'stack') return [el.props.elements ?? []];
+  return [];
+}
+
+function hasStack(elements: LabelElement[]): boolean {
+  return elements.some((el) => el.type === 'stack' || childElementLists(el).some(hasStack));
+}
+
+/** Templates containing a stack need schemaVersion >= 1.1. */
+export function ensureSchemaVersion(t: LabelTemplate): void {
+  const m = /^(\d+)\.(\d+)$/.exec(t.schemaVersion ?? '');
+  if (m && Number(m[2]) >= 1) return;
+  if (hasStack(t.elements ?? [])) t.schemaVersion = '1.1';
 }
 
 /** Rewrite `el.id` and every nested list-child id so the whole tree is unique in `taken`. */
 export function assignUniqueIds(el: LabelElement, taken: Set<string>): void {
   el.id = uniqueId(el.id, taken);
   taken.add(el.id);
-  if (el.type === 'list') {
-    for (const sec of [el.props.header, el.props.row, el.props.footer]) {
-      for (const child of sec?.elements ?? []) assignUniqueIds(child, taken);
-    }
-  }
+  for (const list of childElementLists(el)) for (const child of list) assignUniqueIds(child, taken);
 }
 
 const TYPE_PREFIX: Record<ElementType, string> = {
@@ -119,6 +133,7 @@ const TYPE_PREFIX: Record<ElementType, string> = {
   line: 'line',
   rect: 'rect',
   list: 'list',
+  stack: 'stack',
 };
 
 export const ELEMENT_LABELS: Record<ElementType, string> = {
@@ -129,6 +144,7 @@ export const ELEMENT_LABELS: Record<ElementType, string> = {
   line: '线条',
   rect: '矩形',
   list: '列表',
+  stack: '纵向排列',
 };
 
 export function createElement(type: ElementType, at: { x: number; y: number }, taken: Set<string>, family = DEFAULT_FAMILY): LabelElement {
@@ -153,6 +169,8 @@ export function createElement(type: ElementType, at: { x: number; y: number }, t
       return { ...base, type, width: 30, height: 0, props: { x2: 30, y2: 0, thickness: 0.25, style: 'solid' } };
     case 'rect':
       return { ...base, type, width: 20, height: 10, props: { borderWidth: 0.25, fill: 'none', radius: 0 } };
+    case 'stack':
+      return { ...base, type, width: 30, height: 20, props: { elements: [] } };
     case 'list': {
       const el: ListElement = {
         ...base,

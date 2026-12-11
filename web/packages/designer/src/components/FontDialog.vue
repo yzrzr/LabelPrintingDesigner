@@ -45,11 +45,17 @@ function kindLabel(p: FontProblem) {
   return p.kind === 'missing' ? '缺失（已回退）' : p.kind === 'fingerprint' ? '指纹不一致' : '加载失败';
 }
 
+/** Select the affected top-level elements; with none, enter the stack of the first affected child and select its affected children. */
 function selectElements(ids: string[]) {
   const top = new Set(ed.template.value.elements.map((e) => e.id));
   const sel = ids.filter((id) => top.has(id));
-  if (ed.scope.value) ed.exitList();
-  if (sel.length) ed.setSelection(sel);
+  if (sel.length) {
+    if (ed.scope.value) ed.exitScope();
+    ed.setSelection(sel);
+  } else if (ids.some((id) => ed.focusElement(id))) {
+    const here = new Set(ed.container.value.elements.map((e) => e.id));
+    ed.setSelection(ids.filter((id) => here.has(id)));
+  } else if (ed.scope.value) ed.exitScope();
   ed.ui.fontsOpen = false;
 }
 

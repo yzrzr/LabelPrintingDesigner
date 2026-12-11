@@ -8,7 +8,7 @@
   "properties": {
     "$schema": { "type": "string" },
     "schemaVersion": {
-      "description": "主.次。1.0 读取方忽略未知属性并原样保留，但元素 type 等 enum 必须是本版列出的值，未知枚举拒绝整份模板（不能跳过）。主版本更高时必须报错。",
+      "description": "主.次。1.0 读取方忽略未知属性并原样保留，但元素 type 等 enum 必须是本版列出的值，未知枚举拒绝整份模板（不能跳过）。1.1：新增 stack（纵向排列）元素。主版本更高时必须报错。",
       "type": "string",
       "pattern": "^1\\.[0-9]+$"
     },
@@ -246,7 +246,7 @@
       "required": ["id", "type", "x", "y", "width", "height"],
       "properties": {
         "id": { "$ref": "#/$defs/identifier", "description": "稳定 ID，模板内唯一（列表内子元素在所属区域内唯一）。" },
-        "type": { "enum": ["text", "image", "barcode", "qrcode", "line", "rect", "list"] },
+        "type": { "enum": ["text", "image", "barcode", "qrcode", "line", "rect", "list", "stack"] },
         "name": { "type": "string", "maxLength": 128 },
         "x": { "$ref": "#/$defs/mm" },
         "y": { "$ref": "#/$defs/mm" },
@@ -274,7 +274,15 @@
       "allOf": [
         { "$ref": "#/$defs/elementCommon" },
         { "$ref": "#/$defs/elementByType" },
-        { "not": { "properties": { "type": { "const": "list" } }, "required": ["type"] } }
+        { "not": { "properties": { "type": { "enum": ["list", "stack"] } }, "required": ["type"] } }
+      ]
+    },
+    "stackChild": {
+      "description": "纵向排列内的子元素：不能再嵌套列表或纵向排列；坐标相对容器左上角。",
+      "allOf": [
+        { "$ref": "#/$defs/elementCommon" },
+        { "$ref": "#/$defs/elementByType" },
+        { "not": { "properties": { "type": { "enum": ["list", "stack"] } }, "required": ["type"] } }
       ]
     },
     "elementByType": {
@@ -292,7 +300,9 @@
         { "if": { "properties": { "type": { "const": "rect" } }, "required": ["type"] },
           "then": { "properties": { "props": { "$ref": "#/$defs/rectProps" } } } },
         { "if": { "properties": { "type": { "const": "list" } }, "required": ["type"] },
-          "then": { "required": ["props"], "properties": { "props": { "$ref": "#/$defs/listProps" } } } }
+          "then": { "required": ["props"], "properties": { "props": { "$ref": "#/$defs/listProps" } } } },
+        { "if": { "properties": { "type": { "const": "stack" } }, "required": ["type"] },
+          "then": { "required": ["props"], "properties": { "props": { "$ref": "#/$defs/stackProps" } } } }
       ]
     },
     "textProps": {
@@ -385,6 +395,13 @@
         "borderWidth": { "type": "number", "minimum": 0, "maximum": 50, "default": 0.25, "description": "边框线宽（mm），0 为无边框；边框画在框内侧。" },
         "fill": { "enum": ["none", "black", "white"], "default": "none" },
         "radius": { "$ref": "#/$defs/mmPositive", "default": 0 }
+      }
+    },
+    "stackProps": {
+      "type": "object",
+      "required": ["elements"],
+      "properties": {
+        "elements": { "type": "array", "items": { "$ref": "#/$defs/stackChild" } }
       }
     },
     "listSection": {

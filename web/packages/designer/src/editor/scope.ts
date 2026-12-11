@@ -1,4 +1,4 @@
-import type { LabelElement, LabelTemplate, ListElement, ListSection } from '@labelkit/core';
+import type { LabelElement, LabelTemplate, ListElement, ListSection, StackElement } from '@labelkit/core';
 import type { Point } from './geometry';
 
 export type SectionName = 'header' | 'row' | 'footer';
@@ -9,6 +9,17 @@ export interface ListScope {
   section: SectionName;
 }
 
+/** Editing inside a stack (纵向排列) container. */
+export interface StackScope {
+  stackId: string;
+}
+
+export type EditScope = ListScope | StackScope;
+
+export function isStackScope(s: EditScope | null): s is StackScope {
+  return !!s && 'stackId' in s;
+}
+
 export interface ContainerInfo {
   elements: LabelElement[];
   /** Page mm of the container's (0, 0). */
@@ -16,11 +27,17 @@ export interface ContainerInfo {
   size: { w: number; h: number };
   list?: ListElement;
   section?: SectionName;
+  stack?: StackElement;
 }
 
 export function findList(t: LabelTemplate, id: string): ListElement | undefined {
   const el = t.elements.find((e) => e.id === id);
   return el && el.type === 'list' ? el : undefined;
+}
+
+export function findStack(t: LabelTemplate, id: string): StackElement | undefined {
+  const el = t.elements.find((e) => e.id === id);
+  return el && el.type === 'stack' ? el : undefined;
 }
 
 export function sectionGeometry(list: ListElement, section: SectionName): { origin: Point; size: { w: number; h: number } } {
@@ -41,8 +58,11 @@ export function sectionOf(list: ListElement, section: SectionName): ListSection 
   return list.props[section];
 }
 
-export function containerInfo(t: LabelTemplate, scope: ListScope | null): ContainerInfo {
-  if (scope) {
+export function containerInfo(t: LabelTemplate, scope: EditScope | null): ContainerInfo {
+  if (isStackScope(scope)) {
+    const stack = findStack(t, scope.stackId);
+    if (stack) return { elements: stack.props.elements, origin: { x: stack.x, y: stack.y }, size: { w: stack.width, h: stack.height }, stack };
+  } else if (scope) {
     const list = findList(t, scope.listId);
     const sec = list && sectionOf(list, scope.section);
     if (list && sec) {
@@ -54,8 +74,9 @@ export function containerInfo(t: LabelTemplate, scope: ListScope | null): Contai
 }
 
 /** Mutable element array of the scope inside an Immer draft. */
-export function draftElements(draft: LabelTemplate, scope: ListScope | null): LabelElement[] | null {
+export function draftElements(draft: LabelTemplate, scope: EditScope | null): LabelElement[] | null {
   if (!scope) return draft.elements;
+  if (isStackScope(scope)) return findStack(draft, scope.stackId)?.props.elements ?? null;
   const list = findList(draft, scope.listId);
   const sec = list && sectionOf(list, scope.section);
   return sec ? sec.elements : null;

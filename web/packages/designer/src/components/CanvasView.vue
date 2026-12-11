@@ -7,6 +7,7 @@ import { drawRuler, drawScene } from '../canvas/draw';
 import { buildContextMenu } from '../canvas/menu';
 import { boundsOf, unionRects } from '../editor/geometry';
 import { shouldAcceptExternalDrop } from '../editor/image-source';
+import { isStackScope } from '../editor/scope';
 import { useEditor } from './context';
 import Icon from './Icon.vue';
 
@@ -330,7 +331,7 @@ onBeforeUnmount(() => {
       <div v-else-if="fontHold" class="ld-canvas-note">部分文字的字体仍在加载…</div>
       <div v-else-if="ed.fontState.status === 'error'" class="ld-canvas-note is-error">{{ ed.fontState.message }}</div>
       <div v-if="ed.scope.value" class="ld-scope-bar">
-        <button type="button" class="ld-btn ld-btn-sm" data-testid="exit-list" @click="ed.exitList()"><Icon name="back" :size="15" />完成列表编辑</button>
+        <button type="button" class="ld-btn ld-btn-sm" data-testid="exit-list" @click="ed.exitScope()"><Icon name="back" :size="15" />{{ isStackScope(ed.scope.value) ? '完成纵向排列编辑' : '完成列表编辑' }}</button>
       </div>
     </div>
   </div>

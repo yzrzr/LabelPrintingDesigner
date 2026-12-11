@@ -150,6 +150,12 @@ func (t *Template) check() error {
 				}
 				local[key] = true
 			}
+			if e.Stack != nil {
+				// Stack children share the global id namespace.
+				if err := walk(e.Stack.Elements, ""); err != nil {
+					return err
+				}
+			}
 			if e.List != nil {
 				l := e.List
 				if l.RowHeight <= 0 {

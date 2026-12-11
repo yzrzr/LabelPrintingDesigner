@@ -1,0 +1,356 @@
+{
+  "irVersion": "1.0",
+  "templateId": "fx_stack_mixed_60x45",
+  "dpi": 203,
+  "widthDots": 480,
+  "heightDots": 360,
+  "printDirection": 0,
+  "media": {
+    "type": "gap",
+    "gapMm": 2,
+    "offsetMm": 0,
+    "gapDots": 16,
+    "offsetDots": 0
+  },
+  "warnings": [
+    {
+      "code": "barcode-overflow",
+      "message": "barcode is 158 dots wide, box is 144",
+      "elementId": "bc"
+    }
+  ],
+  "pages": [
+    {
+      "index": 1,
+      "record": 0,
+      "page": 1,
+      "pages": 1,
+      "copies": 1,
+      "ops": [
+        {
+          "elementId": "t1",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 400
+          },
+          "h": 93,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "这是一段很长的文字，",
+              "x": 0,
+              "baseline": 27,
+              "width": 253.75
+            },
+            {
+              "text": "用来让第一个文本框",
+              "x": 0,
+              "baseline": 58,
+              "width": 228.375
+            },
+            {
+              "text": "长高两行吧",
+              "x": 0,
+              "baseline": 88,
+              "width": 126.875
+            }
+          ],
+          "op": "text",
+          "text": "这是一段很长的文字，用来让第一个文本框长高两行吧",
+          "w": 240,
+          "x": 18,
+          "y": 14
+        },
+        {
+          "elementId": "ln",
+          "op": "line",
+          "style": "solid",
+          "thicknessDots": 2,
+          "x1": 21,
+          "x2": 242,
+          "y1": 115,
+          "y2": 139
+        },
+        {
+          "dashDots": [
+            12,
+            8
+          ],
+          "elementId": "ln2",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 4,
+          "x1": 20,
+          "x2": 217,
+          "y1": 152,
+          "y2": 141
+        },
+        {
+          "elementId": "rot",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 400
+          },
+          "frame": {
+            "x": 282,
+            "y": 139,
+            "w": 80,
+            "h": 31
+          },
+          "h": 31,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "旋转文字",
+              "x": 0,
+              "baseline": 26,
+              "width": 101.5
+            }
+          ],
+          "op": "text",
+          "rotation": 90,
+          "text": "旋转文字",
+          "w": 80,
+          "x": 282,
+          "y": 139
+        },
+        {
+          "borderDots": 2,
+          "elementId": "rr",
+          "fill": "none",
+          "h": 48,
+          "op": "rect",
+          "radiusDots": 12,
+          "w": 112,
+          "x": 19,
+          "y": 165
+        },
+        {
+          "clip": {
+            "x": 146,
+            "y": 165,
+            "w": 64,
+            "h": 48
+          },
+          "data": "///7aqqRAAD/9q22qUpUAP+/9tVUkAEg//VbWqpKoAD93+2qpSAIgP/7WtVSlUII/t3uqqhAECX391ttSyqAFf9t6qqkgCJW/f62qlJVAC/fq6rVKQAQv/v9dqqUVIAf/q7aqUKABFfb9atVKCpAP/9e1VSlQABX2+ttUpIIiC/+vbVVSKABX9vWqqgkBBJ//urVS0lAha+rXVVUkBIK/f7rqqJFAAX3271VVJBIF//21WqSJAAF/72rVUlBQBfb1vVUpBQJAv/7WqqSgCAL/a7WqkkpAAvv9aqpVEAAq7+u2qqCCSIX+9tqqSlAAO3udaqkkBICX7/erVVKgAH/+7VVUiAkVL7u1tVJSoAF/7t6qqogEKt7/6tVJIpAL/9q1WqSQAI/7/9tqlSUiE+9qrapQiAAP///qqqpBIBX9qq1VRRQEC9//9akoQIAX+2qWqpKSEEv/3eqkpAABF7b2qqpJVICv/1vaqSIABXvb7qqlSJARb3661VSSBIL/9+1",
+          "elementId": "img",
+          "h": 48,
+          "op": "bitmap",
+          "w": 64,
+          "x": 146,
+          "y": 165
+        },
+        {
+          "data": "91VVUQAA//+6qqoi/91VVEAA///uqqqI91VVUQAA//u6qqog/dVVVEAA//7qqqqqdVVVEAAF//uqqqIv3VVVRAAH//7qqqiPdVVREAAX//qqqqIv1VVUQAAX/+7qqqivVVVRAABX/6qqqiL/VVVEQAB9/+6qqor/VVUQAAF3+6qqoiL/VVVEAAF9/uqqqIr/VVUAAAV1u6qqIi//VVVEABfd7qqqiK//VVEAAFd1uqqqIv//VVRAAH3V7qqqiP//VRAAAXdVqqqqAv/7VUQAAV1V6qqqiv//VRAABXVVqqqiL//7VUQAF91V6qqor//+",
+          "elementId": "img2",
+          "frame": {
+            "x": 370,
+            "y": 123,
+            "w": 56,
+            "h": 40
+          },
+          "h": 40,
+          "op": "bitmap",
+          "rotation": 270,
+          "w": 48,
+          "x": 374,
+          "y": 123
+        },
+        {
+          "data": "这是一段很长的文字，用来让第一个文本框长高两行吧",
+          "ecLevel": "M",
+          "elementId": "qr",
+          "h": 37,
+          "mask": 6,
+          "matrix": [
+            "1111111010100101010111101001101111111",
+            "1000001010001010010100111111101000001",
+            "1011101011001011011100001011101011101",
+            "1011101000101011001011111011101011101",
+            "1011101011010101100101000000101011101",
+            "1000001001000101100100100011101000001",
+            "1111111010101010101010101010101111111",
+            "0000000000000110011111110000000000000",
+            "1001111111011001000001101000110010111",
+            "0011110011011100111001110001000100111",
+            "1011001101111101110111101000011101010",
+            "1101010111101010100111010111011101000",
+            "1111001111011001101011111011100111000",
+            "0110100011101101001011101000000100101",
+            "1100101001011010101001011010111100100",
+            "0111110010000110000001110101000001001",
+            "0110011100101000011000111100010011110",
+            "0001010000010100010000101100101011100",
+            "0010001101101110110100001000001101110",
+            "0111100110011011110111101000000010101",
+            "0100101011101010110110010011000010000",
+            "0100000100111101111010101111100001110",
+            "0100111110111110100101101010100011110",
+            "1011110001010001001111000110011100011",
+            "0001101111000001010111110011110010101",
+            "1101000010010110011101111111000100100",
+            "1110011100110011001000011010110111110",
+            "1011110100010100111101000101000110001",
+            "1001001001111101001110011011111111110",
+            "0000000010000101011110000110100010010",
+            "1111111011111100011011101010101011100",
+            "1000001010100000000101000001100010101",
+            "1011101010000100101000101100111111010",
+            "1011101011101010010011110101100000001",
+            "1011101000110100000001101110000101101",
+            "1000001000110111001111111100000111011",
+            "1111111010001100101111101110011001001"
+          ],
+          "moduleDots": 1,
+          "op": "qrcode",
+          "quietZone": 0,
+          "size": 37,
+          "version": 5,
+          "w": 37,
+          "x": 231,
+          "y": 170
+        },
+        {
+          "bars": [
+            4,
+            2,
+            2,
+            4,
+            6,
+            4,
+            2,
+            2,
+            4,
+            4,
+            6,
+            4,
+            2,
+            6,
+            2,
+            2,
+            4,
+            6,
+            2,
+            2,
+            8,
+            2,
+            6,
+            2,
+            4,
+            2,
+            6,
+            4,
+            2,
+            4,
+            6,
+            2,
+            2,
+            2,
+            4,
+            6,
+            4,
+            6,
+            6,
+            2,
+            2,
+            2,
+            4
+          ],
+          "data": "12345",
+          "elementId": "bc",
+          "h": 20,
+          "hri": "bottom",
+          "moduleDots": 2,
+          "op": "barcode",
+          "quietDots": 0,
+          "symbology": "code128",
+          "w": 158,
+          "x": 290,
+          "y": 165
+        },
+        {
+          "elementId": "bc",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43",
+            "sizePt": 7,
+            "sizeDots": 19.73611111111111,
+            "weight": 400
+          },
+          "h": 24,
+          "lineHeightDots": 23.683333333333334,
+          "lines": [
+            {
+              "text": "12345",
+              "x": 52,
+              "baseline": 21,
+              "width": 54.76770833333333
+            }
+          ],
+          "op": "text",
+          "role": "hri",
+          "text": "12345",
+          "w": 158,
+          "x": 290,
+          "y": 189
+        },
+        {
+          "elementId": "r180",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 400
+          },
+          "frame": {
+            "x": 20,
+            "y": 221,
+            "w": 160,
+            "h": 32
+          },
+          "h": 32,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "倒置文字 abc",
+              "x": 0,
+              "baseline": 26,
+              "width": 150.093125
+            }
+          ],
+          "op": "text",
+          "rotation": 180,
+          "text": "倒置文字 abc",
+          "w": 160,
+          "x": 20,
+          "y": 221
+        },
+        {
+          "dashDots": [
+            2,
+            2
+          ],
+          "elementId": "ln3",
+          "op": "line",
+          "style": "dotted",
+          "thicknessDots": 2,
+          "x1": 195,
+          "x2": 258,
+          "y1": 224,
+          "y2": 249
+        }
+      ]
+    }
+  ]
+}

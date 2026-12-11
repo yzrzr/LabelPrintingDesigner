@@ -1,8 +1,8 @@
-import { frameMatrix, mmToUnit, type DisplayUnit, type LabelElement, type ListElement } from '@labelkit/core';
+import { frameMatrix, mmToUnit, type DisplayUnit, type LabelElement, type ListElement, type StackElement } from '@labelkit/core';
 import type { Editor } from '../editor/editor';
 import { BOX_HANDLES, boundsOf, handlePoint, unionRects, type HandleId, type Point, type Rect } from '../editor/geometry';
 import type { SnapGuide } from '../editor/snap';
-import type { SectionName } from '../editor/scope';
+import { isStackScope, type SectionName } from '../editor/scope';
 import type { CachedElement, RenderCache } from './cache';
 
 export const COLORS = {
@@ -175,19 +175,22 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
   const devicePxPerDot = dotMm * s * dpr;
   ctx.imageSmoothingQuality = 'high';
   const seen = new Set<string>();
+  const activeScope = editor.scope.value;
+  const listScopeId = activeScope && !isStackScope(activeScope) ? activeScope.listId : undefined;
   const fontsLoading = editor.fontState.status === 'loading' && editor.fonts.isEmpty();
-  for (const el of t.elements) {
+  const stacks: StackElement[] = [];
+  const drawEl = (el: LabelElement, origin: Point | undefined) => {
     seen.add(el.id);
-    if (el.hidden) continue;
-    const b = boundsOf(el);
+    if (el.hidden) return;
+    const b = boundsOf(el, origin);
     const br = screenRect(editor, b);
-    if (fontsLoading && (el.type === 'text' || el.type === 'barcode' || el.type === 'list')) {
+    if (fontsLoading && (el.type === 'text' || el.type === 'barcode' || el.type === 'list' || el.type === 'stack')) {
       ctx.save();
       ctx.fillStyle = 'rgba(31,111,235,0.06)';
       ctx.fillRect(br.x, br.y, br.w, br.h);
       ctx.restore();
     }
-    const { entry, dx, dy } = cache.get(el, ov.dragging);
+    const { entry, dx, dy } = cache.get(el, ov.dragging, origin);
     ctx.globalAlpha = el.printable === false ? 0.4 : 1;
     if (entry.canvas && entry.mask) {
       const mk = entry.mask;
@@ -257,13 +260,30 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
       ctx.fillText(label, br.x + br.w - tw + 3, br.y - 7);
       ctx.restore();
     }
-    if (el.type === 'list') drawListBands(ctx, editor, el, editor.scope.value?.listId === el.id);
+    if (el.type === 'list') drawListBands(ctx, editor, el, listScopeId === el.id);
+  };
+  for (const el of t.elements) {
+    if (el.type === 'stack') {
+      if (el.hidden) {
+        seen.add(el.id);
+        continue;
+      }
+      stacks.push(el);
+      // Inside the stack's scope its children are drawn at their design boxes (not laid out), so what is
+      // drawn is what a drag edits. Elsewhere the stack is drawn as one laid-out block.
+      if (isStackScope(activeScope) && activeScope.stackId === el.id) {
+        seen.add(el.id);
+        for (const child of el.props.elements) drawEl(child, { x: el.x, y: el.y });
+        continue;
+      }
+    }
+    drawEl(el, undefined);
   }
   cache.prune(seen);
 
   const scope = editor.scope.value;
   const container = editor.container.value;
-  if (scope && container.list) {
+  if (scope && (container.list || container.stack)) {
     const sr = screenRect(editor, { x: container.origin.x, y: container.origin.y, w: container.size.w, h: container.size.h });
     ctx.save();
     ctx.fillStyle = 'rgba(228,231,236,0.55)';
@@ -274,7 +294,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
     ctx.strokeStyle = COLORS.list;
     ctx.lineWidth = 2;
     ctx.strokeRect(sr.x, sr.y, sr.w, sr.h);
-    const label = { header: '表头', row: '行模板', footer: '表尾' }[scope.section] + ` · ${container.list.props.source}`;
+    const label = isStackScope(scope) ? '纵向排列' : { header: '表头', row: '行模板', footer: '表尾' }[scope.section] + ` · ${container.list!.props.source}`;
     ctx.font = '600 11px system-ui, sans-serif';
     const tw = ctx.measureText(label).width + 10;
     ctx.fillStyle = COLORS.list;
@@ -284,6 +304,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
     ctx.fillText(label, sr.x + 5, sr.y - 10);
     ctx.restore();
   }
+
+  for (const st of stacks) drawStackFrame(ctx, editor, st);
 
   // Hover
   const origin = container.origin;
@@ -391,6 +413,27 @@ export function drawScene(ctx: CanvasRenderingContext2D, editor: Editor, cache: 
     ctx.fillText(ov.tag.text, x + 5, y + 9);
     ctx.restore();
   }
+}
+
+/** Dashed frame of a stack; its lower edge is the bottom line, which is labelled. */
+function drawStackFrame(ctx: CanvasRenderingContext2D, editor: Editor, stack: StackElement) {
+  const r = screenRect(editor, { x: stack.x, y: stack.y, w: stack.width, h: stack.height });
+  ctx.save();
+  ctx.strokeStyle = COLORS.list;
+  ctx.globalAlpha = 0.8;
+  ctx.setLineDash([5, 3]);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(Math.round(r.x) + 0.5, Math.round(r.y) + 0.5, Math.round(r.w), Math.round(r.h));
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 0.9;
+  ctx.font = '10px system-ui, sans-serif';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = COLORS.list;
+  const tw = ctx.measureText('底线').width + 8;
+  ctx.fillRect(r.x + r.w - tw, r.y + r.h, tw, 13);
+  ctx.fillStyle = '#fff';
+  ctx.fillText('底线', r.x + r.w - tw + 4, r.y + r.h + 1.5);
+  ctx.restore();
 }
 
 function drawListBands(ctx: CanvasRenderingContext2D, editor: Editor, list: ListElement, active: boolean) {

@@ -2,7 +2,7 @@
 import { collectConditionPaths, collectPaths, parsePathString } from '../expr';
 import { validateSchema, type SchemaError } from '../schema';
 import { mmToDots } from '../units';
-import { deepClone, elementBounds, uniqueId } from './factory';
+import { childElementLists, deepClone, elementBounds, uniqueId } from './factory';
 import type { LabelElement, LabelTemplate, VariableField } from './types';
 
 export class TemplateImportError extends Error {
@@ -50,17 +50,15 @@ export function importTemplate(input: string | unknown): ImportResult {
 export function repairIds(elements: LabelElement[]): string[] {
   const notes: string[] = [];
   const taken = new Set<string>();
-  const walk = (els: LabelElement[], listId?: string) => {
+  const walk = (els: LabelElement[], listId?: string, parentType?: string) => {
     for (const el of els) {
       if (taken.has(el.id)) {
         const old = el.id;
         el.id = uniqueId(old, taken);
-        notes.push(listId ? `列表 ${listId} 内元素 ID 重复：${old} 已重命名为 ${el.id}` : `元素 ID 重复：${old} 已重命名为 ${el.id}`);
+        notes.push(listId ? `${parentType === 'stack' ? '纵向排列' : '列表'} ${listId} 内元素 ID 重复：${old} 已重命名为 ${el.id}` : `元素 ID 重复：${old} 已重命名为 ${el.id}`);
       }
       taken.add(el.id);
-      if (el.type === 'list') {
-        for (const sec of [el.props.header, el.props.row, el.props.footer]) walk(sec?.elements ?? [], el.id);
-      }
+      for (const list of childElementLists(el)) walk(list, el.id, el.type);
     }
   };
   walk(elements);
@@ -201,6 +199,9 @@ export function validateTemplate(t: LabelTemplate, opts: ValidateOptions = {}): 
       const aliases = new Map([[el.props.itemAlias ?? 'item', el.props.source]]);
       if (known && !known.has(el.props.source)) issues.push({ level: 'warning', code: 'variable-missing', message: `失效变量：${el.props.source}`, elementId: el.id });
       for (const sec of [el.props.header, el.props.row, el.props.footer]) for (const c of sec?.elements ?? []) check(c, aliases, true);
+    } else if (el.type === 'stack') {
+      // Stack children share the parent's scope (no item alias); bounds are relative to the stack.
+      for (const c of el.props.elements ?? []) check(c, new Map(), true);
     }
   }
   return issues;
@@ -220,6 +221,8 @@ export function referencedVariables(t: LabelTemplate): string[] {
       out.add(el.props.source);
       const alias = el.props.itemAlias ?? 'item';
       for (const sec of [el.props.header, el.props.row, el.props.footer]) for (const c of sec?.elements ?? []) add(c, alias);
+    } else if (el.type === 'stack') {
+      for (const c of el.props.elements ?? []) add(c);
     }
   }
   return [...out];

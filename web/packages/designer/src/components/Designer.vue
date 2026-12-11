@@ -2,6 +2,7 @@
 import type { Issue } from '@labelkit/core';
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { resolveCoarseLayout, type Editor } from '../editor/editor';
+import { isStackScope } from '../editor/scope';
 import CanvasView from './CanvasView.vue';
 import { EDITOR_KEY, FLOAT_LAYER_KEY } from './context';
 import FontDialog from './FontDialog.vue';
@@ -66,9 +67,9 @@ watch(
 );
 
 function selectIssue(i: Issue) {
-  if (!i.elementId) return;
-  if (ed.scope.value) ed.exitList();
-  if (ed.container.value.elements.some((e) => e.id === i.elementId)) ed.setSelection([i.elementId]);
+  const id = i.elementId;
+  if (!id) return;
+  ed.focusElement(id);
   issuesOpen.value = false;
 }
 
@@ -137,7 +138,7 @@ function onKeyDown(e: KeyboardEvent) {
     if (ed.ui.menu) ed.ui.menu = null;
     else if (ed.ui.notice) ed.dismissNotice();
     else if (ed.selection.value.length) ed.setSelection([]);
-    else if (ed.scope.value) ed.exitList();
+    else if (ed.scope.value) ed.exitScope();
   } else if (k === 'enter') {
     const sel = ed.selectedElements.value;
     if (sel.length === 1 && sel[0].type === 'text') {
@@ -146,6 +147,9 @@ function onKeyDown(e: KeyboardEvent) {
     } else if (sel.length === 1 && sel[0].type === 'list') {
       e.preventDefault();
       ed.enterList(sel[0].id);
+    } else if (sel.length === 1 && sel[0].type === 'stack') {
+      e.preventDefault();
+      ed.enterStack(sel[0].id);
     }
   } else if (k.startsWith('arrow') && !ro) {
     e.preventDefault();
@@ -300,7 +304,7 @@ const pageInfo = computed(() => `${ed.template.value.page.width} × ${ed.templat
     </div>
     <footer class="ld-status">
       <span>{{ pageInfo }}</span>
-      <span v-if="ed.scope.value" class="ld-badge t-list">列表编辑中</span>
+      <span v-if="ed.scope.value" class="ld-badge t-list">{{ isStackScope(ed.scope.value) ? '纵向排列编辑中' : '列表编辑中' }}</span>
       <span>{{ selCount ? `已选 ${selCount} 个` : '' }}</span>
       <span class="ld-tb-spacer"></span>
       <button

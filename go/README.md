@@ -16,7 +16,7 @@
 | `bitmap` | ✓ | 1-bit 位图（1 = 黑，行内高位在左）与 PNG 输出 |
 | `internal/template` | | 加载、版本检查、迁移框架、Schema 校验 |
 | `internal/expr` | | 模板字符串与过滤器（`spec/docs/expression.md`） |
-| `internal/layout` | | 数据绑定、文字排版、列表展开与分页 → IR（`spec/docs/layout-rules.md`） |
+| `internal/layout` | | 数据绑定、文字排版、列表展开与分页、纵向排列 → IR（`spec/docs/layout-rules.md`） |
 | `internal/render` | | IR → 位图 |
 | `internal/raster` | | 单精度覆盖率栅格化（字形、斜线；与 TS 端逐位一致，见 layout-rules §4.7） |
 | `internal/barcode` | | Code128 / Code39 / EAN-13 / EAN-8 / UPC-A / QR |

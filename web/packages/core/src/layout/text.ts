@@ -345,4 +345,45 @@ export function layoutText(input: TextLayoutInput, registry: FontRegistry, warn?
   return { lines, sizePt, sizeDots: s, lineHeightDots: lh, letterSpacingDots: ls, primary, weight, italic, text };
 }
 
+/**
+ * Height in dots of a wrap / shrink text box inside a stack (layout-rules §8A.6): the declared-size line
+ * count n beyond the design capacity rows(input.h) grows the box by whole lines, and the box is at least
+ * tall enough to hold n lines. `input.h` is the design height; other overflow modes, and no usable font,
+ * keep it. Port of Go `textGrowHeight` (same expressions, same order). `onFace` receives the resolved face
+ * before measuring, where Go's `resolveFont` runs the template fingerprint check; it is not called for
+ * ellipsis / clip, which return before resolving.
+ */
+export function textGrowHeight(
+  input: TextLayoutInput,
+  registry: FontRegistry,
+  warn?: (w: Warning) => void,
+  onFace?: (face: ResolvedFace) => void,
+): number {
+  const overflow = input.overflow ?? 'wrap';
+  if (overflow !== 'wrap' && overflow !== 'shrink') return input.h;
+  const weight = input.weight ?? 400;
+  const italic = !!input.italic;
+  const primary = registry.resolve(input.family, weight, italic, warn);
+  if (!primary) {
+    warn?.({ code: 'font-fallback', message: `没有可用字体：${input.family}` });
+    return input.h;
+  }
+  onFace?.(primary);
+  const p = input.paddingDots ?? 0;
+  const innerW = input.w - 2 * p;
+  const lineHeight = input.lineHeight ?? 1.2;
+  const ls = ((input.letterSpacingMm ?? 0) * input.dpi) / 25.4;
+  const m = new Measurer(registry, primary, ptToDots(input.sizePt, input.dpi), weight, italic, ls, warn);
+  let n = wrapAll(normalizeText(input.text), innerW, m).length;
+  if (input.maxLines !== undefined && input.maxLines > 0 && n > input.maxLines) n = input.maxLines;
+  const lh = lineHeight * m.s;
+  const rows = (h: number) => Math.max(1, Math.floor((h - 2 * p + 0.01) / lh));
+  const r0 = rows(input.h);
+  if (n <= r0) return input.h;
+  const h1 = input.h + Math.ceil((n - r0) * lh);
+  let need = Math.ceil(n * lh - 0.01 + 2 * p);
+  if (rows(need) < n) need++;
+  return Math.max(h1, need);
+}
+
 export { ELLIPSIS };

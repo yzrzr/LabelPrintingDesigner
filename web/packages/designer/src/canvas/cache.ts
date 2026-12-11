@@ -5,6 +5,9 @@ import type { Editor } from '../editor/editor';
 export interface CachedElement {
   el: LabelElement;
   version: number;
+  /** Container origin (page mm) the render was made for. */
+  originX: number;
+  originY: number;
   mask: PageMask | null;
   canvas: HTMLCanvasElement | null;
   error?: string;
@@ -80,19 +83,23 @@ export class RenderCache {
    * Return the render for `el`. While `allowShift` (a drag is in progress) a render that differs
    * only in position is reused and drawn shifted; it is refreshed when the drag ends.
    */
-  get(el: LabelElement, allowShift: boolean): { entry: CachedElement; dx: number; dy: number } {
+  get(el: LabelElement, allowShift: boolean, origin?: { x: number; y: number }): { entry: CachedElement; dx: number; dy: number } {
     const version = this.editor.renderVersion.value;
+    const ox = origin?.x ?? 0;
+    const oy = origin?.y ?? 0;
     const cur = this.entries.get(el.id);
-    if (cur && cur.version === version) {
+    if (cur && cur.version === version && cur.originX === ox && cur.originY === oy) {
       if (cur.el === el) return { entry: cur, dx: 0, dy: 0 };
       if (allowShift && sameExceptPosition(cur.el, el)) return { entry: cur, dx: el.x - cur.el.x, dy: el.y - cur.el.y };
     }
-    const entry = this.render(el, version);
+    const entry = this.render(el, version, origin);
     this.entries.set(el.id, entry);
     return { entry, dx: 0, dy: 0 };
   }
 
-  private render(el: LabelElement, version: number): CachedElement {
+  private render(el: LabelElement, version: number, origin?: { x: number; y: number }): CachedElement {
+    const ox = origin?.x ?? 0;
+    const oy = origin?.y ?? 0;
     const t = this.editor.template.value;
     const warnings: Warning[] = [];
     const warn = (w: Warning) => warnings.push({ ...w, elementId: w.elementId ?? el.id });
@@ -106,18 +113,18 @@ export class RenderCache {
       irPayloads: false,
     };
     if (this.editor.elementFontLoading(el)) {
-      return { el, version, mask: null, canvas: null, pending: true, fontLoading: true, warnings };
+      return { el, version, originX: ox, originY: oy, mask: null, canvas: null, pending: true, fontLoading: true, warnings };
     }
     const runs: TextRun[] = [];
     ctx.textSink = (r) => runs.push(r);
     try {
-      const r = renderAny(el, ctx, { page: 1, pages: 1, design: true });
+      const r = renderAny(el, ctx, { page: 1, pages: 1, design: true }, origin);
       const fontWarn = this.editor.fontState.status === 'ready' ? fontWarning(warnings) : undefined;
       const vec = runs.length && typeof Path2D !== 'undefined' ? runs.map((run) => ({ run, path: glyphPath(run.glyphs) })) : undefined;
-      return { el, version, mask: r.mask, canvas: r.mask ? maskToCanvas(r.mask) : null, error: r.error, pending: r.pending, warnings, fontWarn, runs: vec };
+      return { el, version, originX: ox, originY: oy, mask: r.mask, canvas: r.mask ? maskToCanvas(r.mask) : null, error: r.error, pending: r.pending, warnings, fontWarn, runs: vec };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      return { el, version, mask: null, canvas: null, error: message, warnings: [...warnings, { code: 'render-error', message, elementId: el.id }] };
+      return { el, version, originX: ox, originY: oy, mask: null, canvas: null, error: message, warnings: [...warnings, { code: 'render-error', message, elementId: el.id }] };
     }
   }
 

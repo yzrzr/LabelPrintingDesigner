@@ -1,0 +1,353 @@
+{
+  "irVersion": "1.0",
+  "templateId": "tpl_stack_60x40",
+  "dpi": 203,
+  "widthDots": 480,
+  "heightDots": 320,
+  "printDirection": 0,
+  "media": {
+    "type": "gap",
+    "gapMm": 2,
+    "offsetMm": 0,
+    "gapDots": 16,
+    "offsetDots": 0
+  },
+  "warnings": [],
+  "pages": [
+    {
+      "index": 1,
+      "record": 0,
+      "page": 1,
+      "pages": 1,
+      "copies": 1,
+      "ops": [
+        {
+          "elementId": "orderNo",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4c29e07ccaefe51a2906f9ff2bd047702d9c8e72d2c6ce8b9f24bb4d1c300012",
+            "sizePt": 18,
+            "sizeDots": 50.75,
+            "weight": 700
+          },
+          "h": 53,
+          "lineHeightDots": 60.9,
+          "lines": [
+            {
+              "text": "A0123",
+              "x": 0,
+              "baseline": 53,
+              "width": 152.30075
+            }
+          ],
+          "op": "text",
+          "text": "A0123",
+          "w": 288,
+          "x": 12,
+          "y": 12
+        },
+        {
+          "elementId": "dish",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43",
+            "sizePt": 12,
+            "sizeDots": 33.833333333333336,
+            "weight": 400
+          },
+          "h": 37,
+          "lineHeightDots": 40.6,
+          "lines": [
+            {
+              "text": "招牌红烧肉",
+              "x": 0,
+              "baseline": 33,
+              "width": 169.16666666666669
+            }
+          ],
+          "op": "text",
+          "text": "招牌红烧肉",
+          "w": 288,
+          "x": 12,
+          "y": 65
+        },
+        {
+          "elementId": "spec",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 23,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "大份 微辣",
+              "x": 0,
+              "baseline": 23,
+              "width": 95.27466666666668
+            }
+          ],
+          "op": "text",
+          "text": "大份 微辣",
+          "w": 288,
+          "x": 12,
+          "y": 102
+        },
+        {
+          "elementId": "noteLabel",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 26,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "备注：",
+              "x": 0,
+              "baseline": 23,
+              "width": 67.66666666666667
+            }
+          ],
+          "op": "text",
+          "text": "备注：",
+          "w": 64,
+          "x": 12,
+          "y": 125
+        },
+        {
+          "elementId": "noteText",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 26,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "少油",
+              "x": 0,
+              "baseline": 23,
+              "width": 45.111111111111114
+            }
+          ],
+          "op": "text",
+          "text": "少油",
+          "w": 224,
+          "x": 76,
+          "y": 125
+        },
+        {
+          "elementId": "taste",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43",
+            "sizePt": 9,
+            "sizeDots": 25.375,
+            "weight": 400
+          },
+          "h": 32,
+          "lineHeightDots": 30.45,
+          "lines": [
+            {
+              "text": "口味：清淡",
+              "x": 0,
+              "baseline": 26,
+              "width": 126.875
+            }
+          ],
+          "op": "text",
+          "text": "口味：清淡",
+          "w": 288,
+          "x": 12,
+          "y": 151
+        },
+        {
+          "bars": [
+            4,
+            2,
+            2,
+            4,
+            2,
+            8,
+            2,
+            2,
+            2,
+            6,
+            4,
+            6,
+            2,
+            2,
+            6,
+            2,
+            8,
+            2,
+            4,
+            4,
+            4,
+            2,
+            4,
+            4,
+            6,
+            2,
+            4,
+            2,
+            6,
+            2,
+            4,
+            4,
+            6,
+            4,
+            2,
+            2,
+            4,
+            6,
+            6,
+            2,
+            2,
+            2,
+            4
+          ],
+          "data": "A0123",
+          "elementId": "code",
+          "h": 32,
+          "hri": "none",
+          "moduleDots": 2,
+          "op": "barcode",
+          "quietDots": 0,
+          "symbology": "code128",
+          "w": 158,
+          "x": 12,
+          "y": 183
+        },
+        {
+          "data": "https://example.com/o/A0123",
+          "ecLevel": "M",
+          "elementId": "qr",
+          "h": 116,
+          "mask": 5,
+          "matrix": [
+            "11111110001101110111001111111",
+            "10000010111110010010101000001",
+            "10111010100000101001101011101",
+            "10111010101000110111101011101",
+            "10111010010001110001001011101",
+            "10000010001011101010101000001",
+            "11111110101010101010101111111",
+            "00000000100101000011100000000",
+            "10000010100000110111011001110",
+            "00101100011010100001010110110",
+            "11111110000100000010110110000",
+            "01001101001100111001100101000",
+            "01101010100001100010101100001",
+            "11111000101011100001001110011",
+            "00011010000111111110101111100",
+            "01001101011011101010001010101",
+            "01110110111010110111000001100",
+            "11100000111100001001101110111",
+            "11101111011111101011001111001",
+            "10000001011000111001110000000",
+            "10011011110100001011111110111",
+            "00000000111001001110100011000",
+            "11111110000011111101101011100",
+            "10000010010111000111100010011",
+            "10111010001101011101111111010",
+            "10111010011001001011100101110",
+            "10111010011010100010011111110",
+            "10000010011110010000010111101",
+            "11111110101100001011011110100"
+          ],
+          "moduleDots": 4,
+          "op": "qrcode",
+          "quietZone": 0,
+          "size": 29,
+          "version": 3,
+          "w": 116,
+          "x": 338,
+          "y": 22
+        },
+        {
+          "dashDots": [
+            6,
+            4
+          ],
+          "elementId": "sep",
+          "op": "line",
+          "style": "dashed",
+          "thicknessDots": 2,
+          "x1": 12,
+          "x2": 468,
+          "y1": 265,
+          "y2": 265
+        },
+        {
+          "elementId": "time",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 32,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "10-21 10:00",
+              "x": 0,
+              "baseline": 26,
+              "width": 119.29633333333334
+            }
+          ],
+          "op": "text",
+          "text": "10-21 10:00",
+          "w": 224,
+          "x": 12,
+          "y": 276
+        },
+        {
+          "elementId": "tip",
+          "font": {
+            "family": "SourceHanSansSC",
+            "resolvedFamily": "SourceHanSansSC",
+            "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43",
+            "sizePt": 8,
+            "sizeDots": 22.555555555555557,
+            "weight": 400
+          },
+          "h": 32,
+          "lineHeightDots": 27.066666666666666,
+          "lines": [
+            {
+              "text": "建议尽快享用",
+              "x": 93,
+              "baseline": 26,
+              "width": 135.33333333333334
+            }
+          ],
+          "op": "text",
+          "text": "建议尽快享用",
+          "w": 228,
+          "x": 240,
+          "y": 276
+        }
+      ]
+    }
+  ]
+}

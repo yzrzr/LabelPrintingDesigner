@@ -23,7 +23,7 @@
   - 矩形 `fill: white`：cover = 整个形状，ink = 边框；
   - 反白文字：cover = 整个元素框，ink = 框内除字形外的像素；
   - 图片：cover = 图片可见区域（不透明，白色像素会擦除下层）。
-- 元素内容一律裁剪到元素外框（条码、二维码溢出时例外：按实际尺寸绘制并给出 `barcode-overflow` 告警，再裁剪到标签边界）。
+- 元素内容一律裁剪到元素外框（条码、二维码溢出时例外：按实际尺寸绘制并给出 `barcode-overflow` 告警，再裁剪到标签边界）。纵向排列中的外框是 §8A 排好后的外框。
 
 ## 3. 旋转
 
@@ -178,6 +178,91 @@
 - **paginate**：总页数 `pages = max(1, ceil(n / rows))`；多个 paginate 列表时取最大值；第 p 页显示第 (p − 1) × rows 起的 rows 条。表尾只在最后一页显示。
 - 非列表元素每页重复；`showOn: firstPage` 只在第 1 页、`lastPage` 只在最后一页输出。`$page`（从 1 开始）、`$pages` 在整张标签中可用。
 
+## 8A. 纵向排列（stack）
+
+单位：除特别说明外都是**点**（整数），由 §1 的取整得到。整个算法只做整数平移和文本行数计算，保证 Go 与 TS 逐位一致。
+
+### 8A.1 容器
+- 容器外框 `S = (x0, y0, x1, y1)` 按 §1 由容器的 x/y/width/height 计算；`S.y1` 是底线。
+- 容器本身不输出任何 op。容器的 `hidden`、`printable`、`visibleIf`、`showOn` 作用于整个容器。
+- 容器忽略 `rotation`，非 0 时给出 `feature-unsupported` 告警（与列表区域相同）。
+- 每页独立计算（`showOn`、`$page`、`$pages` 会影响子元素是否显示）。
+
+### 8A.2 子元素的设计外框
+- 子元素 i 的设计外框 `F_i` = 按 §1 对（容器原点 + 子元素 x/y，width，height）取整。
+- `rotation` 为 90 或 270 的子元素，`F_i` 取 §3 旋转后的外框；180 不变。
+- 线条的元素外框只用于设计器选择（§7.1），与实际画出的位置可能不同（向上画的线、零高度线），所以线条的纵向范围按 §7.1 **实际覆盖**计算：
+  - 水平线与长度为 0 的点：`[Y, Y + t)`，Y 为起点纵坐标；
+  - 竖直线：`[min(Y1, Y2), max(Y1, Y2))`；
+  - 斜线：§7.1 网格的 `[by, by + 高)`。
+  横向范围不参与排列。这样贴在底线上的线条也能正确判为越线。
+
+### 8A.3 分带（处理并排的子元素）
+- 子元素按 `F_i.top` 升序排列，相同时按 `elements` 数组顺序。
+- 依次扫描：当前带的设计范围为 `[bt, bb]`。下一个子元素若 `F.top < bb`，并入当前带，`bb = max(bb, F.bottom)`；否则开新带。
+- 带 k 的前导间距 `lead_k = bt_k − bb_{k−1}`，第一带为 `lead_0 = bt_0 − S.y0`。新带的条件保证 `lead_k ≥ 0`（k ≥ 1）；`lead_0` 可以为负（子元素放在容器上边之外），照算即可。
+- 分带只依赖设计坐标，与数据无关。
+
+### 8A.4 收起
+子元素满足任一条件即"收起"（不输出、不占位置）：
+- `hidden = true`；
+- `visibleIf` 为假（无法解析时按现有规则视为显示并告警）；
+- `showOn` 与当前页不符；
+- 内容为空：
+  - text：绑定后的文本去掉空格、制表符、换行（U+0020、U+0009、U+000A、U+000D）后为空串；
+  - image：绑定后的 `src` 为空串；
+  - barcode / qrcode：绑定后的内容为空串（在容器内收起，不报 `barcode-invalid`）；
+  - line、rect 不按内容收起。
+
+`printable = false` 的子元素**不收起**：照常占位、参与排列，只是不输出 op，这样设计器画布与打印版面一致。
+
+一个带内全部子元素都收起时，整带连同它的 `lead_k` 一起移除。
+
+### 8A.5 放置
+```
+cursor = S.y0
+对每个未被移除的带 k（按顺序）：
+  top_k = cursor + lead_k
+  dy_k  = top_k − bt_k                     // 本带的整体下移量（点，可为负：前面有带收起时）
+  对带内每个未收起的子元素 i：
+    childTop = F_i.top + dy_k
+    h_i      = 实际高度（§8A.6、§8A.7）
+    childBottom = childTop + h_i
+  bb'_k  = 带内未收起子元素 childBottom 的最大值
+  cursor = bb'_k
+```
+- 带的底边取未收起子元素的实际底边，所以带里最高的子元素收起后，带会变矮。
+- 子元素的 x 坐标不变。
+
+### 8A.6 文本长高
+满足以下全部条件的 text 子元素会长高，其他子元素的高度 = 设计高度 `F_i.h`：
+- `overflow` 为 `wrap` 或 `shrink`（`ellipsis`、`clip` 本来就是单行）；
+- `rotation = 0`。
+
+长高的原则：**框按"超出设计容量的行数 × 行高"整行长高**。这样不论垂直对齐是 top、middle 还是 bottom，首行位置都基本不变，后面的元素每多一行就下移一个行高。
+
+计算：
+1. 用声明字号按 §4.3 断行（不截断），得到行数 n；设置了 `maxLines` 时 `n = min(n, maxLines)`。
+2. `lh = lineHeight × s`，`p = d(padding)`，`rows(h) = max(1, floor(((h − 2p) + 0.01) / lh))`（§4.4 的公式）；设计容量 `r0 = rows(F_i.h)`。
+3. `n ≤ r0` 时 `h = F_i.h`，不长高。
+4. 否则：
+   - `h1 = F_i.h + ceil((n − r0) × lh)`（整行长高）；
+   - `need = ceil(((n × lh) − 0.01) + 2 × p)`，若 `rows(need) < n` 则 `need = need + 1`（保证放得下，主要用于设计高度不足一行的框）；
+   - `h = max(h1, need)`。
+
+### 8A.7 底线
+对每个未收起的子元素，`avail = S.y1 − childTop`：
+- `rotation = 0` 的 text（无论是否长高）：`h' = min(h, avail)`。`h' < h` 时记一次越线。`avail < 1` 时该子元素不输出，记一次越线。之后按 §4 用外框 `(F_i.x0, childTop, F_i.w, h')` 排版，由它自己的 `overflow` 处理放不下的内容（wrap 按 §4.4 丢行并告警 `text-overflow`，shrink 先在 h' 内缩字号，ellipsis / clip 照常）。
+- 其他类型，以及 `rotation ≠ 0` 的 text：`childTop + F_i.h > S.y1` 时该子元素**不输出**，记一次越线（条码、二维码只剩半截没有意义，所以整个不打）。旋转的文字是先在未旋转的框里排版再绕中心转（§3），把可见高度截短会改变断行和旋转中心，所以也按整体处理。
+- 参与 §8A.5 带底边计算的高度：输出的 text 用 `h'`；越线不输出的子元素用 `max(0, min(h, avail))`（h 为它本来的高度）。这样一旦有子元素越线，带底边就到达底线，后面的带也都越线、不输出。同一带内没越线的其他子元素照常输出。
+- 因越线而不输出的子元素（printable 不为 false）仍要绑定其内容：绑定出错时与顶层元素相同处理（Go 返回错误，设计器记为该元素的错误）；printable = false 的子元素不报绑定错误，绑定失败时按设计高度。
+
+### 8A.8 输出
+- 子元素按容器 `elements` 的**数组顺序**输出 op（绘制顺序与排列顺序无关），整体位于容器在顶层 `elements` 中的位置。
+- 每个子元素先按设计位置生成 op（text 的外框高度替换为 h'），再把 op 的所有纵坐标整体加 `dy_k`（含 `frame`、线条的 y1/y2、bitmap 的 y、cover 的 `clip`）。旋转子元素的 `frame` 同样平移。
+- op 的 `elementId` 为子元素 id。IR Schema 不变。
+- 一个容器在一页上发生过越线时，给出**一次**告警 `stack-overflow`（`elementId` = 容器 id），消息列出越线的子元素 id。子元素自身的告警（如 `text-overflow`）照常给出。
+
 ## 9. 图片
 
 - 源：`asset:<id>`（取 `assets[id].data` 或 `.url`）、`data:` URL、http(s) URL（由打印端下载，受超时、大小与域名限制）。`data:` 只接受 `image/png`、`image/jpeg`、`image/webp`、`image/gif` 的 base64；SVG 与其他类型拒绝。加载失败给出 `image-load-failed` 告警并跳过该元素（严格模式下报错）。
@@ -240,6 +325,7 @@ MaxLabels 可以按作业覆盖，但不能关掉。Go 的渲染限额、`printe
 | `font-missing-glyph` / `font-weight-fallback` / `font-style-unsupported` | 缺字、字重回退、不支持的样式 |
 | `text-overflow` | 文本被省略或截断 |
 | `barcode-overflow` | 条码超出外框 |
+| `stack-overflow` | 纵向排列内有子元素越过容器下边（每个容器一次） |
 | `feature-unsupported` | 1.0 未实现的写法（按已定义的回退继续） |
 | `limit-labels` / `limit-rows` / `limit-bitmap` | 见上表（错误） |
 
@@ -251,6 +337,7 @@ MaxLabels 可以按作业覆盖，但不能关掉。Go 的渲染限额、`printe
 | §1 取整、§7 线条矩形、§3 旋转 | `elements-60x40`、`calib-60x40` |
 | §4 文字（断行、禁则、省略号、缩字号、clip、对齐、字间距、装饰线、显式换行、小字） | `text-60x40`、`order-60x40`、`product-60x40` |
 | §5 一维条码、§6 QR | `barcodes-60x40`、`order-60x40`、`product-60x40` |
+| §8A 纵向排列 | `stack-60x40`、`stack-mixed-60x45`（下移的斜线、图片与旋转子元素） |
 | §8 列表与分页 | `order-70x100`（2 / 7 / 20 条数据 → 1 / 1 / 3 张）、`order-60x40`（`data-multi.json` 截断提示） |
 | §9 图片三种二值化 | `elements-60x40`、`product-60x40` |
 | 边界情况：行末空格（clip / ellipsis）、长文本省略号、两端对齐 + 下划线、maxLines、行尾禁则前缀拆词、行首空格、合成斜体、缩字号失败、圆角上限、带 rotation 的线条、斜虚线、solid + dash、带 alpha 的图片（cover + invert + ordered、contain + FS 缩放） | `edge-60x40` |

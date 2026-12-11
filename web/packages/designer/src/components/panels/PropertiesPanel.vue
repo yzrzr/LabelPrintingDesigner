@@ -3,6 +3,7 @@ import { conditionProblem, ELEMENT_LABELS, uniqueId, type LabelElement } from '@
 import { computed, ref, watch } from 'vue';
 import { pickFile, readImageAsset } from '../../editor/browser';
 import { imageSourceBlocked, imageSourceKind } from '../../editor/image-source';
+import { isStackScope } from '../../editor/scope';
 import { useEditor } from '../context';
 import Check from '../controls/Check.vue';
 import NumField from '../controls/NumField.vue';
@@ -17,7 +18,9 @@ const first = computed<LabelElement | undefined>(() => els.value[0]);
 const ids = computed(() => els.value.map((e) => e.id));
 const sameType = computed(() => (els.value.length && els.value.every((e) => e.type === first.value!.type) ? first.value!.type : null));
 const ro = computed(() => ed.readonly || els.value.every((e) => e.locked));
-const inList = computed(() => !!ed.scope.value);
+/** List section scope only: stack children keep 分页时显示 (the stack layout honours showOn). */
+const inList = computed(() => !!ed.scope.value && !isStackScope(ed.scope.value));
+const inStack = computed(() => isStackScope(ed.scope.value));
 const contentRef = ref<HTMLTextAreaElement | null>(null);
 const visibleIfRef = ref<HTMLInputElement | null>(null);
 /** What is typed in the condition box before it is committed on change; drives the live syntax hint. */
@@ -187,7 +190,7 @@ const moduleDots = computed(() => Math.max(1, Math.round(((g<number>('props', 'm
         </template>
       </div>
       <Seg
-        v-if="first && first.type !== 'line' && first.type !== 'list'"
+        v-if="first && first.type !== 'line' && first.type !== 'list' && first.type !== 'stack'"
         label="旋转"
         :model-value="g<number>('rotation') ?? 0"
         :options="[{ value: 0, label: '0°' }, { value: 90, label: '90°' }, { value: 180, label: '180°' }, { value: 270, label: '270°' }]"
@@ -240,6 +243,7 @@ const moduleDots = computed(() => Math.max(1, Math.round(((g<number>('props', 'm
         :disabled="ro"
         @update:model-value="s(['props', 'overflow'], $event, '溢出处理')"
       />
+      <p v-if="inStack" class="ld-hint" data-testid="prop-stack-text-hint">自动换行 / 自动缩小字号：在纵向排列中会随内容向下长高</p>
       <div class="ld-grid2">
         <NumField v-if="g('props', 'overflow') === 'shrink'" :model-value="g('props', 'minFontSize')" label="最小字号" suffix="pt" placeholder="6" :step="0.5" :min="1" :max="300" :disabled="ro" @update:model-value="s(['props', 'minFontSize'], $event, '最小字号')" />
         <NumField :model-value="g('props', 'maxLines')" label="最多行数" placeholder="不限" :step="1" :min="1" :max="100" :decimals="0" :disabled="ro" @update:model-value="s(['props', 'maxLines'], $event, '最多行数')" />
@@ -338,6 +342,13 @@ const moduleDots = computed(() => Math.max(1, Math.round(((g<number>('props', 'm
         <NumField :model-value="g('props', 'threshold')" label="阈值" placeholder="128" :step="8" :min="0" :max="255" :decimals="0" :disabled="ro" @update:model-value="s(['props', 'threshold'], $event, '阈值')" />
         <Check :model-value="g('props', 'invert')" label="反色" :disabled="ro" @update:model-value="s(['props', 'invert'], $event || undefined, '反色')" />
       </div>
+    </section>
+
+    <!-- Stack -->
+    <section v-if="sameType === 'stack' && els.length === 1" class="ld-section">
+      <div class="ld-section-title">纵向排列</div>
+      <button type="button" class="ld-btn ld-primary ld-block" data-testid="edit-stack" :disabled="ed.readonly" @click="ed.enterStack(first!.id)"><Icon name="list" />编辑纵向排列</button>
+      <p class="ld-hint" data-testid="prop-stack-hint">下边缘为底线，内容超出时按各元素的溢出方式处理</p>
     </section>
 
     <!-- List -->

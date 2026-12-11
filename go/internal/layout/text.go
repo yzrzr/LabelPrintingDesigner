@@ -340,6 +340,55 @@ func (c *ctx) textElement(e *template.Element, scope *expr.Scope, b ir.Rect) ([]
 	return []ir.Op{op}, nil
 }
 
+// textGrowHeight is the height in dots of a wrap / shrink text box inside a
+// stack (layout-rules §8A.6): the declared-size line count n beyond the
+// design capacity rows(b.H) grows the box by whole lines, and the box is at
+// least tall enough to hold n lines. Other overflow modes keep b.H.
+func (c *ctx) textGrowHeight(p *template.TextProps, text string, b ir.Rect) (int, error) {
+	overflow := p.Overflow
+	if overflow == "" {
+		overflow = "wrap"
+	}
+	if overflow != "wrap" && overflow != "shrink" {
+		return b.H, nil
+	}
+	res, err := c.resolveFont(p.Font)
+	if err != nil {
+		return 0, err
+	}
+	pad := c.d(p.Padding)
+	innerW := float64(b.W - 2*pad)
+	lineHeight := p.LineHeight
+	if lineHeight == 0 {
+		lineHeight = 1.2
+	}
+	ls := p.LetterSpacing * c.dpi / 25.4
+	size := p.Font.Size
+	if size <= 0 {
+		size = 9
+	}
+	missing := func(r rune) {
+		c.warn("font-missing-glyph", fmt.Sprintf("character %q is not in font %s", string(r), res.Family))
+	}
+	m := newMeasurer(res, size*c.dpi/72, ls, missing)
+	n := len(wrapAll(normalizeText(text), innerW, m))
+	if p.MaxLines > 0 && n > p.MaxLines {
+		n = p.MaxLines
+	}
+	lh := float64(lineHeight * m.sh.SizeDots)
+	rows := func(h int) int { return max(1, int(math.Floor((float64(h-2*pad)+eps)/lh))) }
+	r0 := rows(b.H)
+	if n <= r0 {
+		return b.H, nil
+	}
+	h1 := b.H + int(math.Ceil(float64(n-r0)*lh))
+	need := int(math.Ceil(float64(float64(float64(n)*lh)-eps) + float64(2*pad)))
+	if rows(need) < n {
+		need++
+	}
+	return max(h1, need), nil
+}
+
 // textOp lays out already-interpolated text into box b.
 func (c *ctx) textOp(p *template.TextProps, text string, b ir.Rect, role string) (ir.Op, error) {
 	res, err := c.resolveFont(p.Font)

@@ -8,6 +8,7 @@ import type { ImageProvider } from './image';
 import type { IrDocument, IrOp, IrPage } from './ir';
 import { MAX_BITMAP_PIXELS, MAX_LABELS, MAX_LIST_ROWS, RenderLimitError } from './limits';
 import { composite, LocalMask, mergeMasks, placeMask, type PageMask } from './mask';
+import { renderStack } from './stack';
 
 export interface RenderOptions {
   fonts: FontRegistry;
@@ -261,10 +262,10 @@ export function recordPages(t: LabelTemplate, scope: EvalScope, maxRows = MAX_LI
   return Math.max(1, pages);
 }
 
-/** Render one element (list → merged mask) for the designer or a page. */
+/** Render one element (list, stack → merged mask) for the designer or a page. */
 export function renderAny(el: LabelElement, ctx: RenderContext, st: PageState, origin = { x: 0, y: 0 }): ElementResult {
-  if (el.type !== 'list') return renderElement(el, origin, ctx);
-  const parts = renderList(el, origin, ctx, st);
+  if (el.type !== 'list' && el.type !== 'stack') return renderElement(el, origin, ctx);
+  const parts = el.type === 'list' ? renderList(el, origin, ctx, st) : renderStack(el, origin, ctx, st);
   const masks = parts.map((r) => r.mask).filter((m): m is PageMask => !!m);
   return {
     mask: mergeMasks(masks),
@@ -438,12 +439,14 @@ function renderLabelBody(t: LabelTemplate, data: unknown, opts: RenderOptions, d
       const ops: IrOp[] = [];
       for (const el of t.elements) {
         if (!isOutput(el, scope, pg, total, false)) continue;
-        const parts = el.type === 'list' ? renderList(el, { x: 0, y: 0 }, ctx, { page: pg, pages: total }) : [renderElement(el, { x: 0, y: 0 }, ctx)];
+        const st: PageState = { page: pg, pages: total };
+        const parts =
+          el.type === 'list' ? renderList(el, { x: 0, y: 0 }, ctx, st) : el.type === 'stack' ? renderStack(el, { x: 0, y: 0 }, ctx, st) : [renderElement(el, { x: 0, y: 0 }, ctx)];
         for (const r of parts) {
           if (r.mask) composite(bitmap, W, H, r.mask);
           ops.push(...r.ops);
-          if (r.error) errors.push({ elementId: el.id, message: r.error });
-          if (r.pending) pendingImages.add(el.id);
+          if (r.error) errors.push({ elementId: r.elementId ?? el.id, message: r.error });
+          if (r.pending) pendingImages.add(r.elementId ?? el.id);
         }
       }
       pages.push({ index: pages.length + 1, record: rec.record, page: pg, pages: total, copies, bitmap, ops });
@@ -480,6 +483,8 @@ export function collectImageSrcs(t: LabelTemplate, data: unknown): string[] {
             /* ignore */
           }
         }
+      } else if (el.type === 'stack') {
+        visit(el.props.elements ?? [], locals, root);
       } else if (el.type === 'list') {
         let items: unknown[] = [];
         try {

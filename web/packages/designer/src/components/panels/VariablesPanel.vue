@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import type { VariableField } from '@labelkit/core';
 import { computed, ref } from 'vue';
+import { isStackScope } from '../../editor/scope';
 import { flattenVariables, SYSTEM_VARIABLES, TYPE_LABELS, type FlatVariable } from '../../editor/variables';
 import { useEditor } from '../context';
 import Icon from '../Icon.vue';
 
 const ed = useEditor();
+/** A list section scope (row template, header, footer). A stack adds no scope of its own: it behaves as the top level. */
+const inListScope = computed(() => !!ed.scope.value && !isStackScope(ed.scope.value));
 const q = ref('');
 const collapsed = ref(new Set<string>());
 
@@ -59,7 +62,7 @@ function activate(v: FlatVariable) {
   if (v.type === 'object') return toggle(v);
   if (v.type === 'list') {
     if (ed.scope.value) {
-      ed.toast('已在列表编辑中，请先退出再插入新的列表');
+      ed.toast(isStackScope(ed.scope.value) ? '纵向排列内不能放列表' : '已在列表编辑中，请先退出再插入新的列表');
       return;
     }
     ed.bindVariable(v.path, v.field);
@@ -127,7 +130,7 @@ const selectedTarget = computed(() => {
     </ul>
     <div class="ld-subtitle">系统变量</div>
     <div class="ld-chips">
-      <button v-for="s in SYSTEM_VARIABLES.filter((x) => !x.listOnly || ed.scope.value)" :key="s.path" type="button" class="ld-chip" :title="s.label" @click="system(s.path)">
+      <button v-for="s in SYSTEM_VARIABLES.filter((x) => !x.listOnly || inListScope)" :key="s.path" type="button" class="ld-chip" :title="s.label" @click="system(s.path)">
         <code>{{ s.path }}</code> {{ s.label }}
       </button>
     </div>

@@ -1,0 +1,330 @@
+{
+  "$schema": "../../schema/label-template-1.0.json",
+  "schemaVersion": "1.1",
+  "meta": {
+    "id": "tpl_stack_60x40",
+    "name": "纵向排列 60×40",
+    "description": "餐饮标签：容器内整行长高、并排分带、收起补位、底线截断。",
+    "version": "1.0.0",
+    "tags": [
+      "纵向排列",
+      "示例"
+    ],
+    "generator": "handwritten",
+    "createdAt": "2026-12-11T08:00:00Z",
+    "updatedAt": "2026-12-11T08:00:00Z",
+    "requiredVariables": [
+      "order.no",
+      "order.dish",
+      "order.spec",
+      "order.taste"
+    ],
+    "minPrintWidth": 60
+  },
+  "unit": "mm",
+  "page": {
+    "width": 60,
+    "height": 40,
+    "orientation": "landscape",
+    "printDirection": 0,
+    "margin": {
+      "top": 1,
+      "right": 1,
+      "bottom": 1,
+      "left": 1
+    },
+    "media": {
+      "type": "gap",
+      "gap": 2,
+      "offset": 0
+    },
+    "columns": {
+      "count": 1,
+      "gap": 0
+    },
+    "background": null
+  },
+  "printProfile": {
+    "dpi": 203,
+    "language": "tspl",
+    "renderMode": "bitmap",
+    "density": 8,
+    "speed": 4,
+    "copies": 1,
+    "threshold": 128
+  },
+  "dataBinding": {
+    "mode": "single",
+    "copies": "1"
+  },
+  "variableSchema": [
+    {
+      "key": "order",
+      "label": "订单",
+      "type": "object",
+      "fields": [
+        {
+          "key": "no",
+          "label": "单号",
+          "type": "string",
+          "sample": "A0123"
+        },
+        {
+          "key": "dish",
+          "label": "菜名",
+          "type": "string",
+          "sample": "招牌红烧肉"
+        },
+        {
+          "key": "spec",
+          "label": "规格",
+          "type": "string",
+          "sample": "大份 微辣"
+        },
+        {
+          "key": "note",
+          "label": "备注",
+          "type": "string",
+          "sample": "少油"
+        },
+        {
+          "key": "taste",
+          "label": "口味",
+          "type": "string",
+          "sample": "口味：清淡"
+        }
+      ]
+    }
+  ],
+  "fonts": [
+    {
+      "family": "SourceHanSansSC",
+      "displayName": "思源黑体 GB2312",
+      "faces": [
+        {
+          "weight": 400,
+          "style": "normal",
+          "sha256": "4ecfa5d78e40028b3bad63a206ae088e3d9f8557e8983944ff7ecf374127dc43"
+        },
+        {
+          "weight": 700,
+          "style": "normal",
+          "sha256": "4c29e07ccaefe51a2906f9ff2bd047702d9c8e72d2c6ce8b9f24bb4d1c300012"
+        }
+      ],
+      "fallback": []
+    }
+  ],
+  "assets": {},
+  "elements": [
+    {
+      "id": "col",
+      "type": "stack",
+      "name": "纵向排列",
+      "x": 1.5,
+      "y": 1.5,
+      "width": 36,
+      "height": 31,
+      "props": {
+        "elements": [
+          {
+            "id": "orderNo",
+            "type": "text",
+            "name": "单号",
+            "x": 0,
+            "y": 0,
+            "width": 36,
+            "height": 6.6,
+            "props": {
+              "content": "{{order.no}}",
+              "font": {
+                "family": "SourceHanSansSC",
+                "size": 18,
+                "weight": 700
+              },
+              "overflow": "clip"
+            }
+          },
+          {
+            "id": "dish",
+            "type": "text",
+            "name": "菜名",
+            "x": 0,
+            "y": 6.6,
+            "width": 36,
+            "height": 4.6,
+            "props": {
+              "content": "{{order.dish}}",
+              "font": {
+                "family": "SourceHanSansSC",
+                "size": 12,
+                "weight": 400
+              },
+              "overflow": "wrap",
+              "vAlign": "middle"
+            }
+          },
+          {
+            "id": "spec",
+            "type": "text",
+            "name": "规格",
+            "x": 0,
+            "y": 11.2,
+            "width": 36,
+            "height": 3,
+            "props": {
+              "content": "{{order.spec}}",
+              "font": {
+                "family": "SourceHanSansSC",
+                "size": 8,
+                "weight": 400
+              },
+              "overflow": "wrap"
+            }
+          },
+          {
+            "id": "noteLabel",
+            "type": "text",
+            "name": "备注标签",
+            "x": 0,
+            "y": 14.2,
+            "width": 8,
+            "height": 3.2,
+            "props": {
+              "content": "备注：",
+              "font": {
+                "family": "SourceHanSansSC",
+                "size": 8,
+                "weight": 400
+              },
+              "overflow": "clip"
+            },
+            "visibleIf": "order.note"
+          },
+          {
+            "id": "noteText",
+            "type": "text",
+            "name": "备注",
+            "x": 8,
+            "y": 14.2,
+            "width": 28,
+            "height": 3.2,
+            "props": {
+              "content": "{{order.note}}",
+              "font": {
+                "family": "SourceHanSansSC",
+                "size": 8,
+                "weight": 400
+              },
+              "overflow": "ellipsis"
+            },
+            "visibleIf": "order.note"
+          },
+          {
+            "id": "taste",
+            "type": "text",
+            "name": "口味",
+            "x": 0,
+            "y": 17.4,
+            "width": 36,
+            "height": 4.0,
+            "props": {
+              "content": "{{order.taste}}",
+              "font": {
+                "family": "SourceHanSansSC",
+                "size": 9,
+                "weight": 400
+              },
+              "overflow": "shrink",
+              "minFontSize": 6
+            }
+          },
+          {
+            "id": "code",
+            "type": "barcode",
+            "name": "条码",
+            "x": 0,
+            "y": 21.4,
+            "width": 36,
+            "height": 4,
+            "props": {
+              "symbology": "code128",
+              "content": "{{order.no}}",
+              "moduleWidth": 0.25,
+              "barHeight": 4,
+              "humanReadable": {
+                "show": false
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "qr",
+      "type": "qrcode",
+      "name": "二维码",
+      "x": 41,
+      "y": 1.5,
+      "width": 17,
+      "height": 17,
+      "props": {
+        "content": "https://example.com/o/{{order.no}}",
+        "ecLevel": "M",
+        "moduleSize": 0.5
+      }
+    },
+    {
+      "id": "sep",
+      "type": "line",
+      "x": 1.5,
+      "y": 33.2,
+      "width": 57,
+      "height": 0,
+      "props": {
+        "x2": 57,
+        "y2": 0,
+        "thickness": 0.25,
+        "style": "dashed"
+      }
+    },
+    {
+      "id": "time",
+      "type": "text",
+      "name": "时间",
+      "x": 1.5,
+      "y": 34.5,
+      "width": 28,
+      "height": 4,
+      "props": {
+        "content": "{{$now | date('MM-DD HH:mm')}}",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 8,
+          "weight": 400
+        },
+        "vAlign": "middle"
+      }
+    },
+    {
+      "id": "tip",
+      "type": "text",
+      "name": "提示",
+      "x": 30,
+      "y": 34.5,
+      "width": 28.5,
+      "height": 4,
+      "props": {
+        "content": "建议尽快享用",
+        "font": {
+          "family": "SourceHanSansSC",
+          "size": 8,
+          "weight": 400
+        },
+        "align": "right",
+        "vAlign": "middle"
+      }
+    }
+  ],
+  "extensions": {}
+}

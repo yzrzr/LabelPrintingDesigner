@@ -122,6 +122,7 @@ type Element struct {
 	Line    *LineProps    `json:"-"`
 	Rect    *RectProps    `json:"-"`
 	List    *ListProps    `json:"-"`
+	Stack   *StackProps   `json:"-"`
 }
 
 // IsPrintable reports whether the element is output at all.
@@ -166,6 +167,9 @@ func (e *Element) UnmarshalJSON(b []byte) error {
 	case "list":
 		e.List = &ListProps{}
 		target = e.List
+	case "stack":
+		e.Stack = &StackProps{}
+		target = e.Stack
 	default:
 		return fmt.Errorf("element %q: unknown type %q", e.ID, e.Type)
 	}
@@ -250,6 +254,11 @@ type RectProps struct {
 
 type ListSection struct {
 	Height   float64   `json:"height"`
+	Elements []Element `json:"elements"`
+}
+
+// StackProps is a vertical-flow container; its children are laid out top to bottom.
+type StackProps struct {
 	Elements []Element `json:"elements"`
 }
 

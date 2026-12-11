@@ -4,7 +4,9 @@ import {
   buildTestBundle,
   createElement,
   createTemplate,
+  childElementLists,
   collectIds,
+  ensureSchemaVersion,
   CachedImageProvider,
   DEFAULT_PRINTERS,
   DEFAULT_SIZE_PRESETS,
@@ -18,12 +20,15 @@ import {
   importTemplate,
   newId,
   JPEG_PREVIEW_NOTE,
+  mmToDots,
   parsePathString,
   recordEvalScopes,
   referencedVariables,
   resolvePath,
   renderTemplate,
   sampleDataFromVariables,
+  stackChildExtent,
+  templateDpi,
   toRfc3339,
   uniqueId,
   validateSchema,
@@ -40,6 +45,7 @@ import {
   type LabelTemplate,
   type ListElement,
   type PrinterPreset,
+  type StackElement,
   type SizePreset,
   type TextElement,
   type VariableField,
@@ -49,7 +55,7 @@ import { computed, markRaw, reactive, ref, shallowRef, type ComputedRef } from '
 import type { DesignerEvents, DesignerMode, DesignerOptions } from '../types';
 import { alignItems, distributeItems, type AlignKind } from './align';
 import { Emitter } from './emitter';
-import { boundsOf, r2, unionRects, type Point, type Rect } from './geometry';
+import { boundsOf, MIN_SIZE, r2, unionRects, type Point, type Rect } from './geometry';
 import {
   allowsImageUrl,
   allowsImageVariable,
@@ -58,7 +64,7 @@ import {
   rejectDroppedImageLink,
   withoutDisallowedImageSources,
 } from './image-source';
-import { containerInfo, draftElements, findList, sectionGeometry, type ContainerInfo, type ListScope, type SectionName } from './scope';
+import { containerInfo, draftElements, findList, findStack, isStackScope, sectionGeometry, type ContainerInfo, type EditScope, type SectionName } from './scope';
 import { TemplateLibrary } from '../library/library';
 
 export const EXT_KEY = 'labelkit.designer';
@@ -198,10 +204,30 @@ function clamp(v: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, v));
 }
 
+const STACK_NEST_MSG = '纵向排列内不能放列表或纵向排列';
+const LIST_NEST_MSG = '列表内不能放列表或纵向排列';
+
+/**
+ * Ungroup: carry the stack's hidden / printable / visibleIf / showOn onto a child (in place). Conditions are
+ * joined with && (the stack's first); a child page setting other than 'all' that differs from the stack's is
+ * kept, and false is returned for it.
+ */
+function inheritStackSettings(stack: StackElement, child: LabelElement): boolean {
+  if (stack.hidden) child.hidden = true;
+  if (stack.printable === false) child.printable = false;
+  const a = stack.visibleIf?.trim() ? stack.visibleIf : undefined;
+  const b = child.visibleIf?.trim() ? child.visibleIf : undefined;
+  if (a) child.visibleIf = b ? `(${a}) && (${b})` : a;
+  const on = stack.showOn && stack.showOn !== 'all' ? stack.showOn : undefined;
+  if (!on) return true;
+  if (!child.showOn || child.showOn === 'all') child.showOn = on;
+  return child.showOn === on;
+}
+
 function walkElements(els: LabelElement[], fn: (el: LabelElement) => void) {
   for (const el of els) {
     fn(el);
-    if (el.type === 'list') for (const s of [el.props.header, el.props.row, el.props.footer]) if (s) walkElements(s.elements, fn);
+    for (const list of childElementLists(el)) walkElements(list, fn);
   }
 }
 
@@ -251,7 +277,7 @@ export class Editor {
 
   readonly template = shallowRef<LabelTemplate>(null as unknown as LabelTemplate);
   readonly selection = shallowRef<string[]>([]);
-  readonly scope = shallowRef<ListScope | null>(null);
+  readonly scope = shallowRef<EditScope | null>(null);
   readonly mode = ref<DesignerMode>('design');
   readonly editingId = ref<string | null>(null);
   readonly canUndo = ref(false);
@@ -465,7 +491,9 @@ export class Editor {
 
   private reconcileSelection() {
     const sc = this.scope.value;
-    if (sc) {
+    if (isStackScope(sc)) {
+      if (!findStack(this.template.value, sc.stackId)) this.scope.value = null;
+    } else if (sc) {
       const list = findList(this.template.value, sc.listId);
       if (!list || !list.props[sc.section]) this.scope.value = null;
     }
@@ -642,11 +670,11 @@ export class Editor {
     const allowed = this.options.features?.elements;
     if (allowed && !allowed.includes(type)) return null;
     const c = this.container.value;
-    if (c.list && type === 'list') {
-      this.toast('列表内不能再嵌套列表', 'error');
+    if ((c.list || c.stack) && (type === 'list' || type === 'stack')) {
+      this.toast(c.stack ? STACK_NEST_MSG : LIST_NEST_MSG, 'error');
       return null;
     }
-    const taken = collectIds(c.elements);
+    const taken = this.takenIds(c);
     const el = createElement(type, { x: 0, y: 0 }, taken, this.fonts.defaultFamily);
     if (c.list) {
       el.height = Math.min(el.height, c.size.h);
@@ -672,14 +700,20 @@ export class Editor {
     if (this.readonly || !els.length) return [];
     const scope = this.scope.value;
     const c = this.container.value;
-    const taken = collectIds(c.elements);
+    const taken = this.takenIds(c);
     const prepared: LabelElement[] = [];
+    let refused = false;
     for (const src of els) {
-      if (c.list && src.type === 'list') continue;
+      // Schema: list sections and stacks hold neither lists nor stacks.
+      if ((c.list || c.stack) && (src.type === 'list' || src.type === 'stack')) {
+        refused = true;
+        continue;
+      }
       const el = deepClone(src);
       assignUniqueIds(el, taken);
       prepared.push(el);
     }
+    if (refused) this.toast(c.stack ? STACK_NEST_MSG : LIST_NEST_MSG, 'error');
     const filtered = withoutDisallowedImageSources(prepared, this.options.features?.imageSources);
     if (filtered.blocked.length) {
       this.imageSourcesDropped += filtered.blocked.length;
@@ -755,7 +789,7 @@ export class Editor {
     this.editElements(
       ids,
       (el) => {
-        if (el.type === 'line' || el.type === 'list' || el.locked) return;
+        if (el.type === 'line' || el.type === 'list' || el.type === 'stack' || el.locked) return;
         const r = (((el.rotation ?? 0) + delta) % 360 + 360) % 360;
         if (r) el.rotation = r as 90 | 180 | 270;
         else delete el.rotation;
@@ -1028,13 +1062,136 @@ export class Editor {
     this.events.emit('selectionChange', { ids: [], elements: [] });
   }
 
-  exitList() {
+  enterStack(id: string) {
+    if (!findStack(this.template.value, id)) return;
+    this.exitTextEdit();
+    this.selection.value = [];
+    this.scope.value = { stackId: id };
+    this.events.emit('selectionChange', { ids: [], elements: [] });
+  }
+
+  /** Leave the current list section or stack and select its container. */
+  exitScope() {
     const sc = this.scope.value;
     if (!sc) return;
+    const id = isStackScope(sc) ? sc.stackId : sc.listId;
     this.exitTextEdit();
     this.scope.value = null;
-    this.selection.value = [sc.listId];
-    this.events.emit('selectionChange', { ids: [sc.listId], elements: this.selectedElements.value });
+    this.selection.value = [id];
+    this.events.emit('selectionChange', { ids: [id], elements: this.selectedElements.value });
+  }
+
+  exitList() {
+    this.exitScope();
+  }
+
+  /**
+   * Select an element wherever it lives (issue list navigation): a top-level element or container after
+   * leaving the current scope; a stack child after entering that stack. Elements elsewhere are left alone.
+   */
+  focusElement(id: string): boolean {
+    const t = this.template.value;
+    if (t.elements.some((e) => e.id === id)) {
+      if (this.scope.value) this.exitScope();
+      this.setSelection([id]);
+      return true;
+    }
+    const stack = t.elements.find((e): e is StackElement => e.type === 'stack' && e.props.elements.some((c) => c.id === id));
+    if (!stack) return false;
+    const sc = this.scope.value;
+    if (!(isStackScope(sc) && sc.stackId === stack.id)) this.enterStack(stack.id);
+    this.setSelection([id]);
+    return true;
+  }
+
+  /** Ids already used where new elements land: whole template in a stack, the section otherwise. */
+  private takenIds(c: ContainerInfo): Set<string> {
+    return c.stack ? collectIds(this.template.value.elements) : collectIds(c.elements);
+  }
+
+  /** Wrap top-level elements into a stack sized to their bounding box. Returns the stack id. */
+  groupIntoStack(ids: string[]): string | null {
+    if (this.readonly) return null;
+    const allowed = this.options.features?.elements;
+    if (allowed && !allowed.includes('stack')) return null;
+    const picked = this.template.value.elements.filter((e) => ids.includes(e.id));
+    if (this.scope.value || !picked.length || picked.length !== new Set(ids).size) {
+      this.toast(this.scope.value ? '请先退出当前编辑范围再组成纵向排列' : '请先选择要组成纵向排列的元素', 'error');
+      return null;
+    }
+    if (picked.some((e) => e.type === 'list' || e.type === 'stack')) {
+      this.toast('列表和纵向排列不能组成纵向排列', 'error');
+      return null;
+    }
+    const box = unionRects(picked.map((e) => boundsOf(e)))!;
+    const taken = collectIds(this.template.value.elements);
+    const stack = createElement('stack', { x: 0, y: 0 }, taken, this.fonts.defaultFamily) as StackElement;
+    stack.x = r2(box.x);
+    stack.y = r2(box.y);
+    stack.width = Math.max(MIN_SIZE, r2(box.w));
+    stack.height = Math.max(MIN_SIZE, r2(box.h));
+    const origin = { x: stack.x, y: stack.y };
+    // The layout checks each child's §8A.2 extent in dots against the bottom edge, and a line's coverage or a
+    // rotated frame can reach past the mm bounds: grow until every child fits, so grouping alone removes no
+    // child that printed before.
+    const dpi = templateDpi(this.template.value);
+    const bottom = Math.max(
+      ...picked.map((e) => {
+        const f = stackChildExtent({ ...e, x: r2(e.x - origin.x), y: r2(e.y - origin.y) }, origin, dpi);
+        return f.top + f.h;
+      }),
+    );
+    while (mmToDots(stack.y + stack.height, dpi) < bottom) stack.height = r2(stack.height + 0.01);
+    const set = new Set(picked.map((e) => e.id));
+    let at = 0;
+    this.template.value.elements.forEach((e, i) => {
+      if (set.has(e.id)) at = i;
+    });
+    this.edit(
+      (d) => {
+        const kids = d.elements.filter((e) => set.has(e.id));
+        for (const k of kids) {
+          k.x = r2(k.x - origin.x);
+          k.y = r2(k.y - origin.y);
+        }
+        stack.props.elements = deepClone(kids);
+        const after = d.elements.slice(at + 1).filter((e) => !set.has(e.id));
+        const before = d.elements.slice(0, at + 1).filter((e) => !set.has(e.id));
+        d.elements.splice(0, d.elements.length, ...before, stack, ...after);
+      },
+      { label: '组成纵向排列' },
+    );
+    this.setSelection([stack.id]);
+    return stack.id;
+  }
+
+  /**
+   * Replace a stack by its children, restoring page coordinates. The stack's own hidden / printable /
+   * visibleIf / showOn carry over to each child, so a child stays hidden, unprinted or conditional where the
+   * stack made it so. Returns the child ids.
+   */
+  ungroupStack(id: string): string[] {
+    if (this.readonly || this.scope.value) return [];
+    const stack = findStack(this.template.value, id);
+    if (!stack) return [];
+    const ids = stack.props.elements.map((e) => e.id);
+    const conflicts: string[] = [];
+    const kids = deepClone(stack.props.elements);
+    for (const k of kids) {
+      k.x = r2(k.x + stack.x);
+      k.y = r2(k.y + stack.y);
+      if (!inheritStackSettings(stack, k)) conflicts.push(k.id);
+    }
+    this.edit(
+      (d) => {
+        const s = findStack(d, id);
+        if (s) d.elements.splice(d.elements.indexOf(s), 1, ...kids);
+      },
+      { label: '解散纵向排列' },
+    );
+    this.setSelection(ids);
+    if (conflicts.length) this.toast(`${conflicts.join('、')} 的“分页时显示”与纵向排列不同，已保留子元素自己的设置`);
+    return ids;
   }
 
   startTextEdit(id: string) {
@@ -1103,7 +1260,7 @@ export class Editor {
   /** Create a list element whose row shows the group's fields as columns. */
   insertListForGroup(path: string, group: VariableField, at?: Point) {
     if (this.scope.value) {
-      this.toast('列表内不能再嵌套列表', 'error');
+      this.toast(isStackScope(this.scope.value) ? STACK_NEST_MSG : LIST_NEST_MSG, 'error');
       return;
     }
     const t = this.template.value;
@@ -1557,6 +1714,7 @@ export class Editor {
    */
   exportTemplate(): LabelTemplate {
     const t = deepClone(this.template.value);
+    ensureSchemaVersion(t);
     const assets = referencedAssets(t);
     if (assets) t.assets = assets;
     t.meta = { ...(t.meta ?? {}), updatedAt: toRfc3339(this.now(), 0).replace('+00:00', 'Z'), generator: GENERATOR, requiredVariables: referencedVariables(t) };

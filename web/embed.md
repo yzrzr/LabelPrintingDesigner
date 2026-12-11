@@ -180,7 +180,7 @@ cd examples/host-backend && go run . -addr 127.0.0.1:8090 -data ./data
 挂载前还可以给这些选项（挂载后改 `options` 不会再生效，见「挂载之后」）：
 
 - `presets.sizes` / `presets.printers` / `presets.defaultSize` / `presets.printerId`。缺省新建 60×40 mm。打印机预设缺省是 `4barcode-3b-t362u`（4BARCODE 3B-T362U，203 DPI）。
-- `features.elements`：不传则全部可用，取值为 `text`、`barcode`、`qrcode`、`image`、`line`、`rect`、`list`。
+- `features.elements`：不传则全部可用，取值为 `text`、`barcode`、`qrcode`、`image`、`line`、`rect`、`list`、`stack`（纵向排列，由选中的元素组成，没有插入面板入口；不含 `stack` 时「组成纵向排列」不可用）。
 - `features.panels`：`layers`、`variables`、`data`、`library`、`fonts`，设 `false` 关掉对应面板。
 - `features.shortcuts`：整组快捷键开关，不能逐条改绑定。
 - `features.allowCreate` / `features.allowDelete`：能否新建、删除。

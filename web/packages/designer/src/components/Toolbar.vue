@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { MAX_TEMPLATE_BYTES, type SizePreset } from '@labelkit/core';
 import { computed, ref } from 'vue';
+import { canGroupIntoStack } from '../canvas/menu';
 import { downloadBlob, pickFile, safeFileName } from '../editor/browser';
 import { MAX_ZOOM, MIN_ZOOM } from '../editor/editor';
 import { useEditor } from './context';
@@ -67,6 +68,7 @@ function zoomInput(v: number | undefined) {
 
 const showSave = computed(() => ed.options.features?.save !== false);
 const sel = computed(() => ed.selection.value.length);
+const canGroup = computed(() => canGroupIntoStack(ed));
 const showTouchToggle = computed(() => ed.options.layout !== 'touch' && ed.options.layout !== 'desktop');
 const touchTitle = computed(() =>
   ed.ui.coarse
@@ -137,6 +139,7 @@ function toggleTouch() {
           </div>
         </Popover>
       </span>
+      <button type="button" class="ld-btn" data-testid="btn-group-stack" title="把选中的元素组成纵向排列" :disabled="!canGroup" @click="ed.groupIntoStack(ed.selection.value)"><Icon name="list" /><span class="ld-tb-label">组成纵向排列</span></button>
       <button type="button" class="ld-btn ld-icon-btn" :class="{ 'is-active': ed.ui.showGrid }" title="显示网格" data-testid="btn-grid" @click="ed.ui.showGrid = !ed.ui.showGrid"><Icon name="grid" /></button>
       <button type="button" class="ld-btn ld-icon-btn" :class="{ 'is-active': ed.ui.snap }" title="吸附（按住 Alt 临时关闭）" data-testid="btn-snap" @click="ed.ui.snap = !ed.ui.snap"><Icon name="magnet" /></button>
       <button type="button" class="ld-btn ld-icon-btn" :class="{ 'is-active': ed.ui.multiSelect }" title="多选模式：轻点逐个加入/移出选择" data-testid="btn-multi" @click="ed.ui.multiSelect = !ed.ui.multiSelect"><Icon name="multi" /></button>

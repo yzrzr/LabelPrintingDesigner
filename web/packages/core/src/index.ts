@@ -19,3 +19,4 @@ export * from './render/ir';
 export * from './render/rasterizer';
 export * from './render/elements';
 export * from './render/page';
+export * from './render/stack';

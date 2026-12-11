@@ -368,14 +368,40 @@ func (c *ctx) element(e *template.Element, scope *expr.Scope, ox, oy float64, pa
 	if !e.IsPrintable() {
 		return nil, nil
 	}
+	if !c.visible(e, scope, page, pages) {
+		return nil, nil
+	}
+	ax, ay := ox+e.X, oy+e.Y
+	switch e.Type {
+	case "list":
+		if e.Rotation != 0 {
+			c.warn("feature-unsupported", "list regions cannot be rotated; rotation ignored")
+		}
+		return c.listElement(e, scope, ax, ay, page, pages)
+	case "stack":
+		if e.Rotation != 0 {
+			c.warn("feature-unsupported", "stack containers cannot be rotated; rotation ignored")
+		}
+		return c.stackElement(e, scope, ax, ay, page, pages)
+	}
+	return c.elementOps(e, scope, ax, ay, c.box(ax, ay, e.Width, e.Height))
+}
+
+// visible reports whether e is shown on this page: not hidden, showOn matches
+// and visibleIf holds (an unparsable visibleIf warns and shows). printable is
+// not considered here.
+func (c *ctx) visible(e *template.Element, scope *expr.Scope, page, pages int) bool {
+	if e.Hidden {
+		return false
+	}
 	switch e.ShowOn {
 	case "firstPage":
 		if page != 1 {
-			return nil, nil
+			return false
 		}
 	case "lastPage":
 		if page != pages {
-			return nil, nil
+			return false
 		}
 	}
 	if e.VisibleIf != "" {
@@ -384,11 +410,16 @@ func (c *ctx) element(e *template.Element, scope *expr.Scope, ox, oy float64, pa
 			c.warn("feature-unsupported", fmt.Sprintf("visibleIf %q cannot be parsed (%v); element is shown", e.VisibleIf, expr.CheckCondition(e.VisibleIf)))
 		}
 		if !vis {
-			return nil, nil
+			return false
 		}
 	}
-	ax, ay := ox+e.X, oy+e.Y
-	b := c.box(ax, ay, e.Width, e.Height)
+	return true
+}
+
+// elementOps emits the ops of a leaf element (not list / stack) whose
+// absolute position is (ax, ay) mm and whose box is b; rotation and element
+// id are applied to every op.
+func (c *ctx) elementOps(e *template.Element, scope *expr.Scope, ax, ay float64, b ir.Rect) ([]ir.Op, error) {
 	var ops []ir.Op
 	var err error
 	switch e.Type {
@@ -404,17 +435,12 @@ func (c *ctx) element(e *template.Element, scope *expr.Scope, ox, oy float64, pa
 		ops = c.lineElement(e, ax, ay)
 	case "rect":
 		ops = c.rectElement(e, b)
-	case "list":
-		if e.Rotation != 0 {
-			c.warn("feature-unsupported", "list regions cannot be rotated; rotation ignored")
-		}
-		return c.listElement(e, scope, ax, ay, page, pages)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("layout: element %q: %w", e.ID, err)
 	}
 	// Lines take their direction from x2/y2 and ignore rotation (§7.1).
-	if e.Rotation != 0 && e.Type != "list" && e.Type != "line" {
+	if e.Rotation != 0 && e.Type != "line" {
 		frame := b
 		for i := range ops {
 			ops[i].Rotation = e.Rotation

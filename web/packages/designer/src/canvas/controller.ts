@@ -16,7 +16,7 @@ import {
   type Rect,
 } from '../editor/geometry';
 import { buildTargets, snapMove, snapPoint, type SnapTargets } from '../editor/snap';
-import { findList, sectionGeometry, type SectionName } from '../editor/scope';
+import { draftElements, findList, isStackScope, sectionGeometry, type SectionName } from '../editor/scope';
 import { handleLayout, type Overlay } from './draw';
 import { buildContextMenu } from './menu';
 
@@ -119,7 +119,7 @@ export class CanvasController {
       const idx = g[axis].findIndex((x) => Math.abs(x - v) <= gTol);
       if (idx >= 0 && !ed.readonly) return { kind: 'guide', axis, idx };
     }
-    if (c.list) {
+    if (c.list || c.stack) {
       if (rectContains({ x: c.origin.x, y: c.origin.y, w: c.size.w, h: c.size.h }, p)) return { kind: 'empty' };
       const t = ed.template.value;
       for (let i = t.elements.length - 1; i >= 0; i--) {
@@ -454,7 +454,7 @@ export class CanvasController {
       this.overlay.snapGuides = res.guides;
     } else this.overlay.snapGuides = [];
     ed.edit((d) => {
-      const els = ed.scope.value ? findList(d, ed.scope.value.listId)?.props[ed.scope.value.section]?.elements : d.elements;
+      const els = draftElements(d, ed.scope.value);
       for (const el of els ?? []) {
         const s = g.starts.get(el.id);
         if (!s) continue;
@@ -617,14 +617,16 @@ export class CanvasController {
         else ed.setSelection([t.id]);
         return;
       case 'outside':
-        ed.exitList();
+        ed.exitScope();
         if (t.id) ed.setSelection([t.id]);
         else ed.setSelection([]);
         return;
       case 'empty':
         if (dbl && ed.scope.value) {
-          const sec = this.sectionAt(ed.scope.value.listId, sp);
-          if (sec && sec !== ed.scope.value.section) ed.enterList(ed.scope.value.listId, sec);
+          const sc = ed.scope.value;
+          if (isStackScope(sc)) return;
+          const sec = this.sectionAt(sc.listId, sp);
+          if (sec && sec !== sc.section) ed.enterList(sc.listId, sec);
           return;
         }
         if (!additive) ed.setSelection([]);
@@ -652,6 +654,7 @@ export class CanvasController {
     if (!el) return;
     if (el.type === 'text') ed.startTextEdit(id);
     else if (el.type === 'list') ed.enterList(id, this.sectionAt(id, sp) ?? 'row');
+    else if (el.type === 'stack') ed.enterStack(id);
     else ed.setSelection([id]);
   }
 }

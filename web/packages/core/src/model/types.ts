@@ -2,7 +2,7 @@
 // allowed everywhere (index signatures) and must be preserved on round-trip.
 
 export type Rotation = 0 | 90 | 180 | 270;
-export type ElementType = 'text' | 'image' | 'barcode' | 'qrcode' | 'line' | 'rect' | 'list';
+export type ElementType = 'text' | 'image' | 'barcode' | 'qrcode' | 'line' | 'rect' | 'list' | 'stack';
 
 export interface FontSpec {
   family: string;
@@ -107,6 +107,11 @@ export interface ListProps {
   [k: string]: unknown;
 }
 
+export interface StackProps {
+  elements: LabelElement[];
+  [k: string]: unknown;
+}
+
 interface ElementBase<T extends ElementType, P> {
   id: string;
   type: T;
@@ -134,6 +139,7 @@ export type QrcodeElement = ElementBase<'qrcode', QrcodeProps>;
 export type LineElement = ElementBase<'line', LineProps>;
 export type RectElement = ElementBase<'rect', RectProps>;
 export type ListElement = ElementBase<'list', ListProps>;
+export type StackElement = ElementBase<'stack', StackProps>;
 
 export type LabelElement =
   | TextElement
@@ -142,7 +148,8 @@ export type LabelElement =
   | QrcodeElement
   | LineElement
   | RectElement
-  | ListElement;
+  | ListElement
+  | StackElement;
 
 export type VariableType = 'string' | 'number' | 'boolean' | 'date' | 'datetime' | 'image' | 'list' | 'object';
 

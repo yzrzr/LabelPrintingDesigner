@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createElement, importTemplate, validateSchema, type LabelTemplate, type ListElement, type TextElement, type VariableField } from '@labelkit/core';
+import { createElement, FontRegistry, importTemplate, renderLabelSync, validateSchema, type LabelTemplate, type ListElement, type StackElement, type TextElement, type VariableField } from '@labelkit/core';
 import { readImageAsset } from '../src/editor/browser';
 import { Editor, EXT_KEY } from '../src/editor/editor';
+import { MIN_SIZE } from '../src/editor/geometry';
 import { flattenVariables } from '../src/editor/variables';
 
 const FIXTURES = path.resolve(__dirname, '../../../../spec/fixtures');
@@ -611,5 +612,311 @@ describe('import / export', () => {
     ed.events.on('save', async () => true);
     expect(await ed.save()).toBe(true);
     expect(ed.dirty.value).toBe(false);
+  });
+});
+
+describe('纵向排列', () => {
+  function twoTexts() {
+    const ed = editor();
+    const a = ed.addElement('text', undefined, { select: false })!;
+    const b = ed.addElement('text', undefined, { select: false })!;
+    ed.editElements([a.id], (el) => {
+      el.x = 5;
+      el.y = 5;
+    });
+    ed.editElements([b.id], (el) => {
+      el.x = 5;
+      el.y = 12;
+    });
+    return { ed, a: a.id, b: b.id };
+  }
+  const stackOf = (ed: Editor) => ed.template.value.elements.find((e) => e.type === 'stack') as StackElement;
+
+  it('groups selected elements into a stack', () => {
+    const { ed, a, b } = twoTexts();
+    const ta = ed.template.value.elements.find((e) => e.id === a)!;
+    const tb = ed.template.value.elements.find((e) => e.id === b)!;
+    const x0 = Math.min(ta.x, tb.x);
+    const y0 = Math.min(ta.y, tb.y);
+    const x1 = Math.max(ta.x + ta.width, tb.x + tb.width);
+    const y1 = Math.max(ta.y + ta.height, tb.y + tb.height);
+    const id = ed.groupIntoStack([a, b])!;
+    expect(id).toBeTruthy();
+    expect(ed.template.value.elements).toHaveLength(1);
+    const s = stackOf(ed);
+    expect(s.id).toBe(id);
+    expect([s.x, s.y, s.width, s.height]).toEqual([x0, y0, x1 - x0, y1 - y0]);
+    expect(s.props.elements.map((e) => e.id)).toEqual([a, b]);
+    expect(s.props.elements.map((e) => [e.x, e.y])).toEqual([[0, 0], [0, 7]]);
+    expect(ed.selection.value).toEqual([id]);
+    expect(validateSchema(ed.template.value)).toEqual([]);
+  });
+
+  it('clamps a zero-extent selection (lines) to the minimum size', () => {
+    for (const vertical of [false, true]) {
+      const ed = editor();
+      const line = ed.addElement('line', undefined, { select: false })!;
+      ed.editElements([line.id], (el) => {
+        if (el.type !== 'line') return;
+        el.x = 5;
+        el.y = 6;
+        el.props.x2 = vertical ? 0 : 10;
+        el.props.y2 = vertical ? 10 : 0;
+      });
+      const before = JSON.parse(JSON.stringify(ed.template.value.elements));
+      const id = ed.groupIntoStack([line.id])!;
+      const s = ed.template.value.elements[0] as StackElement;
+      expect(s.id).toBe(id);
+      expect(vertical ? s.width : s.height).toBe(MIN_SIZE);
+      expect(validateSchema(ed.template.value)).toEqual([]);
+      ed.ungroupStack(id);
+      expect(ed.template.value.elements).toEqual(before);
+    }
+  });
+
+  // Grouping alone must not remove a child that printed before: the stack bottom covers each child's layout
+  // extent (layout-rules §8A.2), not only its selection box.
+  const printed = (ed: Editor) => renderLabelSync(ed.exportTemplate(), {}, { fonts: new FontRegistry(), now: NOW });
+  const overflows = (out: ReturnType<typeof printed>) => out.ir.warnings.filter((w) => w.code === 'stack-overflow');
+
+  it('keeps a separator line drawn along the bottom of the selection', () => {
+    const ed = editor();
+    const r = ed.addElement('rect', undefined, { select: false })!;
+    const ln = ed.addElement('line', undefined, { select: false })!;
+    ed.editElements([r.id], (el) => {
+      Object.assign(el, { x: 5, y: 5, width: 20, height: 10 });
+    });
+    ed.editElements([ln.id], (el) => {
+      if (el.type !== 'line') return;
+      Object.assign(el, { x: 5, y: 15 });
+      Object.assign(el.props, { x2: 20, y2: 0 });
+    });
+    const before = printed(ed);
+    expect(before.ir.pages[0].ops.map((o) => o.elementId)).toEqual([r.id, ln.id]);
+    ed.groupIntoStack([r.id, ln.id]);
+    const after = printed(ed);
+    expect(overflows(after)).toEqual([]);
+    expect(after.ir.pages[0].ops).toEqual(before.ir.pages[0].ops);
+    expect(stackOf(ed).height).toBeGreaterThan(10);
+  });
+
+  it('keeps a rotated child at the bottom wherever it sits', () => {
+    // floor((H − W) / 2) of the rotated frame (§3) is taken in dots, so mm bounds can miss it by a dot.
+    for (let i = 0; i < 40; i++) {
+      const y = Math.round((5 + i * 0.05) * 100) / 100;
+      const ed = editor();
+      const r = ed.addElement('rect', undefined, { select: false })!;
+      ed.editElements([r.id], (el) => {
+        Object.assign(el, { x: 5, y, width: 10, height: 4, rotation: 90 });
+      });
+      const before = printed(ed);
+      ed.groupIntoStack([r.id]);
+      const after = printed(ed);
+      expect(overflows(after), `y=${y}`).toEqual([]);
+      expect(after.ir.pages[0].ops, `y=${y}`).toEqual(before.ir.pages[0].ops);
+    }
+  });
+
+  it('group then undo restores the template exactly', () => {
+    const { ed, a, b } = twoTexts();
+    ed.editElements([b], (el) => {
+      el.locked = true;
+    });
+    const before = JSON.parse(JSON.stringify(ed.template.value));
+    ed.groupIntoStack([a, b]);
+    ed.undo();
+    expect(ed.template.value).toEqual(before);
+  });
+
+  it('ungroup restores absolute coordinates and order', () => {
+    const { ed, a, b } = twoTexts();
+    const before = JSON.parse(JSON.stringify(ed.template.value.elements));
+    const id = ed.groupIntoStack([a, b])!;
+    const ids = ed.ungroupStack(id);
+    expect(ids).toEqual([a, b]);
+    expect(ed.template.value.elements).toEqual(before);
+    expect(ed.selection.value).toEqual([a, b]);
+  });
+
+  it('ungroup carries the stack hidden / printable / visibleIf / showOn onto its children in one undo step', () => {
+    const ed = editor();
+    const mk = (y: number, set: Partial<TextElement> = {}) => {
+      const el = ed.addElement('text', undefined, { select: false })!;
+      ed.editElements([el.id], (e) => {
+        Object.assign(e, { x: 5, y }, set);
+      });
+      return el.id;
+    };
+    const plain = mk(2);
+    const cond = mk(8, { visibleIf: 'b', showOn: 'all' });
+    const last = mk(14, { showOn: 'lastPage' });
+    const same = mk(20, { showOn: 'firstPage', printable: false, hidden: true });
+    const sid = ed.groupIntoStack([plain, cond, last, same])!;
+    ed.editElements([sid], (s) => {
+      Object.assign(s, { hidden: true, printable: false, visibleIf: 'a', showOn: 'firstPage' });
+    });
+    const grouped = JSON.parse(JSON.stringify(ed.template.value));
+    ed.ui.toast = null;
+    ed.ungroupStack(sid);
+    const settings = (id: string) => {
+      const e = ed.template.value.elements.find((x) => x.id === id)!;
+      return { hidden: e.hidden, printable: e.printable, visibleIf: e.visibleIf, showOn: e.showOn };
+    };
+    const off = { hidden: true, printable: false };
+    expect(settings(plain)).toEqual({ ...off, visibleIf: 'a', showOn: 'firstPage' });
+    expect(settings(cond)).toEqual({ ...off, visibleIf: '(a) && (b)', showOn: 'firstPage' });
+    // Both page settings set and different: the child keeps its own, and one toast names it.
+    expect(settings(last)).toEqual({ ...off, visibleIf: 'a', showOn: 'lastPage' });
+    expect(settings(same)).toEqual({ ...off, visibleIf: 'a', showOn: 'firstPage' });
+    expect(ed.ui.toast).toMatchObject({ message: expect.stringContaining(last) });
+    expect(ed.ui.toast).not.toMatchObject({ message: expect.stringContaining(same) });
+    expect(validateSchema(ed.template.value)).toEqual([]);
+    ed.undo();
+    expect(ed.template.value).toEqual(grouped);
+
+    // A stack with only a page setting: the child's own condition stays, 'all' takes the stack's.
+    const e2 = editor();
+    const c = e2.addElement('text', undefined, { select: false })!;
+    e2.editElements([c.id], (e) => {
+      Object.assign(e, { visibleIf: 'b', showOn: 'all' });
+    });
+    const s2 = e2.groupIntoStack([c.id])!;
+    e2.editElements([s2], (s) => {
+      s.showOn = 'lastPage';
+    });
+    e2.ui.toast = null;
+    e2.ungroupStack(s2);
+    const k = e2.template.value.elements[0]!;
+    expect([k.hidden, k.printable, k.visibleIf, k.showOn]).toEqual([undefined, undefined, 'b', 'lastPage']);
+    expect(e2.ui.toast).toBeNull();
+  });
+
+  it('ungroup then undo restores the stack exactly, redo ungroups again', () => {
+    const { ed, a, b } = twoTexts();
+    const id = ed.groupIntoStack([a, b])!;
+    ed.editElements([id], (s) => {
+      s.visibleIf = 'x';
+    });
+    const grouped = JSON.parse(JSON.stringify(ed.template.value));
+    ed.ungroupStack(id);
+    const ungrouped = JSON.parse(JSON.stringify(ed.template.value));
+    ed.undo();
+    expect(ed.template.value).toEqual(grouped);
+    ed.redo();
+    expect(ed.template.value).toEqual(ungrouped);
+  });
+
+  it('groups a hidden child: it stays hidden in the stack and comes back on ungroup', () => {
+    const { ed, a, b } = twoTexts();
+    ed.editElements([b], (el) => {
+      el.hidden = true;
+    });
+    const before = JSON.parse(JSON.stringify(ed.template.value.elements)) as LabelTemplate['elements'];
+    const id = ed.groupIntoStack([a, b])!;
+    const s = stackOf(ed);
+    expect(s.props.elements.map((e) => [e.id, !!e.hidden])).toEqual([
+      [a, false],
+      [b, true],
+    ]);
+    const hb = before.find((e) => e.id === b)!;
+    expect(s.y + s.height).toBeGreaterThanOrEqual(hb.y + hb.height);
+    expect(validateSchema(ed.template.value)).toEqual([]);
+    ed.ungroupStack(id);
+    expect(ed.template.value.elements).toEqual(before);
+  });
+
+  it('exitScope after undo removed the edited stack (scope dropped by reconcile) does not throw', () => {
+    const { ed, a, b } = twoTexts();
+    const id = ed.groupIntoStack([a, b])!;
+    ed.enterStack(id);
+    expect(ed.scope.value).toEqual({ stackId: id });
+    ed.undo();
+    expect(ed.scope.value).toBeNull();
+    expect(() => ed.exitScope()).not.toThrow();
+    expect(ed.scope.value).toBeNull();
+    expect(ed.template.value.elements.map((e) => e.id)).toEqual([a, b]);
+  });
+
+  it('enterStack scopes add and select to the stack', () => {
+    const { ed, a, b } = twoTexts();
+    const id = ed.groupIntoStack([a, b])!;
+    ed.enterStack(id);
+    expect(ed.container.value.stack?.id).toBe(id);
+    const el = ed.addElement('text')!;
+    expect(stackOf(ed).props.elements.map((e) => e.id)).toContain(el.id);
+    expect(ed.template.value.elements).toHaveLength(1);
+    expect(ed.addElement('list')).toBeNull();
+    expect(ed.addElement('stack')).toBeNull();
+    ed.exitScope();
+    expect(ed.scope.value).toBeNull();
+    expect(ed.selection.value).toEqual([id]);
+  });
+
+  it('refuses to group lists or inside a scope', () => {
+    const ed = editor(order());
+    expect(ed.groupIntoStack(['items'])).toBeNull();
+    expect(ed.groupIntoStack([])).toBeNull();
+    const { ed: e2, a, b } = twoTexts();
+    const id = e2.groupIntoStack([a, b])!;
+    expect(e2.groupIntoStack([id])).toBeNull();
+    e2.enterStack(id);
+    expect(e2.groupIntoStack([a])).toBeNull();
+  });
+
+  it('ids added inside a stack are unique template-wide', () => {
+    const ed = editor();
+    const t = ed.addElement('text', undefined, { select: false })!;
+    const s = ed.addElement('text', undefined, { select: false })!;
+    const id = ed.groupIntoStack([s.id])!;
+    ed.enterStack(id);
+    const el = ed.addElement('text')!;
+    const pasted = ed.insertElements([createElement('text', { x: 0, y: 0 }, new Set(), 'x')])[0]!;
+    const top = ed.template.value.elements.map((e) => e.id);
+    for (const n of [el.id, pasted.id]) expect(top).not.toContain(n);
+    expect(el.id).not.toBe(pasted.id);
+    expect(top).toContain(t.id);
+  });
+
+  it('a list section refuses list and stack from paste, the host API and addElement', () => {
+    const ed = editor();
+    const t = ed.addElement('text', undefined, { select: false })!;
+    const sid = ed.groupIntoStack([t.id])!;
+    ed.setSelection([sid]);
+    ed.copy();
+    const stack = JSON.parse(JSON.stringify(stackOf(ed))) as StackElement;
+    const list = ed.addElement('list') as ListElement;
+    ed.enterList(list.id, 'row');
+    const rowTypes = () => (ed.template.value.elements.find((e) => e.id === list.id) as ListElement).props.row.elements.map((e) => e.type);
+    const before = rowTypes();
+    const MSG = '列表内不能放列表或纵向排列';
+    ed.paste();
+    expect(ed.ui.toast).toMatchObject({ message: MSG, kind: 'error' });
+    ed.ui.toast = null;
+    expect(ed.insertElements([stack, list])).toEqual([]);
+    expect(ed.ui.toast).toMatchObject({ message: MSG, kind: 'error' });
+    for (const type of ['stack', 'list'] as const) {
+      ed.ui.toast = null;
+      expect(ed.addElement(type)).toBeNull();
+      expect(ed.ui.toast).toMatchObject({ message: MSG, kind: 'error' });
+    }
+    // Other elements still land in the row.
+    const ok = ed.insertElements([createElement('text', { x: 0, y: 0 }, new Set(), 'x'), stack]);
+    expect(ok.map((e) => e.type)).toEqual(['text']);
+    expect(rowTypes()).toEqual([...before, 'text']);
+    expect(validateSchema(ed.template.value)).toEqual([]);
+    expect(() => importTemplate(ed.exportTemplate())).not.toThrow();
+  });
+
+  it('export bumps schemaVersion and keeps assets used by stack children', () => {
+    const ed = editor();
+    const img = ed.addElement('image', undefined, { select: false })!;
+    const id = ed.groupIntoStack([img.id])!;
+    ed.setTemplate({ ...ed.template.value, assets: { a1: { mime: 'image/png', data: 'AA==' } as never, a2: { mime: 'image/png', data: 'AA==' } as never } });
+    ed.enterStack(id);
+    ed.setProp([img.id], ['props', 'src'], 'asset:a1');
+    const out = ed.exportTemplate();
+    expect(out.assets?.a1).toBeTruthy();
+    expect(out.assets?.a2).toBeUndefined();
+    expect(out.schemaVersion).toBe('1.1');
   });
 });
