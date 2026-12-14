@@ -49,6 +49,27 @@ describe('toolbar 组成纵向排列', () => {
   });
 });
 
+describe('toolbar 组成纵向排列 tooltip', () => {
+  it('names the reason while the button is disabled', async () => {
+    const ed = newEditor();
+    const a = ed.addElement('text', { x: 10, y: 5 }, { select: false })!;
+    const host = mount(ed, Toolbar);
+    await nextTick();
+    const btn = host.querySelector<HTMLButtonElement>('[data-testid="btn-group-stack"]')!;
+    expect(btn.disabled).toBe(true);
+    expect(btn.title).toBe('请先选择要组成纵向排列的元素');
+    ed.setSelection([a.id]);
+    await nextTick();
+    expect(btn.disabled).toBe(false);
+    expect(btn.title).toBe('把选中的元素组成纵向排列');
+    const sid = ed.groupIntoStack([a.id])!;
+    ed.enterStack(sid);
+    await nextTick();
+    expect(btn.disabled).toBe(true);
+    expect(btn.title).toBe('正在编辑纵向排列，请先退出再组成新的纵向排列');
+  });
+});
+
 describe('font problems', () => {
   it('clicking a problem of stack children enters the stack and selects them', async () => {
     const ed = newEditor();

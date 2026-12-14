@@ -863,6 +863,29 @@ describe('纵向排列', () => {
     expect(e2.groupIntoStack([a])).toBeNull();
   });
 
+  it('says why the selection cannot be grouped, and groupIntoStack shows the same reason', () => {
+    const ed = editor(order());
+    expect(ed.groupIntoStackBlocker([])).toBe('请先选择要组成纵向排列的元素');
+    expect(ed.groupIntoStackBlocker(['items', 'receiver'])).toBe('选中的元素里有列表或纵向排列，不能组成纵向排列');
+    ed.ui.toast = null;
+    expect(ed.groupIntoStack(['items', 'receiver'])).toBeNull();
+    expect(ed.ui.toast).toMatchObject({ kind: 'error', message: '选中的元素里有列表或纵向排列，不能组成纵向排列' });
+    expect(ed.groupIntoStackBlocker(['receiver'])).toBeNull();
+    ed.enterList('items', 'row');
+    expect(ed.groupIntoStackBlocker(['receiver'])).toBe('正在编辑列表，请先退出列表编辑再组成纵向排列');
+
+    const { ed: e2, a, b } = twoTexts();
+    const id = e2.groupIntoStack([a])!;
+    e2.enterStack(id);
+    expect(e2.groupIntoStackBlocker([a])).toBe('正在编辑纵向排列，请先退出再组成新的纵向排列');
+    e2.exitScope();
+    expect(e2.groupIntoStackBlocker([b])).toBeNull();
+
+    const off = new Editor({ features: { elements: ['text'] } }, { now: () => NOW });
+    const t = off.addElement('text', undefined, { select: false })!;
+    expect(off.groupIntoStackBlocker([t.id])).toBe('当前设置未启用纵向排列');
+  });
+
   it('ids added inside a stack are unique template-wide', () => {
     const ed = editor();
     const t = ed.addElement('text', undefined, { select: false })!;

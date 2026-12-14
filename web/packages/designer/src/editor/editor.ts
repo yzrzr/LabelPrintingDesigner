@@ -1110,19 +1110,26 @@ export class Editor {
   }
 
   /** Wrap top-level elements into a stack sized to their bounding box. Returns the stack id. */
+  /** Why `ids` cannot be grouped into a stack right now, or null when they can (read-only is left to callers). */
+  groupIntoStackBlocker(ids: string[]): string | null {
+    const allowed = this.options.features?.elements;
+    if (allowed && !allowed.includes('stack')) return '当前设置未启用纵向排列';
+    const scope = this.scope.value;
+    if (scope) return isStackScope(scope) ? '正在编辑纵向排列，请先退出再组成新的纵向排列' : '正在编辑列表，请先退出列表编辑再组成纵向排列';
+    const picked = this.template.value.elements.filter((e) => ids.includes(e.id));
+    if (!picked.length || picked.length !== new Set(ids).size) return '请先选择要组成纵向排列的元素';
+    if (picked.some((e) => e.type === 'list' || e.type === 'stack')) return '选中的元素里有列表或纵向排列，不能组成纵向排列';
+    return null;
+  }
+
   groupIntoStack(ids: string[]): string | null {
     if (this.readonly) return null;
-    const allowed = this.options.features?.elements;
-    if (allowed && !allowed.includes('stack')) return null;
+    const blocked = this.groupIntoStackBlocker(ids);
+    if (blocked) {
+      this.toast(blocked, 'error');
+      return null;
+    }
     const picked = this.template.value.elements.filter((e) => ids.includes(e.id));
-    if (this.scope.value || !picked.length || picked.length !== new Set(ids).size) {
-      this.toast(this.scope.value ? '请先退出当前编辑范围再组成纵向排列' : '请先选择要组成纵向排列的元素', 'error');
-      return null;
-    }
-    if (picked.some((e) => e.type === 'list' || e.type === 'stack')) {
-      this.toast('列表和纵向排列不能组成纵向排列', 'error');
-      return null;
-    }
     const box = unionRects(picked.map((e) => boundsOf(e)))!;
     const taken = collectIds(this.template.value.elements);
     const stack = createElement('stack', { x: 0, y: 0 }, taken, this.fonts.defaultFamily) as StackElement;

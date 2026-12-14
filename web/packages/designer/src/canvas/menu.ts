@@ -12,10 +12,7 @@ function exitItem(ed: Editor, id: string): ContextMenuItem {
  * can be grouped and stay locked inside the stack.
  */
 export function canGroupIntoStack(ed: Editor): boolean {
-  const sel = ed.selectedElements.value;
-  const allowed = ed.options.features?.elements;
-  if (allowed && !allowed.includes('stack')) return false;
-  return !ed.scope.value && sel.length > 0 && sel.every((e) => e.type !== 'list' && e.type !== 'stack');
+  return ed.groupIntoStackBlocker(ed.selection.value) === null;
 }
 
 /** Same items for right click and touch long-press (TC-05). */
